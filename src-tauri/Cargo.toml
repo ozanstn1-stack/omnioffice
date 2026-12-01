@@ -43,7 +43,7 @@ base64 = "0.23"
 uuid = { version = "1", features = ["v4"] }
 aicore = { path = "../crates/aicore" }
 officecore = { path = "../crates/officecore" }
-lopdf = "0.46.0"
+lopdf = "0.47.0"
 pdfcore = { path = "../crates/pdfcore" }
 time = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
