@@ -294,7 +294,7 @@ pub struct LinkAnnot {
     pub y: f64,
     pub w: f64,
     pub h: f64,
-    pub url: String,
+    pub target: crate::pdfoutline::LinkTarget,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -655,7 +655,12 @@ impl<'a> Canvas<'a> {
     }
 
     pub fn link(&mut self, x: f64, y: f64, w: f64, h: f64, url: &str) {
-        self.page.links.push(LinkAnnot { x, y, w, h, url: url.to_string() });
+        self.page.links.push(LinkAnnot { x, y, w, h, target: crate::pdfoutline::LinkTarget::Uri(url.to_string()) });
+    }
+
+    pub fn internal_link(&mut self, x: f64, y: f64, w: f64, h: f64, page_index: usize, y_pt: f64) {
+        let target = crate::pdfoutline::LinkTarget::Internal { page_index, y_pt };
+        self.page.links.push(LinkAnnot { x, y, w, h, target });
     }
 
     /// Draws a check box or marker glyph (used by Impress/Calc renderers).
@@ -749,16 +754,22 @@ fn jpeg_info(bytes: &[u8]) -> Option<(u32, u32, u8)> {
 /// `/Lang`, `/MarkInfo` and `/ViewerPreferences`, and the document title lands
 /// in the info dictionary so `DisplayDocTitle` has something to show.
 pub fn write_pdf(pages: &[BuiltPage], fonts: &FontSet, title: &str, lang: &str) -> Vec<u8> {
+    write_pdf_with_outlines(pages, fonts, title, lang, &[])
+}
+
+pub fn write_pdf_with_outlines(
+    pages: &[BuiltPage],
+    fonts: &FontSet,
+    title: &str,
+    lang: &str,
+    outlines: &[crate::pdfoutline::OutlineItem],
+) -> Vec<u8> {
     let mut doc = Document::with_version("1.7");
     let pages_id = doc.new_object_id();
-
-    // Fonts are built after layout so the CID tables cover every used glyph.
     let regular_id = fonts.regular.build_font_objects(&mut doc);
     let bold_id = fonts.bold.build_font_objects(&mut doc);
-    let regular_ref = Object::Reference(regular_id);
-    let bold_ref = Object::Reference(bold_id);
-
-    let mut page_ids = Vec::new();
+    let (regular_ref, bold_ref) = (Object::Reference(regular_id), Object::Reference(bold_id));
+    let page_ids: Vec<lopdf::ObjectId> = (0..pages.len()).map(|_| doc.new_object_id()).collect();
     for (page_index, page) in pages.iter().enumerate() {
         let mut font_dict = lopdf::Dictionary::new();
         font_dict.set("F1", regular_ref.clone());
@@ -846,46 +857,29 @@ pub fn write_pdf(pages: &[BuiltPage], fonts: &FontSet, title: &str, lang: &str) 
         if !page.struct_items.is_empty() {
             page_dict.set("StructParents", page_index as i64);
         }
-        if !page.links.is_empty() {
-            let mut annots = Vec::new();
-            for link in &page.links {
-                annots.push(Object::Dictionary(dictionary! {
-                    "Type" => "Annot",
-                    "Subtype" => "Link",
-                    "Rect" => vec![link.x.into(), (page.height - link.y - link.h).into(), (link.x + link.w).into(), (page.height - link.y).into()],
-                    "Border" => vec![0.into(), 0.into(), 0.into()],
-                    "A" => dictionary! {
-                        "Type" => "Action",
-                        "S" => "URI",
-                        "URI" => Object::string_literal(link.url.clone()),
-                    },
-                }));
-            }
-            page_dict.set("Annots", Object::Array(annots));
-        }
-        page_ids.push(doc.add_object(page_dict));
+        crate::pdfoutline::attach_page_links(&mut page_dict, page, &page_ids, pages);
+        doc.objects.insert(page_ids[page_index], Object::Dictionary(page_dict));
     }
 
     let kids: Vec<Object> = page_ids.iter().map(|id| Object::Reference(*id)).collect();
     doc.objects.insert(
         pages_id,
-        Object::Dictionary(dictionary! {
-            "Type" => "Pages",
-            "Kids" => kids,
-            "Count" => page_ids.len() as i64,
-        }),
+        Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => page_ids.len() as i64 }),
     );
-
     let struct_root_id = crate::pdfstruct::write_structure_tree(&mut doc, pages, &page_ids);
-
-    let catalog_id = doc.add_object(dictionary! {
+    let mut catalog = dictionary! {
         "Type" => "Catalog",
         "Pages" => Object::Reference(pages_id),
         "StructTreeRoot" => Object::Reference(struct_root_id),
         "Lang" => Object::string_literal(lang.to_string()),
         "MarkInfo" => Object::Dictionary(dictionary! { "Marked" => Object::Boolean(true) }),
         "ViewerPreferences" => Object::Dictionary(dictionary! { "DisplayDocTitle" => Object::Boolean(true) }),
-    });
+    };
+    if let Some(outlines_id) = crate::pdfoutline::write_outlines(&mut doc, &page_ids, pages, outlines) {
+        catalog.set("Outlines", Object::Reference(outlines_id));
+        catalog.set("PageMode", Object::Name(b"UseOutlines".to_vec()));
+    }
+    let catalog_id = doc.add_object(catalog);
     doc.trailer.set("Root", Object::Reference(catalog_id));
     let info_id = doc.add_object(dictionary! {
         "Title" => crate::pdfstruct::pdf_text_object(title),

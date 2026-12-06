@@ -13,21 +13,12 @@ pub fn write_ods(workbook: &Workbook) -> OfficeResult<Vec<u8>> {
         body.push_str(&format!("<table:table table:name=\"{}\">", escape(&sheet.name)));
         let cells = ods_cells_with_pivots(workbook, sheet);
         let frames = ods_chart_frames(sheet, &cells, &mut chart_objects);
-        let mut max_col = 0u32;
-        for address in cells.keys() {
-            if let Some((_, column)) = crate::address::parse(address) {
-                max_col = max_col.max(column);
-            }
-        }
-        for (_, column) in frames.keys() {
-            max_col = max_col.max(*column);
-        }
-        // The editor hides a column or a row by storing size 0; ODF says so with
-        // `table:visibility="collapse"`. A hidden column past the last cell is
-        // still written. (`filter` is for rows an AutoFilter hid and needs the
-        // filter's database range, which this writer does not export.)
+        let covered = sheets_filter::merge_covered_cells(sheet);
+        let max_col = sheets_filter::sheet_max_col(&cells, &frames, &covered);
+        // Hidden columns/rows use collapse; AutoFilter-hidden rows use filter.
         let hidden_columns = ods_hidden(&sheet.col_widths);
         let hidden_rows = ods_hidden(&sheet.row_heights);
+        let filtered_rows = sheets_filter::filter_hidden_rows(sheet);
         let last_column = hidden_columns.last().map_or(max_col, |last| max_col.max(*last)).min(200);
         for column in 0..=last_column {
             let width = sheet.col_widths.get(&column).copied().unwrap_or(90.0);
@@ -48,6 +39,7 @@ pub fn write_ods(workbook: &Workbook) -> OfficeResult<Vec<u8>> {
             cells.keys().filter_map(|address| crate::address::parse(address).map(|(row, _)| row)).collect();
         occupied.extend(frames.keys().map(|(row, _)| *row));
         occupied.extend(hidden_rows.iter().copied());
+        occupied.extend(covered.iter().map(|(row, _)| *row));
         occupied.insert(0);
         let mut next_row = 0u32;
         for row in occupied {
@@ -63,36 +55,30 @@ pub fn write_ods(workbook: &Workbook) -> OfficeResult<Vec<u8>> {
             let mut column = 0u32;
             let mut empty_run = 0u32;
             while column <= max_col {
+                if covered.contains(&(row, column)) {
+                    sheets_filter::flush_empty_run(&mut row_output, &mut empty_run);
+                    row_output.push_str("<table:covered-table-cell/>");
+                    column += 1;
+                    continue;
+                }
                 let address = crate::address::format(row, column);
                 let cell = cells.get(&address).filter(|cell| !cell.is_empty());
                 let frame = frames.get(&(row, column)).map(String::as_str);
-                if cell.is_none() && frame.is_none() {
+                let span_attrs = sheets_filter::merge_span_attrs(sheet, &address);
+                if cell.is_none() && frame.is_none() && span_attrs.is_empty() {
                     empty_run += 1;
                     column += 1;
                     continue;
                 }
-                if empty_run > 0 {
-                    row_output
-                        .push_str(&format!("<table:table-cell table:number-columns-repeated=\"{}\"/>", empty_run));
-                    empty_run = 0;
-                }
-                // Cell-anchored charts sit inside their anchor cell, before its text.
+                sheets_filter::flush_empty_run(&mut row_output, &mut empty_run);
                 let frame = frame.unwrap_or("");
                 let Some(cell) = cell else {
-                    row_output.push_str(&format!("<table:table-cell>{frame}</table:table-cell>"));
+                    row_output.push_str(&format!("<table:table-cell{span_attrs}>{frame}</table:table-cell>"));
                     column += 1;
                     continue;
                 };
                 let style_name = styles.cell(cell_style_xml(&cell.style));
-                let mut attributes = format!(" table:style-name=\"{style_name}\"");
-                if let Some(merge) = sheet.merges.iter().find(|merge| merge.start == address) {
-                    if let (Some((start_row, start_col)), Some((_, end_col))) =
-                        (crate::address::parse(&merge.start), crate::address::parse(&merge.end))
-                    {
-                        let _ = start_row;
-                        attributes.push_str(&format!(" table:number-columns-spanned=\"{}\"", end_col - start_col + 1));
-                    }
-                }
+                let attributes = format!(" table:style-name=\"{style_name}\"{span_attrs}");
                 let label = match &cell.value {
                     CellValue::Empty => String::new(),
                     CellValue::Number(number) => format!("{number}"),
@@ -166,11 +152,18 @@ pub fn write_ods(workbook: &Workbook) -> OfficeResult<Vec<u8>> {
             if empty_run > 0 {
                 row_output.push_str(&format!("<table:table-cell table:number-columns-repeated=\"{}\"/>", empty_run));
             }
-            let collapse = if hidden_rows.contains(&row) { " table:visibility=\"collapse\"" } else { "" };
+            let collapse = if filtered_rows.contains(&row) {
+                " table:visibility=\"filter\""
+            } else if hidden_rows.contains(&row) {
+                " table:visibility=\"collapse\""
+            } else {
+                ""
+            };
             body.push_str(&format!("<table:table-row{collapse}>{row_output}</table:table-row>"));
         }
         body.push_str("</table:table>");
     }
+    body.push_str(&sheets_filter::write_ods_database_ranges(workbook));
     let content = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content {NS} {CALCEXT_NS} {OF_NS} office:version=\"1.2\">{}{}<office:body><office:spreadsheet>{body}</office:spreadsheet></office:body></office:document-content>",
         styles.xml(),

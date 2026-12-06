@@ -25,6 +25,7 @@ const NS: &str = concat!(
     "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ",
     "xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\""
 );
+mod sheets_filter;
 mod sheets_read;
 mod sheets_write;
 mod slides_masters;

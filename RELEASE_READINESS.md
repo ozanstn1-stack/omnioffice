@@ -1,4 +1,4 @@
-# Release Readiness — OmniOffice 8.7.0
+# Release Readiness — OmniOffice 8.8.0
 
 This file states what is actually implemented, tested and benchmarked, and
 what is not. It is deliberately conservative: nothing is claimed as released,
@@ -11,6 +11,24 @@ the test that proves it (or an explicit `(no test: …)` reason);
 test cannot leave an unsupported claim behind. Since v6.0.1 the CI jobs that
 run the suites also verify the markers against the test output
 (`--rust-log` / `--junit`), so a claim cannot outlive its passing test.
+
+## Implemented (this cycle, 8.8.0) - Office + PDF Depth: Native PDF Outlines & Links, Calc PDF Export v2, ODS AutoFilter & Reader Polish
+
+- **Office → PDF Native `/Outlines` Bookmarks & Clickable `/URI`/`/Dest` Links (`crates/officecore/src/{pdfoutline,pdfcanvas,layout}.rs`):** generates hierarchical `/Outlines` bookmark trees with `/PageMode /UseOutlines` for Writer H1–H6 headings, Calc sheets and chart sub-pages, and Impress slides, alongside clickable external `/URI` and internal `/Dest` (`XYZ`) annotations in Writer (`#bookmark`, TOC `#__block_N`, cell blocks) and Calc (`test:crates/officecore/tests/pdf_outlines_links_test.rs#writer_pdf_emits_hierarchical_outlines_and_clickable_internal_and_external_links`, `test:crates/officecore/tests/pdf_outlines_links_test.rs#impress_and_calc_pdfs_emit_slide_and_sheet_outlines`).
+- **Calc PDF Export v2 (`crates/officecore/src/{layout_calc_style,layout_calc}.rs`):** supports paper size & margin metrics, `print_area`, repeating `print_titles_rows`, background fills rendered cleanly before text, horizontal/vertical merged cell rectangles, explicit borders, currency/percentage/grouped numeric formats, and clickable internal/external links (`test:crates/officecore/tests/calc_pdf_v2_test.rs#calc_pdf_renders_colored_cell_fills_with_text_merges_borders_and_number_formats`, `test:crates/officecore/tests/calc_pdf_v2_test.rs#calc_pdf_respects_print_titles_rows_and_print_area`).
+- **Calc ODS AutoFilter & Horizontal/Vertical Merge Round-Trip (`crates/officecore/src/odf/{sheets_filter,sheets_write,sheets_read}.rs`):** serializes and parses `<table:database-ranges>`, `<table:filter-condition>`, `table:visibility="filter"`, `table:number-columns-spanned`/`table:number-rows-spanned`, and `<table:covered-table-cell/>` placeholders (`test:crates/officecore/tests/ods_autofilter_test.rs#ods_autofilter_and_vertical_merges_round_trip_cleanly`, `test:crates/officecore/tests/ods_autofilter_test.rs#ods_reads_libreoffice_style_database_range_with_dollar_refs`).
+- **PDF Reader On-Page Search Highlights, Navigation, Reading Themes & View Rotation (`src/lib/reader-search.ts`, `src/screens/Reader.tsx`, `src/screens/reader/{ReaderTextLayer,ReaderTiles,ReaderViewControls,ReaderSidePanel}.tsx`):** renders `<mark>` highlights across single and multi-run matches (including Turkish `İ` folding), adds Match Case + Prev/Next/`F3`/`Shift+F3` + clickable hit stepping, cycles Paper/Sepia/Night CSS themes, and rotates page views 90°/180°/270° while staying under the 12 KB `Reader` chunk budget (`test:src/lib/reader-search.test.ts#computes proportional on-page highlight boxes including Turkish case-insensitive and multi-run matches`, `test:src/lib/reader-search.test.ts#cycles reader themes, view rotations, and wrapping match indices`, `test:src/screens/reader/reader-search-ui.test.tsx#highlights search matches on the PDF page, navigates next/prev, and toggles case sensitivity`, `test:src/screens/reader/reader-search-ui.test.tsx#cycles reading themes and rotates the reader page view`).
+
+### Not done / Known limitations (8.8.0)
+
+- Impress PDF export emits native per-slide `/Outlines` bookmarks, while inline hyperlink annotations inside Impress slide `TextFrame` runs are not emitted as PDF `/Link` annotations yet.
+  (no test: documented export scope boundary.)
+- Calc PDF export handles paper sizes/margins, `print_area`, `print_titles_rows`, merged cells, cell fills before text, explicit borders, common currency/percent/grouped numeric formats, and external/internal links, while `print_titles_cols`, conditional-format data bars/icon sets, and locale-specific custom date patterns remain simplified.
+  (no test: documented Calc print layout scope.)
+- PDF Reader Paper/Sepia/Night reading themes apply non-destructive CSS filters and 90° rotation is view-only in the Reader without modifying the source PDF file on disk.
+  (no test: documented Reader view behavior.)
+- Windows installer Authenticode signing & IzzyOnDroid catalogue listing remain owner-gated (`release.yml`, `android.yml`, `fastlane`).
+  (no test: requires external accounts/secrets.)
 
 ## Implemented (this cycle, 8.7.0) - General Office Depth: Calc Pivot v2, Regex Functions, Native ODT Fields & Impress Find/Snap
 

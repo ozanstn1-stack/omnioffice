@@ -7,7 +7,8 @@
 
 use crate::layout_writer_blocks::{image_box, table_cell_layout, table_column_widths, table_grid_columns};
 use crate::model::*;
-use crate::pdfcanvas::{parse_hex, write_pdf, BuiltPage, Canvas, FontSet, Rgb, TextStyle};
+use crate::pdfcanvas::{parse_hex, write_pdf_with_outlines, BuiltPage, Canvas, FontSet, Rgb, TextStyle};
+use crate::pdfoutline::OutlineItem;
 
 // ---------------------------------------------------------------------------
 // Style resolution
@@ -184,16 +185,20 @@ fn text_style(effective: &EffectiveStyle) -> TextStyle {
     }
 }
 
-/// The tagged-PDF structure tag for a paragraph: `H1`..`H6` for heading styles,
-/// `P` otherwise. Screen readers use it to announce the document outline.
-fn paragraph_struct_tag(props: &ParaProps) -> String {
+fn heading_level(props: &ParaProps) -> Option<u32> {
     let style = props.style.trim();
     let rest = style
         .strip_prefix("Heading")
         .or_else(|| style.strip_prefix("heading"))
         .or_else(|| style.strip_prefix("Baslik"));
-    match rest.and_then(|rest| rest.trim().parse::<u32>().ok()) {
-        Some(level) => format!("H{}", level.clamp(1, 6)),
+    rest.and_then(|rest| rest.trim().parse::<u32>().ok()).map(|level| level.clamp(1, 6))
+}
+
+/// The tagged-PDF structure tag for a paragraph: `H1`..`H6` for heading styles,
+/// `P` otherwise. Screen readers use it to announce the document outline.
+fn paragraph_struct_tag(props: &ParaProps) -> String {
+    match heading_level(props) {
+        Some(level) => format!("H{level}"),
         None => "P".to_string(),
     }
 }
@@ -202,10 +207,13 @@ fn paragraph_struct_tag(props: &ParaProps) -> String {
 // Line layout
 // ---------------------------------------------------------------------------
 
+type LayoutWord = (String, TextStyle, bool, Option<String>);
+
 struct LineItem {
     dx: f64,
     text: String,
     style: TextStyle,
+    link: Option<String>,
 }
 
 struct LaidLine {
@@ -219,38 +227,29 @@ struct LaidLine {
 /// stops, matching Word's 0.5 inch default.
 const DEFAULT_TAB_STEP_PT: f64 = 36.0;
 
-fn break_line(
-    fonts: &FontSet,
-    words: &[(String, TextStyle, bool)],
-    width: f64,
-    align: &str,
-    tabs: &[TabStop],
-) -> Vec<LaidLine> {
+fn break_line(fonts: &FontSet, words: &[LayoutWord], width: f64, align: &str, tabs: &[TabStop]) -> Vec<LaidLine> {
     let mut lines: Vec<LaidLine> = Vec::new();
-    let mut current: Vec<(String, TextStyle, bool)> = Vec::new();
+    let mut current: Vec<LayoutWord> = Vec::new();
     let mut current_width = 0.0;
     let space_width = |fonts: &FontSet, style: &TextStyle| fonts.pick(style.bold).advance_pt(" ", style.size_pt);
 
-    for (word, style, is_space) in words {
-        // A tab marker is zero-width; it only moves the cursor when drawn.
+    for (word, style, is_space, link) in words {
         let word_width = if word == "\t" { 0.0 } else { fonts.pick(style.bold).advance_pt(word, style.size_pt) };
         if *is_space {
             if current.is_empty() {
                 continue;
             }
             current_width += word_width;
-            current.push((word.clone(), style.clone(), true));
+            current.push((word.clone(), style.clone(), true, link.clone()));
             continue;
         }
         if current_width + word_width > width && !current.is_empty() {
-            // Justified Turkish text hyphenates an overflowing word at a
-            // syllable boundary instead of pushing it whole to the next line.
             if align == "justify" {
                 if let Some((prefix, rest)) = hyphen_break(fonts, word, style, width - current_width) {
                     let prefix_width = fonts.pick(style.bold).advance_pt(&prefix, style.size_pt);
-                    current.push((prefix, style.clone(), false));
+                    current.push((prefix, style.clone(), false, link.clone()));
                     lines.push(finalize_line(fonts, &current, current_width + prefix_width, width, align, tabs));
-                    current = vec![(rest.clone(), style.clone(), false)];
+                    current = vec![(rest.clone(), style.clone(), false, link.clone())];
                     current_width = fonts.pick(style.bold).advance_pt(&rest, style.size_pt);
                     continue;
                 }
@@ -259,14 +258,14 @@ fn break_line(
             current.clear();
             current_width = 0.0;
         }
-        current.push((word.clone(), style.clone(), false));
+        current.push((word.clone(), style.clone(), false, link.clone()));
         current_width += word_width;
     }
     if !current.is_empty() {
         lines.push(finalize_line(fonts, &current, current_width, width, align, tabs));
     }
     if lines.is_empty() {
-        let style = words.first().map(|(_, style, _)| style.clone()).unwrap_or_default();
+        let style = words.first().map(|(_, style, _, _)| style.clone()).unwrap_or_default();
         let height = fonts.pick(style.bold).line_height_pt(style.size_pt, 1.15);
         let ascent = fonts.pick(style.bold).ascent_pt(style.size_pt);
         lines.push(LaidLine { items: Vec::new(), width: 0.0, height, ascent });
@@ -307,38 +306,33 @@ fn next_tab_stop(cursor: f64, tabs: &[TabStop]) -> f64 {
 
 fn finalize_line(
     fonts: &FontSet,
-    items: &[(String, TextStyle, bool)],
+    items: &[LayoutWord],
     natural_width: f64,
     width: f64,
     align: &str,
     tabs: &[TabStop],
 ) -> LaidLine {
-    let mut trimmed: Vec<(String, TextStyle, bool)> = items.to_vec();
-    while trimmed.last().map(|(_, _, is_space)| *is_space).unwrap_or(false) {
+    let mut trimmed: Vec<LayoutWord> = items.to_vec();
+    while trimmed.last().map(|(_, _, is_space, _)| *is_space).unwrap_or(false) {
         trimmed.pop();
     }
-    // Tabs advance the cursor to the next stop, measured from the start of the
-    // line (not from the paragraph indent). The text after a stop is drawn
-    // left-aligned at it, so center/right/decimal stops are approximations:
-    // they only change where the following text begins, not how it is aligned
-    // on the stop.
-    let mut placed: Vec<(f64, String, TextStyle, bool)> = Vec::new();
+    let mut placed: Vec<(f64, String, TextStyle, bool, Option<String>)> = Vec::new();
     let mut cursor = 0.0f64;
-    for (text, style, is_space) in &trimmed {
+    for (text, style, is_space, link) in &trimmed {
         if text == "\t" {
             cursor = next_tab_stop(cursor, tabs);
             continue;
         }
-        placed.push((cursor, text.clone(), style.clone(), *is_space));
+        placed.push((cursor, text.clone(), style.clone(), *is_space, link.clone()));
         cursor += fonts.pick(style.bold).advance_pt(text, style.size_pt);
     }
     let line_width = placed
         .last()
-        .map(|(offset, text, style, _)| offset + fonts.pick(style.bold).advance_pt(text, style.size_pt))
+        .map(|(offset, text, style, _, _)| offset + fonts.pick(style.bold).advance_pt(text, style.size_pt))
         .unwrap_or(0.0);
     let mut height: f64 = 0.0;
     let mut ascent: f64 = 0.0;
-    for (_, style, _) in &trimmed {
+    for (_, style, _, _) in &trimmed {
         let face = fonts.pick(style.bold);
         height = height.max(face.line_height_pt(style.size_pt, 1.0));
         ascent = ascent.max(face.ascent_pt(style.size_pt));
@@ -347,17 +341,14 @@ fn finalize_line(
         height = fonts.regular.line_height_pt(11.0, 1.15);
         ascent = fonts.regular.ascent_pt(11.0);
     }
-    // A line that already wrapped needs no justification.
     let natural = natural_width.min(line_width + 0.001);
-    let gap_count = placed.iter().filter(|(_, _, _, is_space)| *is_space).count().max(1);
-    // Centred and right-aligned lines are positioned by the caller from the
-    // line's width; offsetting the items here as well placed them twice.
+    let gap_count = placed.iter().filter(|(_, _, _, is_space, _)| *is_space).count().max(1);
     let mut dx = 0.0;
     let mut laid_items = Vec::new();
     let justify = align == "justify" && natural > width - 1.0 && gap_count > 1;
     let gap_extra = if justify { (width - line_width) / gap_count as f64 } else { 0.0 };
-    for (offset, text, style, is_space) in placed {
-        laid_items.push(LineItem { dx: dx + offset, text, style });
+    for (offset, text, style, is_space, link) in placed {
+        laid_items.push(LineItem { dx: dx + offset, text, style, link });
         if is_space {
             dx += gap_extra;
         }
@@ -365,22 +356,19 @@ fn finalize_line(
     LaidLine { items: laid_items, width: line_width, height, ascent }
 }
 
-fn paragraph_words(
-    document: &TextDocument,
-    props: &ParaProps,
-    runs: &[Run],
-) -> (Vec<(String, TextStyle, bool)>, EffectiveStyle) {
+fn paragraph_words(document: &TextDocument, props: &ParaProps, runs: &[Run]) -> (Vec<LayoutWord>, EffectiveStyle) {
     let base = effective_style(document, props, None);
-    let mut words: Vec<(String, TextStyle, bool)> = Vec::new();
-    let mut first = true;
+    let mut words: Vec<LayoutWord> = Vec::new();
     for run in runs {
-        // Deleted text is hidden unless revisions are shown; when they are,
-        // insertions are underlined and deletions struck through.
         if run.is_deleted() && !document.show_revisions {
             continue;
         }
         let effective = effective_style(document, props, Some(run));
         let mut style = text_style(&effective);
+        if run.link.is_some() && run.color.is_none() {
+            style.color = Rgb(29, 78, 216);
+            style.underline = true;
+        }
         if document.show_revisions {
             if let Some(revision) = &run.revision {
                 match revision.kind.as_str() {
@@ -399,42 +387,47 @@ fn paragraph_words(
                 }
             }
         }
+        let link = run.link.clone();
         let mut buffer = String::new();
-        let push_buffer =
-            |words: &mut Vec<(String, TextStyle, bool)>, buffer: &mut String, style: &TextStyle, is_space: bool| {
-                if !buffer.is_empty() {
-                    words.push((std::mem::take(buffer), style.clone(), is_space));
-                }
-            };
+        let push_buffer = |words: &mut Vec<LayoutWord>,
+                           buffer: &mut String,
+                           style: &TextStyle,
+                           is_space: bool,
+                           link: &Option<String>| {
+            if !buffer.is_empty() {
+                words.push((std::mem::take(buffer), style.clone(), is_space, link.clone()));
+            }
+        };
         for ch in run.text.chars() {
             match ch {
                 ' ' | '\t' | '\u{a0}' => {
-                    push_buffer(&mut words, &mut buffer, &style, false);
-                    // A tab is kept as its own zero-width marker; the line
-                    // layout advances the cursor to the next stop.
-                    words.push((if ch == '\t' { "\t".into() } else { " ".into() }, style.clone(), ch != '\t'));
+                    push_buffer(&mut words, &mut buffer, &style, false, &link);
+                    words.push((
+                        if ch == '\t' { "\t".into() } else { " ".into() },
+                        style.clone(),
+                        ch != '\t',
+                        link.clone(),
+                    ));
                 }
                 '\n' => {
-                    push_buffer(&mut words, &mut buffer, &style, false);
-                    words.push(("\n".into(), style.clone(), false));
+                    push_buffer(&mut words, &mut buffer, &style, false, &link);
+                    words.push(("\n".into(), style.clone(), false, link.clone()));
                 }
                 other => buffer.push(other),
             }
         }
-        push_buffer(&mut words, &mut buffer, &style, false);
-        first = false;
+        push_buffer(&mut words, &mut buffer, &style, false, &link);
     }
-    let _ = first;
     (words, base)
 }
 
-fn split_on_newlines(words: Vec<(String, TextStyle, bool)>) -> Vec<Vec<(String, TextStyle, bool)>> {
-    let mut segments: Vec<Vec<(String, TextStyle, bool)>> = vec![Vec::new()];
-    for (text, style, is_space) in words {
+fn split_on_newlines(words: Vec<LayoutWord>) -> Vec<Vec<LayoutWord>> {
+    let mut segments: Vec<Vec<LayoutWord>> = vec![Vec::new()];
+    for (text, style, is_space, link) in words {
         if text == "\n" {
             segments.push(Vec::new());
         } else if let Some(segment) = segments.last_mut() {
-            segment.push((text, style, is_space));
+            segment.push((text, style, is_space, link));
         }
     }
     segments
@@ -469,21 +462,26 @@ struct Renderer<'a> {
     y: f64,
     top: f64,
     bottom: f64,
-    /// Link rectangles gathered while laying out runs. Collected for the
-    /// link-annotation writer; nothing consumes them yet, so the field is
-    /// explicitly allowed rather than silently kept.
-    #[allow(dead_code)]
-    link_runs: Vec<(f64, f64, f64, f64, String)>,
+    /// Generated PDF outline headings for Writer documents.
+    outlines: Vec<OutlineItem>,
     /// The section whose page setup and headers/footers are in effect.
     section: SectionProps,
     /// True while drawing the first page of the current section.
     section_first_page: bool,
-    /// Index of the block being drawn (bookmark anchors).
+    /// Index of the block being drawn (bookmark/TOC anchors).
     current_block: usize,
-    /// Bookmark name -> page number collected during this pass.
+    /// Bookmark name -> page number (1-based, for PAGEREF).
     bookmark_pages: std::collections::HashMap<String, u32>,
-    /// Bookmark page numbers from the previous pass (for PAGEREF).
+    /// Bookmark page numbers from the previous pass.
     known_bookmark_pages: std::collections::HashMap<String, u32>,
+    /// Bookmark name -> `(page_index, y_pt)` anchor collected during this pass.
+    bookmark_anchors: std::collections::HashMap<String, (usize, f64)>,
+    /// Bookmark anchors resolved in the previous pass (for `#bookmark` links).
+    known_bookmark_anchors: std::collections::HashMap<String, (usize, f64)>,
+    /// Block index -> `(page_index, y_pt)` anchor collected during this pass.
+    block_anchors: std::collections::HashMap<usize, (usize, f64)>,
+    /// Block anchors resolved in the previous pass (for TOC `#__block_N` links).
+    known_block_anchors: std::collections::HashMap<usize, (usize, f64)>,
     /// Footnotes waiting to be drawn at the bottom of the current page.
     pending_notes: Vec<(String, Vec<Run>)>,
     /// Space reserved for the pending notes on the current page.
@@ -532,6 +530,8 @@ impl<'a> Renderer<'a> {
         document: &'a TextDocument,
         total_pages: usize,
         known_bookmark_pages: std::collections::HashMap<String, u32>,
+        known_bookmark_anchors: std::collections::HashMap<String, (usize, f64)>,
+        known_block_anchors: std::collections::HashMap<usize, (usize, f64)>,
     ) -> Self {
         let section = document.first_section();
         let columns = section.columns.max(section.page.columns.max(1));
@@ -555,15 +555,44 @@ impl<'a> Renderer<'a> {
             y: top,
             top,
             bottom,
-            link_runs: Vec::new(),
+            outlines: Vec::new(),
             section,
             section_first_page: true,
             current_block: 0,
             bookmark_pages: std::collections::HashMap::new(),
             known_bookmark_pages,
+            bookmark_anchors: std::collections::HashMap::new(),
+            known_bookmark_anchors,
+            block_anchors: std::collections::HashMap::new(),
+            known_block_anchors,
             pending_notes: Vec::new(),
             note_reserve: 0.0,
             numbering: ListNumbering::default(),
+        }
+    }
+
+    fn record_block_anchor(&mut self) {
+        let page_index = self.pages.len();
+        let y_pt = self.y;
+        self.block_anchors.entry(self.current_block).or_insert((page_index, y_pt));
+    }
+
+    fn emit_link_annot(&mut self, x: f64, y_top: f64, w: f64, h: f64, raw_target: &str) {
+        let Some(target) = safe_link_target(raw_target) else {
+            return;
+        };
+        if let Some(anchor) = target.strip_prefix("#__block_") {
+            if let Some(&(dest_page, dest_y)) =
+                anchor.parse::<usize>().ok().and_then(|idx| self.known_block_anchors.get(&idx))
+            {
+                self.canvas().internal_link(x, y_top, w, h, dest_page, dest_y);
+            }
+        } else if let Some(bookmark) = target.strip_prefix('#') {
+            if let Some(&(dest_page, dest_y)) = self.known_bookmark_anchors.get(bookmark) {
+                self.canvas().internal_link(x, y_top, w, h, dest_page, dest_y);
+            }
+        } else {
+            self.canvas().link(x, y_top, w, h, &target);
         }
     }
 
@@ -617,7 +646,7 @@ impl<'a> Renderer<'a> {
                 if !field.cached.is_empty() {
                     field.cached.clone()
                 } else {
-                    let (date, time) = utc_now();
+                    let (date, time) = crate::layout_writer_blocks::utc_now();
                     if field.kind == "time" {
                         time
                     } else {
@@ -921,13 +950,16 @@ impl<'a> Renderer<'a> {
         }
 
         let struct_tag = paragraph_struct_tag(props);
+        let h_level = heading_level(props);
+        let mut heading_anchor: Option<(usize, f64)> = None;
         let mut marked_open = false;
+        let fonts = self.fonts;
         for (segment_index, segment) in segments.iter().enumerate() {
-            let lines = break_line(self.fonts, segment, available, &base.align, &props.tabs);
+            let lines = break_line(fonts, segment, available, &base.align, &props.tabs);
             for line in lines {
                 let marker_width = list_marker
                     .as_ref()
-                    .map(|marker| self.fonts.regular.advance_pt(marker, base.size_pt) + 4.0)
+                    .map(|marker| fonts.regular.advance_pt(marker, base.size_pt) + 4.0)
                     .unwrap_or(0.0);
                 let left = self.column_x(self.column)
                     + indent_left
@@ -940,6 +972,11 @@ impl<'a> Renderer<'a> {
                     }
                     self.next_column();
                 }
+                if heading_anchor.is_none() {
+                    let pos = (self.pages.len(), self.y);
+                    heading_anchor = Some(pos);
+                    self.block_anchors.entry(self.current_block).or_insert(pos);
+                }
                 let x = match base.align.as_str() {
                     "center" => left + (available - line.width) / 2.0,
                     "right" => left + available - line.width,
@@ -947,19 +984,36 @@ impl<'a> Renderer<'a> {
                 };
                 let baseline = self.y + (line.height * (line_spacing - 1.0)) / 2.0 + line.ascent;
                 let marker_x = self.column_x(self.column) + indent_left - marker_width;
-                let canvas = self.canvas();
-                if !marked_open {
-                    canvas.begin_marked(&struct_tag, None);
-                    marked_open = true;
-                }
-                if first_line && segment_index == 0 {
-                    if let Some(marker) = list_marker.clone() {
-                        let style = text_style(&base);
-                        canvas.text(marker_x, baseline, &marker, &style);
+                let mut pending_links: Vec<(f64, f64, f64, f64, String)> = Vec::new();
+                {
+                    let canvas = self.canvas();
+                    if !marked_open {
+                        canvas.begin_marked(&struct_tag, None);
+                        marked_open = true;
+                    }
+                    if first_line && segment_index == 0 {
+                        if let Some(marker) = list_marker.clone() {
+                            let style = text_style(&base);
+                            canvas.text(marker_x, baseline, &marker, &style);
+                        }
+                    }
+                    for item in &line.items {
+                        canvas.text(x + item.dx, baseline, &item.text, &item.style);
+                        if let Some(link) = &item.link {
+                            let item_w =
+                                fonts.pick(item.style.bold).advance_pt(&item.text, item.style.size_pt).max(4.0);
+                            pending_links.push((
+                                x + item.dx,
+                                baseline - line.ascent,
+                                item_w,
+                                line.height,
+                                link.clone(),
+                            ));
+                        }
                     }
                 }
-                for item in &line.items {
-                    canvas.text(x + item.dx, baseline, &item.text, &item.style);
+                for (lx, ly, lw, lh, link) in pending_links {
+                    self.emit_link_annot(lx, ly, lw, lh, &link);
                 }
                 self.y += line_height;
                 first_line = false;
@@ -967,6 +1021,20 @@ impl<'a> Renderer<'a> {
         }
         if marked_open {
             self.canvas().end_marked();
+        }
+        if let (Some(level), Some((page_index, y_pt))) = (h_level, heading_anchor) {
+            let show_rev = self.document.show_revisions;
+            let title: String = runs
+                .iter()
+                .filter(|run| !run.is_deleted() || show_rev)
+                .map(|run| run.text.as_str())
+                .collect::<String>()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            if !title.is_empty() {
+                self.outlines.push(OutlineItem { title, page_index, y_pt, depth: (level - 1) as u8 });
+            }
         }
 
         if space_after > 0.0 {
@@ -978,6 +1046,7 @@ impl<'a> Renderer<'a> {
         if self.current.is_none() {
             self.start_page();
         }
+        self.record_block_anchor();
         let columns = table_grid_columns(table);
         let widths = table_column_widths(table, columns, self.column_width);
         let layout = table_cell_layout(table, &widths);
@@ -1046,6 +1115,7 @@ impl<'a> Renderer<'a> {
         if self.remaining() < height {
             self.next_column();
         }
+        self.record_block_anchor();
         let x = crate::layout_writer_chart::chart_x(align, self.column_x(self.column), self.column_width, width);
         let y = self.y;
         let alt = if image.alt.trim().is_empty() { None } else { Some(image.alt.as_str()) };
@@ -1065,7 +1135,6 @@ impl<'a> Renderer<'a> {
                 let list_number = match props.list.as_ref() {
                     Some(list) if list.kind == "number" => Some(self.numbering.advance(list)),
                     _ => {
-                        // A bullet or a plain paragraph ends the numbered run.
                         self.numbering.reset();
                         None
                     }
@@ -1092,6 +1161,7 @@ impl<'a> Renderer<'a> {
                 if self.remaining() < total_h {
                     self.next_column();
                 }
+                self.record_block_anchor();
                 let x = crate::layout_writer_chart::chart_x(align, self.column_x(self.column), self.column_width, w);
                 let (y, fonts) = (self.y, self.fonts);
                 crate::layout_writer_chart::render_writer_chart(self.canvas(), fonts, chart, x, y, w, h, caption);
@@ -1106,6 +1176,7 @@ impl<'a> Renderer<'a> {
                 if self.remaining() < 18.0 {
                     self.next_column();
                 }
+                self.record_block_anchor();
                 let x = self.column_x(self.column);
                 let y = self.y + 6.0;
                 let width = self.column_width;
@@ -1115,8 +1186,12 @@ impl<'a> Renderer<'a> {
             }
             Block::Toc { entries } => {
                 self.numbering.reset();
+                self.record_block_anchor();
                 for entry in entries {
-                    let (props, runs) = toc_entry_line(entry);
+                    let (props, mut runs) = toc_entry_line_for(entry, &self.known_block_anchors);
+                    if let Some(run) = runs.first_mut() {
+                        run.link = Some(format!("#__block_{}", entry.anchor));
+                    }
                     self.draw_paragraph(&props, &runs, None);
                 }
             }
@@ -1140,43 +1215,28 @@ impl<'a> Renderer<'a> {
     }
 }
 
-/// Current UTC date and time as `(yyyy-mm-dd, hh:mm:ss)` without a date crate.
-fn utc_now() -> (String, String) {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map(|duration| duration.as_secs() as i64).unwrap_or(0);
-    let days = seconds.div_euclid(86_400);
-    let remainder = seconds.rem_euclid(86_400);
-    let (year, month, day) = civil_from_days(days);
-    (
-        format!("{year:04}-{month:02}-{day:02}"),
-        format!("{:02}:{:02}:{:02}", remainder / 3600, (remainder % 3600) / 60, remainder % 60),
-    )
-}
-
-/// Days since the Unix epoch to a civil date (Howard Hinnant's algorithm).
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z.saturating_sub(146_096) } / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let year = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (if month <= 2 { year + 1 } else { year }, month, day)
-}
-
-/// One table-of-contents line as a paragraph, dot leader included.
-pub(crate) fn toc_entry_line(entry: &TocEntry) -> (ParaProps, Vec<Run>) {
+fn toc_entry_line_for(
+    entry: &TocEntry,
+    known_block_anchors: &std::collections::HashMap<usize, (usize, f64)>,
+) -> (ParaProps, Vec<Run>) {
     let props = ParaProps {
         style: format!("Toc{}", entry.level.clamp(1, 6)),
         indent_left_pt: entry.level.saturating_sub(1) as f64 * 14.0,
         space_after_pt: 2.0,
         ..Default::default()
     };
-    let text = if entry.page > 0 { format!("{} .... {}", entry.text, entry.page) } else { entry.text.clone() };
+    let page = if entry.page > 0 {
+        entry.page
+    } else {
+        known_block_anchors.get(&(entry.anchor as usize)).map_or(0, |(idx, _)| *idx as u32 + 1)
+    };
+    let text = if page > 0 { format!("{} .... {}", entry.text, page) } else { entry.text.clone() };
     (props, vec![Run { text, ..Default::default() }])
+}
+
+/// One table-of-contents line as a paragraph, dot leader included.
+pub(crate) fn toc_entry_line(entry: &TocEntry) -> (ParaProps, Vec<Run>) {
+    toc_entry_line_for(entry, &std::collections::HashMap::new())
 }
 
 /// Height of a block sequence when laid out at a given width (no drawing).
@@ -1243,6 +1303,7 @@ fn measure_blocks(fonts: &FontSet, document: &TextDocument, blocks: &[Block], wi
 /// Draws cell blocks in an isolated canvas context (no pagination inside cells).
 fn draw_blocks_in_cell(renderer: &mut Renderer<'_>, blocks: &[Block], x: f64, y: f64, width: f64) -> f64 {
     let mut cursor = y;
+    let fonts = renderer.fonts;
     for block in blocks {
         match block {
             Block::Paragraph { props, runs } => {
@@ -1253,7 +1314,7 @@ fn draw_blocks_in_cell(renderer: &mut Renderer<'_>, blocks: &[Block], x: f64, y:
                 let mut marked = false;
                 cursor += base.space_before_pt;
                 for segment in split_on_newlines(words) {
-                    let lines = break_line(renderer.fonts, &segment, available, &base.align, &props.tabs);
+                    let lines = break_line(fonts, &segment, available, &base.align, &props.tabs);
                     for line in lines {
                         let left = x + base.indent_left_pt;
                         let line_x = match base.align.as_str() {
@@ -1262,6 +1323,7 @@ fn draw_blocks_in_cell(renderer: &mut Renderer<'_>, blocks: &[Block], x: f64, y:
                             _ => left,
                         };
                         let baseline = cursor + (line.height * (spacing - 1.0)) / 2.0 + line.ascent;
+                        let mut pending_links: Vec<(f64, f64, f64, f64, String)> = Vec::new();
                         if !line.items.is_empty() {
                             let canvas = renderer.canvas();
                             if !marked {
@@ -1270,7 +1332,21 @@ fn draw_blocks_in_cell(renderer: &mut Renderer<'_>, blocks: &[Block], x: f64, y:
                             }
                             for item in &line.items {
                                 canvas.text(line_x + item.dx, baseline, &item.text, &item.style);
+                                if let Some(link) = &item.link {
+                                    let w =
+                                        fonts.pick(item.style.bold).advance_pt(&item.text, item.style.size_pt).max(4.0);
+                                    pending_links.push((
+                                        line_x + item.dx,
+                                        baseline - line.ascent,
+                                        w,
+                                        line.height,
+                                        link.clone(),
+                                    ));
+                                }
                             }
+                        }
+                        for (lx, ly, lw, lh, link) in pending_links {
+                            renderer.emit_link_annot(lx, ly, lw, lh, &link);
                         }
                         cursor += line.height * spacing;
                     }
@@ -1296,7 +1372,6 @@ fn draw_blocks_in_cell(renderer: &mut Renderer<'_>, blocks: &[Block], x: f64, y:
                 cursor += image_height + 4.0;
             }
             Block::Chart { chart, width_pt, height_pt, caption, .. } => {
-                let fonts = renderer.fonts;
                 cursor += crate::layout_writer_chart::render_cell_chart(
                     renderer.canvas(),
                     fonts,
@@ -1320,41 +1395,70 @@ fn draw_blocks_in_cell(renderer: &mut Renderer<'_>, blocks: &[Block], x: f64, y:
     cursor - y
 }
 
+struct PassOutput {
+    pages: Vec<BuiltPage>,
+    bookmark_pages: std::collections::HashMap<String, u32>,
+    bookmark_anchors: std::collections::HashMap<String, (usize, f64)>,
+    block_anchors: std::collections::HashMap<usize, (usize, f64)>,
+    outlines: Vec<OutlineItem>,
+}
+
 fn render_pass(
     fonts: &FontSet,
     document: &TextDocument,
     total_pages: usize,
     known_bookmark_pages: std::collections::HashMap<String, u32>,
-) -> (Vec<BuiltPage>, std::collections::HashMap<String, u32>) {
-    let mut renderer = Renderer::new(fonts, document, total_pages, known_bookmark_pages);
+    known_bookmark_anchors: std::collections::HashMap<String, (usize, f64)>,
+    known_block_anchors: std::collections::HashMap<usize, (usize, f64)>,
+) -> PassOutput {
+    let mut renderer =
+        Renderer::new(fonts, document, total_pages, known_bookmark_pages, known_bookmark_anchors, known_block_anchors);
     renderer.start_page();
     for (index, block) in document.blocks.iter().enumerate() {
         renderer.current_block = index;
         renderer.draw_block(block);
+        let fallback_anchor = (renderer.pages.len(), renderer.y);
+        let anchor = renderer.block_anchors.get(&index).copied().unwrap_or(fallback_anchor);
         for bookmark in document.bookmarks.iter().filter(|bookmark| bookmark.block as usize == index) {
-            let page = renderer.current.as_ref().map(|state| state.page_index as u32 + 1).unwrap_or(1);
-            renderer.bookmark_pages.insert(bookmark.name.clone(), page);
+            renderer.bookmark_pages.insert(bookmark.name.clone(), anchor.0 as u32 + 1);
+            renderer.bookmark_anchors.insert(bookmark.name.clone(), anchor);
         }
     }
     renderer.finish_page();
-    (renderer.pages, renderer.bookmark_pages)
+    PassOutput {
+        pages: renderer.pages,
+        bookmark_pages: renderer.bookmark_pages,
+        bookmark_anchors: renderer.bookmark_anchors,
+        block_anchors: renderer.block_anchors,
+        outlines: renderer.outlines,
+    }
 }
 
 /// Renders a Writer document to PDF bytes.
-///
-/// Three passes at most: the first learns the page count and bookmark pages,
-/// the second resolves `{{pages}}` / `PAGEREF` fields, and a third only runs
-/// when resolving those fields changed the pagination.
 pub fn document_to_pdf(document: &TextDocument) -> Vec<u8> {
     let fonts = FontSet::new();
-    let (first_pass, bookmark_pages) = render_pass(&fonts, document, 1, std::collections::HashMap::new());
-    let total = first_pass.len();
-    let (mut pages, _) = render_pass(&fonts, document, total, bookmark_pages.clone());
-    if pages.len() != total {
-        let (stable, _) = render_pass(&fonts, document, pages.len(), bookmark_pages);
-        pages = stable;
+    let pass1 = render_pass(
+        &fonts,
+        document,
+        1,
+        std::collections::HashMap::new(),
+        std::collections::HashMap::new(),
+        std::collections::HashMap::new(),
+    );
+    let total = pass1.pages.len();
+    let mut final_pass =
+        render_pass(&fonts, document, total, pass1.bookmark_pages, pass1.bookmark_anchors, pass1.block_anchors);
+    if final_pass.pages.len() != total {
+        final_pass = render_pass(
+            &fonts,
+            document,
+            final_pass.pages.len(),
+            final_pass.bookmark_pages,
+            final_pass.bookmark_anchors,
+            final_pass.block_anchors,
+        );
     }
-    write_pdf(&pages, &fonts, &document.title, "tr-TR")
+    write_pdf_with_outlines(&final_pass.pages, &fonts, &document.title, "tr-TR", &final_pass.outlines)
 }
 
 use crate::layout_calc::truncate_to_width;
@@ -1369,8 +1473,8 @@ pub fn deck_to_pdf(deck: &Deck) -> Vec<u8> {
     let width = deck.size.width_pt.max(200.0);
     let height = deck.size.height_pt.max(150.0);
     let mut pages = Vec::new();
+    let mut outlines = Vec::new();
     for (index, slide) in deck.slides.iter().enumerate() {
-        // Hidden slides stay in the file but are skipped by the export.
         if slide.hidden {
             continue;
         }
@@ -1379,9 +1483,6 @@ pub fn deck_to_pdf(deck: &Deck) -> Vec<u8> {
             slide.background.as_deref().and_then(parse_hex).unwrap_or_else(|| theme_background(deck, slide));
         canvas.fill_rect(0.0, 0.0, width, height, background, 1.0);
         let context = SlideRenderContext { slide_number: index as u32 + 1, footer: deck.footer.as_ref() };
-        // Master objects first, then layout objects, then the slide's own
-        // objects; a placeholder role the slide fills itself hides the
-        // inherited one.
         let slide_roles: Vec<&str> = slide.objects.iter().filter_map(|object| object.placeholder.as_deref()).collect();
         let mut inherited = deck.inherited_objects(slide);
         inherited.retain(|object| match object.placeholder.as_deref() {
@@ -1399,6 +1500,8 @@ pub fn deck_to_pdf(deck: &Deck) -> Vec<u8> {
         let mut own: Vec<&SlideObject> = slide.objects.iter().collect();
         own.sort_by_key(|object| object.z);
         objects.extend(own);
+        let title = crate::pdfoutline::slide_outline_title(&objects, pages.len());
+        outlines.push(OutlineItem { title, page_index: pages.len(), y_pt: 0.0, depth: 0 });
         for object in objects {
             draw_slide_object(&mut canvas, object, height, &fonts, &context);
         }
@@ -1409,7 +1512,7 @@ pub fn deck_to_pdf(deck: &Deck) -> Vec<u8> {
         canvas.text(40.0, 60.0, "Empty presentation", &TextStyle { size_pt: 18.0, ..Default::default() });
         pages.push(canvas.finish());
     }
-    write_pdf(&pages, &fonts, &deck.title, "tr-TR")
+    write_pdf_with_outlines(&pages, &fonts, &deck.title, "tr-TR", &outlines)
 }
 
 fn theme_background(deck: &Deck, slide: &Slide) -> Rgb {
@@ -2134,9 +2237,9 @@ mod tests {
         let fonts = FontSet::new();
         let style = TextStyle { size_pt: 12.0, ..Default::default() };
         let items = vec![
-            ("A".to_string(), style.clone(), false),
-            ("\t".to_string(), style.clone(), false),
-            ("B".to_string(), style.clone(), false),
+            ("A".to_string(), style.clone(), false, None),
+            ("\t".to_string(), style.clone(), false, None),
+            ("B".to_string(), style.clone(), false, None),
         ];
         let tabs = vec![TabStop { pos_pt: 100.0, align: "left".into() }];
         let line = finalize_line(&fonts, &items, 0.0, 500.0, "left", &tabs);

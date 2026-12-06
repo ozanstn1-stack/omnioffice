@@ -6,6 +6,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [8.8.0] - 2026-12-06
+
+### Added
+
+- **Office PDF Outlines & Links:** native `/Outlines` hierarchies and clickable `/URI` & internal `/Dest` links across Writer, Calc, and Impress.
+- **Calc PDF Export v2:** paper sizes/margins, `print_area`, `print_titles_rows`, fills before text, merges, borders, and numeric formats.
+- **Reader Search & View:** on-page `<mark>` highlights, match case, Prev/Next/`F3`, Paper/Sepia/Night themes, and 90° view rotation.
+
+### Changed
+
+- **Calc ODS AutoFilter & Merges:** `<table:database-ranges>`, `visibility="filter"`, and `<table:covered-table-cell/>` vertical merges.
+
 ## [8.7.0] - 2026-12-06
 
 ### Added
