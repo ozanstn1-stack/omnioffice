@@ -689,59 +689,6 @@ fn read_ods_conditional_formats(formats: &XmlNode, sheet: &mut Sheet, looks: &Ha
     unsupported
 }
 
-/// Whether an ODF row or column element is hidden: `collapse` is a hand-hidden
-/// one, `filter` one an AutoFilter hid; both show as size 0 in the editor.
-fn ods_collapsed(node: &XmlNode) -> bool {
-    matches!(node.attr_any_ns("visibility"), Some("collapse" | "filter"))
-}
-
-/// `table:display="false"` on a row or column group: the group is folded.
-fn ods_group_folded(group: &XmlNode) -> bool {
-    group.attr_any_ns("display") == Some("false")
-}
-
-/// The rows of a table in document order with whether each is hidden. Rows may
-/// sit in `table-header-rows`, `table-rows` and nested `table-row-group`s; a
-/// folded group hides every row it holds.
-fn collect_ods_rows<'a>(node: &'a XmlNode, hidden: bool, out: &mut Vec<(&'a XmlNode, bool)>) {
-    for child in &node.children {
-        match child.local_name() {
-            "table-row" => out.push((child, hidden || ods_collapsed(child))),
-            "table-rows" | "table-header-rows" => collect_ods_rows(child, hidden, out),
-            "table-row-group" => collect_ods_rows(child, hidden || ods_group_folded(child), out),
-            _ => {}
-        }
-    }
-}
-
-/// Runs of hidden columns as (first column, count), from the column elements of
-/// a table, which may sit in `table-columns`, `table-header-columns` and groups.
-fn ods_hidden_column_runs(table: &XmlNode) -> Vec<(u32, u32)> {
-    fn walk(node: &XmlNode, hidden: bool, column: &mut u32, runs: &mut Vec<(u32, u32)>) {
-        for child in &node.children {
-            match child.local_name() {
-                "table-column" => {
-                    let repeat = child
-                        .attr_any_ns("number-columns-repeated")
-                        .and_then(|value| value.parse::<u32>().ok())
-                        .unwrap_or(1)
-                        .max(1);
-                    if hidden || ods_collapsed(child) {
-                        runs.push((*column, repeat));
-                    }
-                    *column = column.saturating_add(repeat);
-                }
-                "table-columns" | "table-header-columns" => walk(child, hidden, column, runs),
-                "table-column-group" => walk(child, hidden || ods_group_folded(child), column, runs),
-                _ => {}
-            }
-        }
-    }
-    let mut runs = Vec::new();
-    walk(table, false, &mut 0, &mut runs);
-    runs
-}
-
 pub fn read_ods(bytes: &[u8]) -> OfficeResult<SheetRead> {
     let reader = ZipReader::open(bytes.to_vec())?;
     if !reader.contains("content.xml") {
@@ -774,7 +721,7 @@ pub fn read_ods(bytes: &[u8]) -> OfficeResult<SheetRead> {
         // Runs of hidden rows as (first row, count), applied once the grid is known.
         let mut hidden_row_runs: Vec<(u32, u32)> = Vec::new();
         let mut table_rows = Vec::new();
-        collect_ods_rows(table, false, &mut table_rows);
+        sheets_filter::collect_ods_rows(table, false, &mut table_rows);
         for (row_node, row_hidden) in table_rows {
             // The repeat only moves the position (a repeated row's cells are
             // set once), so it is taken as written: capping it shifted every
@@ -785,14 +732,18 @@ pub fn read_ods(bytes: &[u8]) -> OfficeResult<SheetRead> {
                 hidden_row_runs.push((row, repeat_rows.max(1)));
             }
             let mut column = 0u32;
-            for cell in row_node.children_named("table-cell") {
+            for cell in
+                row_node.children.iter().filter(|node| matches!(node.local_name(), "table-cell" | "covered-table-cell"))
+            {
                 let repeat = cell
                     .attr_any_ns("number-columns-repeated")
                     .and_then(|value| value.parse::<u32>().ok())
                     .unwrap_or(1)
                     .min(1024);
-                // Past the imported area only charts are still picked up, so a
-                // chart anchored far down or right is not lost on reopening.
+                if cell.local_name() == "covered-table-cell" {
+                    column = column.saturating_add(repeat);
+                    continue;
+                }
                 if row > ODS_MAX_READ_ROW || column > ODS_MAX_READ_COLUMN {
                     cut_off |= ods_cell_has_content(cell);
                     for frame in cell.children_named("frame") {
@@ -819,8 +770,6 @@ pub fn read_ods(bytes: &[u8]) -> OfficeResult<SheetRead> {
                         .map(|value| CellValue::Text(value.to_string()))
                         .unwrap_or(CellValue::Empty),
                     _ => {
-                        // Only the cell's own paragraphs: a note's text lives in
-                        // `office:annotation`, which is not part of the value.
                         let text =
                             cell.children_of("p").iter().map(|node| node.deep_text()).collect::<Vec<_>>().join("\n");
                         if text.is_empty() {
@@ -834,6 +783,11 @@ pub fn read_ods(bytes: &[u8]) -> OfficeResult<SheetRead> {
                         }
                     }
                 };
+                if let Some(merge) = sheets_filter::read_ods_cell_merge(cell, row, column) {
+                    if !sheet.merges.contains(&merge) {
+                        sheet.merges.push(merge);
+                    }
+                }
                 let note = cell.child("annotation").and_then(read_ods_annotation);
                 let link = read_ods_cell_link(cell, &mut dropped_links);
                 if !matches!(value, CellValue::Empty) || formula.is_some() || note.is_some() || link.is_some() {
@@ -845,7 +799,6 @@ pub fn read_ods(bytes: &[u8]) -> OfficeResult<SheetRead> {
                             model.link = Some(target.clone());
                             model.link_tooltip = tooltip.clone();
                         }
-                        // Only the first cell of a repeated run keeps the note.
                         if let (Some((text, author, visible)), 0) = (&note, offset) {
                             model.comment = Some(text.clone());
                             model.comment_author = author.clone();
@@ -881,9 +834,6 @@ pub fn read_ods(bytes: &[u8]) -> OfficeResult<SheetRead> {
         }
         sheet.row_count = (last_row.min(ODS_MAX_READ_ROW) + 51).max(200);
         sheet.col_count = 26;
-        // A hidden row or column is size 0 in the sparse tables. Only the
-        // sheet's own grid is recorded: LibreOffice hides the unused rest of a
-        // sheet with one run a million rows long.
         for (first, count) in hidden_row_runs {
             for hidden in first..first.saturating_add(count).min(sheet.row_count) {
                 sheet.row_heights.insert(hidden, 0.0);
@@ -896,7 +846,7 @@ pub fn read_ods(bytes: &[u8]) -> OfficeResult<SheetRead> {
             .max()
             .unwrap_or(0);
         let grid_columns = sheet.col_count.max(content_columns).min(ODS_MAX_READ_COLUMN + 1);
-        for (first, count) in ods_hidden_column_runs(table) {
+        for (first, count) in sheets_filter::ods_hidden_column_runs(table) {
             for hidden in first..first.saturating_add(count).min(grid_columns) {
                 sheet.col_widths.insert(hidden, 0.0);
             }
@@ -909,6 +859,7 @@ pub fn read_ods(bytes: &[u8]) -> OfficeResult<SheetRead> {
     if workbook.sheets.is_empty() {
         workbook.sheets.push(Sheet::new("Sheet1"));
     }
+    sheets_filter::read_ods_database_ranges(&root, &mut workbook);
     if unsupported_formats > 0 {
         warnings.push(format!(
             "{unsupported_formats} conditional formatting rule(s) use types this editor cannot import and were dropped."

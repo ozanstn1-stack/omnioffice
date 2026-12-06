@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BadgeCheck,
   BookOpen,
@@ -35,7 +35,6 @@ import { useTool } from "../lib/useTool";
 import {
   pagePreview,
   pageText,
-  pageTile,
   pdfListTextRuns,
   redactCertificateVerify,
   searchDocument,
@@ -43,56 +42,63 @@ import {
   type TextRunInfo,
 } from "../lib/api";
 import { clampSpeechRate, pageTextFromRuns, speechSupported } from "../lib/reader-text";
-import { ReaderTextLayer } from "./reader/ReaderTextLayer";
 import type { SpeechWindow } from "../lib/reader-text";
+
+const ReaderTextLayer = lazy(() =>
+  import("./reader/ReaderTextLayer").then((module) => ({ default: module.ReaderTextLayer })),
+);
+import {
+  nextReaderTheme,
+  readerPageFilter,
+  rotateReaderView,
+  stepMatchIndex,
+  type ReaderRotation,
+  type ReaderTheme,
+} from "../lib/reader-search";
 import { clamp, previewPixelRatio, previewRasterWidth, uid } from "../lib/format";
 import { computeVirtualPageRange, pageOffsetTop } from "../lib/virtual-pages";
 import { reportError, useJobProgress, useToasts } from "../lib/store";
-import {
-  TILE_VIEW_MARGIN,
-  TileRequestQueue,
-  forgetOtherDocuments,
-  rememberTile,
-  sameTiles,
-  tileDocId,
-  tileGrid,
-  tileKey,
-  tilesInView,
-  visibleLayerRect,
-  type TileGrid,
-  type TileRequest,
-  type TileSpec,
-} from "../lib/tiles";
+import { TileRequestQueue, forgetOtherDocuments, tileDocId, tileGrid, type TileRequest } from "../lib/tiles";
 import { sharedPreviewQueue } from "../lib/thumb-cache";
 import type { PageGeometry, SearchResponse, TextMatch, Thumbnail } from "../lib/types";
 import { setWindowFullscreen, showShortcutHint, useImmersiveReader, useReaderImmersive } from "./reader/immersive";
-import { ReaderQuickActions, ReaderSelectionBar, ReaderSidePanel, type ReaderSideTab } from "./reader/ReaderSidePanel";
+import type { ReaderSideTab } from "./reader/ReaderSidePanel";
+
+const ReaderSidePanel = lazy(() =>
+  import("./reader/ReaderSidePanel").then((module) => ({ default: module.ReaderSidePanel })),
+);
+const ReaderSearchNav = lazy(() =>
+  import("./reader/ReaderViewControls").then((module) => ({ default: module.ReaderSearchControls })),
+);
+const ReaderViewToolbar = lazy(() =>
+  import("./reader/ReaderViewControls").then((module) => ({ default: module.ReaderViewControls })),
+);
+const LazyReaderSelectionBar = lazy(() => import("./reader/ReaderSelectionBar"));
+const LazyReaderQuickActions = lazy(() => import("./reader/ReaderQuickActions"));
+import {
+  MAX_PREVIEW_CACHE_ENTRIES,
+  ReaderTiles,
+  clampReaderZoom,
+  doubleTapZoom,
+  pinchZoomValue,
+  rememberPreview,
+  reusablePreview,
+  type CachedPreview,
+} from "./reader/ReaderTiles";
 import { useRememberReaderDocument } from "./reader/remember-recent";
 import type { Navigate } from "../lib/nav";
 
+export {
+  MAX_PREVIEW_CACHE_ENTRIES,
+  clampReaderZoom,
+  doubleTapZoom,
+  pinchZoomValue,
+  rememberPreview,
+  reusablePreview,
+  type CachedPreview,
+};
+
 const PT_TO_CSS = 96 / 72;
-
-// ---------------------------------------------------------------------------
-// Touch zoom maths (pure so jsdom can test them)
-// ---------------------------------------------------------------------------
-
-/** Clamps a reader zoom factor to the range the buttons and pinch produce. */
-export function clampReaderZoom(value: number): number {
-  if (!Number.isFinite(value)) return 1;
-  return clamp(Number(value.toFixed(2)), 0.25, 4);
-}
-
-/** The zoom a two-finger pinch asks for: the distance ratio applied to the
- * zoom the gesture started with. */
-export function pinchZoomValue(startZoom: number, startDistance: number, distance: number): number {
-  if (!Number.isFinite(distance) || !Number.isFinite(startDistance) || startDistance <= 0) return startZoom;
-  return clampReaderZoom(startZoom * (distance / startDistance));
-}
-
-/** Double-tap toggles between fit width and 200 %, like mobile PDF readers. */
-export function doubleTapZoom(current: number | "fit"): number | "fit" {
-  return current === 2 ? "fit" : 2;
-}
 
 /**
  * A live pinch gesture. The layout is not re-rendered while the fingers move:
@@ -147,205 +153,6 @@ async function copyText(value: string): Promise<boolean> {
   }
 }
 
-export interface CachedPreview {
-  /** Raster width the bitmap was rendered at (physical pixels). */
-  width: number;
-  src: string;
-}
-
-/** Preview cache cap per document; one entry per page, LRU-evicted. */
-export const MAX_PREVIEW_CACHE_ENTRIES = 24;
-
-/** Stores a preview and evicts the least recently used pages beyond the cap. */
-export function rememberPreview(
-  cache: Map<number, CachedPreview>,
-  page: number,
-  entry: CachedPreview,
-  limit: number = MAX_PREVIEW_CACHE_ENTRIES,
-): void {
-  // Re-insert so Map iteration order tracks recency.
-  cache.delete(page);
-  cache.set(page, entry);
-  while (cache.size > limit) {
-    const oldest = cache.keys().next().value;
-    if (oldest === undefined) break;
-    cache.delete(oldest);
-  }
-}
-
-/**
- * The cached preview for a page when it is at least as sharp as `width`.
- * Reusing a sharper bitmap when zooming out keeps the gesture instant and
- * avoids re-rendering a page the reader already has.
- */
-export function reusablePreview(cache: Map<number, CachedPreview>, page: number, width: number): CachedPreview | null {
-  const entry = cache.get(page);
-  return entry && entry.width >= width ? entry : null;
-}
-
-/**
- * Sharp tiles over a page whose display needs more pixels than a full-page
- * preview may have. The upscaled preview stays underneath as the base layer;
- * only the tiles inside the viewport (plus a margin) are requested, and only
- * while the page is near the viewport.
- */
-function ReaderTiles({
-  docId,
-  path,
-  page,
-  password,
-  grid,
-  cssWidth,
-  cache,
-  queue,
-}: {
-  /** Identity of this open of the document (see `tileDocId`); part of every tile key. */
-  docId: string;
-  path: string;
-  page: number;
-  password?: string;
-  grid: TileGrid;
-  cssWidth: number;
-  cache: Map<string, string>;
-  queue: TileRequestQueue<Thumbnail>;
-}) {
-  const layerRef = useRef<HTMLDivElement | null>(null);
-  // Whether the page was near the viewport when the effect below last ran, so
-  // a resize (which re-runs it) keeps following the page instead of dropping
-  // its tiles until the observer reports again.
-  const nearRef = useRef(false);
-  // The tiles the viewport needs, with the grid they were computed for.
-  const [needed, setNeeded] = useState<{ grid: TileGrid; tiles: TileSpec[] }>({ grid, tiles: [] });
-  const [, setLoaded] = useState(0);
-  const failedRef = useRef(new Set<string>());
-
-  // Follow the visible part of the page. Scrolling is only tracked while the
-  // page is near the viewport: at high zoom every page has a tile layer.
-  useEffect(() => {
-    const layer = layerRef.current;
-    if (!layer) return;
-    const scroller = layer.closest<HTMLElement>(".reader-scroll");
-    let frame = 0;
-    let near = false;
-    const measure = () => {
-      frame = 0;
-      const viewport = scroller?.getBoundingClientRect() ?? {
-        left: 0,
-        top: 0,
-        right: window.innerWidth,
-        bottom: window.innerHeight,
-      };
-      const layoutWidth = layer.offsetWidth || cssWidth;
-      const view = near ? visibleLayerRect(layer.getBoundingClientRect(), viewport, layoutWidth) : null;
-      const tiles = view ? tilesInView(grid, view, layoutWidth) : [];
-      setNeeded((current) => (current.grid === grid && sameTiles(current.tiles, tiles) ? current : { grid, tiles }));
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(measure);
-    };
-    const follow = (on: boolean) => {
-      if (on === near) return;
-      near = on;
-      nearRef.current = on;
-      if (on) {
-        scroller?.addEventListener("scroll", schedule, { passive: true });
-        window.addEventListener("resize", schedule);
-      } else {
-        scroller?.removeEventListener("scroll", schedule);
-        window.removeEventListener("resize", schedule);
-      }
-      schedule();
-    };
-    const observer = new IntersectionObserver(
-      (entries) => follow(entries[entries.length - 1]?.isIntersecting ?? false),
-      { root: scroller, rootMargin: `${TILE_VIEW_MARGIN}px` },
-    );
-    observer.observe(layer);
-    // A page that was near stays near across the re-run (the observer corrects
-    // it on its first report); otherwise this drops the previous zoom's tiles
-    // while the page is off screen.
-    if (nearRef.current) follow(true);
-    else schedule();
-    return () => {
-      observer.disconnect();
-      scroller?.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, [cssWidth, grid]);
-
-  // Request the missing tiles. A zoom change or a scroll that drops a tile
-  // cancels its queued request; a render already running is ignored.
-  const { grid: neededGrid, tiles } = needed;
-  useEffect(() => {
-    let cancelled = false;
-    const requests = tiles.flatMap((tile) => {
-      const key = tileKey(docId, page, neededGrid, tile);
-      const cached = cache.get(key);
-      if (cached !== undefined) {
-        // Keep the tiles on screen the most recently used ones.
-        rememberTile(cache, key, cached);
-        return [];
-      }
-      if (failedRef.current.has(key)) return [];
-      const request = queue.request(key, () => pageTile(path, page, neededGrid.scale, tile, password));
-      void request.promise.then(
-        (tileImage) => {
-          if (cancelled) return;
-          rememberTile(cache, key, tileImage.dataUrl);
-          setLoaded((count) => count + 1);
-        },
-        () => {
-          // The preview underneath stays; do not retry the tile on every scroll.
-          if (!cancelled) failedRef.current.add(key);
-        },
-      );
-      return [request];
-    });
-    return () => {
-      cancelled = true;
-      for (const request of requests) request.cancel();
-    };
-  }, [cache, docId, neededGrid, page, password, path, queue, tiles]);
-
-  return (
-    <div
-      ref={layerRef}
-      className="reader-tiles"
-      aria-hidden="true"
-      style={{
-        position: "absolute",
-        left: 0,
-        top: 0,
-        width: "100%",
-        aspectRatio: `${grid.width} / ${grid.height}`,
-        pointerEvents: "none",
-      }}
-    >
-      {tiles.map((tile) => {
-        const key = tileKey(docId, page, neededGrid, tile);
-        const src = cache.get(key);
-        return src ? (
-          <img
-            key={key}
-            src={src}
-            alt=""
-            draggable={false}
-            style={{
-              position: "absolute",
-              display: "block",
-              left: `${(tile.x / neededGrid.width) * 100}%`,
-              top: `${(tile.y / neededGrid.height) * 100}%`,
-              width: `${(tile.width / neededGrid.width) * 100}%`,
-              height: `${(tile.height / neededGrid.height) * 100}%`,
-            }}
-          />
-        ) : null;
-      })}
-    </div>
-  );
-}
-
 const ReaderPage = memo(function ReaderPage({
   docId,
   path,
@@ -360,6 +167,11 @@ const ReaderPage = memo(function ReaderPage({
   highlight,
   runs,
   showTextLayer,
+  themeFilter,
+  rotation,
+  searchQuery,
+  matchCase,
+  activeMatchOnPage,
 }: {
   docId: string;
   path: string;
@@ -376,17 +188,28 @@ const ReaderPage = memo(function ReaderPage({
   /** PDF text runs for this page, for the selectable overlay. */
   runs?: readonly TextRunInfo[];
   showTextLayer?: boolean;
+  themeFilter?: string;
+  rotation?: ReaderRotation;
+  searchQuery?: string;
+  matchCase?: boolean;
+  activeMatchOnPage?: number | null;
 }) {
   const t = useT();
+  const rot = rotation ?? 0;
+  const sideways = rot === 90 || rot === 270;
+  const ratio = geometry.display_height_pt / Math.max(1, geometry.display_width_pt);
+  const stageWidth = sideways ? Math.min(width, Math.round(width / Math.max(0.25, ratio))) : width;
+  const stageHeight = Math.round(stageWidth * ratio);
+  const frameHeight = sideways ? stageWidth : stageHeight;
   // Render at the display's pixel density: requesting CSS pixels made zoomed
   // pages visibly blurry on Android (the bitmap was upscaled by the browser).
-  const requestedWidth = previewRasterWidth(width);
+  const requestedWidth = previewRasterWidth(stageWidth);
   // Past the preview's raster cap the bitmap is upscaled; sharp tiles then
   // cover the part of the page on screen (null at normal zoom).
   const pixelRatio = previewPixelRatio();
   const grid = useMemo(
-    () => tileGrid(geometry.display_width_pt, geometry.display_height_pt, width, pixelRatio),
-    [geometry.display_height_pt, geometry.display_width_pt, pixelRatio, width],
+    () => tileGrid(geometry.display_width_pt, geometry.display_height_pt, stageWidth, pixelRatio),
+    [geometry.display_height_pt, geometry.display_width_pt, pixelRatio, stageWidth],
   );
   // Keep the sharpest known bitmap across cache hits and state updates.
   const [fetched, setFetched] = useState<CachedPreview | null>(null);
@@ -439,9 +262,8 @@ const ReaderPage = memo(function ReaderPage({
     };
   }, [cache, covered, docId, page, password, path, requestedWidth]);
 
-  const ratio = geometry.display_height_pt / Math.max(1, geometry.display_width_pt);
-  const height = Math.round(width * ratio);
   const src = shown?.src ?? null;
+  const sidewaysMargin = sideways ? Math.round((frameHeight - stageHeight) / 2) : undefined;
 
   return (
     <div
@@ -450,23 +272,35 @@ const ReaderPage = memo(function ReaderPage({
         register(page, node);
       }}
       data-page={page}
+      data-rotation={rot}
+      data-reader-stage="true"
       className="card overflow-hidden shrink-0"
-      style={{ width, minHeight: height, background: "white", position: "relative" }}
+      style={{
+        width: stageWidth,
+        minHeight: stageHeight,
+        background: "white",
+        position: "relative",
+        filter: themeFilter,
+        transform: rot ? `rotate(${rot}deg)` : undefined,
+        transformOrigin: "center center",
+        marginTop: sidewaysMargin,
+        marginBottom: sidewaysMargin,
+      }}
     >
       {src ? (
         <img
           src={src}
           alt={t("common.pageAlt", { page })}
-          width={width}
+          width={stageWidth}
           style={{ display: "block", width: "100%", height: "auto" }}
           draggable={false}
         />
       ) : failed ? (
-        <div className="flex items-center justify-center text-sm muted" style={{ height }}>
+        <div className="flex items-center justify-center text-sm muted" style={{ height: stageHeight }}>
           —
         </div>
       ) : (
-        <div className="flex items-center justify-center" style={{ height }}>
+        <div className="flex items-center justify-center" style={{ height: stageHeight }}>
           <Spinner size={22} />
         </div>
       )}
@@ -477,13 +311,22 @@ const ReaderPage = memo(function ReaderPage({
           page={page}
           password={password}
           grid={grid}
-          cssWidth={width}
+          cssWidth={stageWidth}
           cache={tileCache}
           queue={tileQueue}
         />
       ) : null}
       {showTextLayer && runs && runs.length > 0 ? (
-        <ReaderTextLayer runs={runs} geometry={geometry} width={width} />
+        <Suspense fallback={null}>
+          <ReaderTextLayer
+            runs={runs}
+            geometry={geometry}
+            width={stageWidth}
+            searchQuery={searchQuery}
+            matchCase={matchCase}
+            activeMatchOnPage={activeMatchOnPage}
+          />
+        </Suspense>
       ) : null}
       {highlight ? (
         <div
@@ -553,9 +396,14 @@ export function Reader({
   const [zoom, setZoom] = useState<number | "fit">("fit");
   const [currentPage, setCurrentPage] = useState(1);
   const [query, setQuery] = useState("");
+  const [appliedQuery, setAppliedQuery] = useState("");
+  const [matchCase, setMatchCase] = useState(false);
   const [searchResult, setSearchResult] = useState<SearchResponse | null>(null);
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const [searchJobId, setSearchJobId] = useState<string | null>(null);
   const [copiedPage, setCopiedPage] = useState<number | null>(null);
+  const [readerTheme, setReaderTheme] = useState<ReaderTheme>("paper");
+  const [viewRotation, setViewRotation] = useState<ReaderRotation>(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchProgress = useJobProgress(searchJobId ?? "");
 
@@ -657,6 +505,9 @@ export function Reader({
     setLastDocKey(docKey);
     setSearchResult(null);
     setQuery("");
+    setAppliedQuery("");
+    setActiveMatchIndex(0);
+    setViewRotation(0);
     setCurrentPage(1);
     setZoom("fit");
   }
@@ -706,9 +557,13 @@ export function Reader({
       const container = scrollRef.current;
       const idx = geometries.findIndex((g) => g.page === page);
       if (container && idx >= 0) {
-        const heights = geometries.map((g) =>
-          Math.round((renderWidth * g.display_height_pt) / Math.max(1, g.display_width_pt)),
-        );
+        const sideways = viewRotation === 90 || viewRotation === 270;
+        const heights = geometries.map((g) => {
+          const r = g.display_height_pt / Math.max(1, g.display_width_pt);
+          return sideways
+            ? Math.min(renderWidth, Math.round(renderWidth / Math.max(0.25, r)))
+            : Math.round(renderWidth * r);
+        });
         const targetTop = pageOffsetTop(heights, 20, idx) + 20;
         container.scrollTo({ top: targetTop, behavior: "smooth" });
         setScrollMetrics({ top: targetTop, height: container.clientHeight || 900 });
@@ -716,7 +571,7 @@ export function Reader({
         setCurrentPage(page);
       }
     },
-    [geometries, renderWidth],
+    [geometries, renderWidth, viewRotation],
   );
 
   useEffect(() => {
@@ -902,33 +757,73 @@ export function Reader({
     container.scrollLeft = Math.max(0, container.scrollLeft + bounds.left + focal.contentX * factor - focal.screenX);
     container.scrollTop += bounds.top + focal.contentY * factor - focal.screenY;
   }, [renderWidth]);
-  const runSearch = useCallback(async () => {
-    const trimmed = query.trim();
-    if (!session.primary || !trimmed) {
-      setSearchResult(null);
-      return;
+  const runSearch = useCallback(
+    async (nextMatchCase?: boolean) => {
+      const trimmed = query.trim();
+      const caseSensitive = nextMatchCase ?? matchCase;
+      if (!session.primary || !trimmed) {
+        setSearchResult(null);
+        setAppliedQuery("");
+        setActiveMatchIndex(0);
+        return;
+      }
+      const jobId = uid("search");
+      setSearchJobId(jobId);
+      try {
+        const result = await searchDocument(
+          session.primary.path,
+          trimmed,
+          caseSensitive,
+          300,
+          session.password || undefined,
+          jobId,
+        );
+        setSearchResult(result);
+        setAppliedQuery(trimmed);
+        setActiveMatchIndex(0);
+        if (result.matches.length) scrollToPage(result.matches[0].page);
+      } catch (error) {
+        const appError = toAppError(error);
+        if (appError.code !== "cancelled") reportError(error, t);
+        setSearchResult(null);
+        setAppliedQuery("");
+        setActiveMatchIndex(0);
+      } finally {
+        setSearchJobId(null);
+      }
+    },
+    [matchCase, query, scrollToPage, session.password, session.primary, t],
+  );
+
+  const toggleMatchCase = useCallback(() => {
+    const next = !matchCase;
+    setMatchCase(next);
+    if (query.trim()) {
+      void runSearch(next);
     }
-    const jobId = uid("search");
-    setSearchJobId(jobId);
-    try {
-      const result = await searchDocument(
-        session.primary.path,
-        trimmed,
-        false,
-        300,
-        session.password || undefined,
-        jobId,
-      );
-      setSearchResult(result);
-      if (result.matches.length) scrollToPage(result.matches[0].page);
-    } catch (error) {
-      const appError = toAppError(error);
-      if (appError.code !== "cancelled") reportError(error, t);
-      setSearchResult(null);
-    } finally {
-      setSearchJobId(null);
-    }
-  }, [query, scrollToPage, session.password, session.primary, t]);
+  }, [matchCase, query, runSearch]);
+
+  const selectSearchMatch = useCallback(
+    (index: number) => {
+      const matches = searchResult?.matches ?? [];
+      if (matches.length === 0) return;
+      const clamped = ((index % matches.length) + matches.length) % matches.length;
+      setActiveMatchIndex(clamped);
+      scrollToPage(matches[clamped]!.page);
+    },
+    [scrollToPage, searchResult],
+  );
+
+  const stepSearchMatch = useCallback(
+    (delta: 1 | -1) => {
+      const matches = searchResult?.matches ?? [];
+      if (matches.length === 0) return;
+      const next = stepMatchIndex(activeMatchIndex, matches.length, delta);
+      setActiveMatchIndex(next);
+      scrollToPage(matches[next]!.page);
+    },
+    [activeMatchIndex, scrollToPage, searchResult],
+  );
 
   const copyPage = async () => {
     if (!session.primary) return;
@@ -1090,6 +985,15 @@ export function Reader({
         searchInputRef.current?.select();
         return;
       }
+      if (event.key === "F3") {
+        event.preventDefault();
+        if (searchResult?.matches.length) {
+          stepSearchMatch(event.shiftKey ? -1 : 1);
+        } else if (query.trim()) {
+          void runSearch();
+        }
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && (event.key === "+" || event.key === "=")) {
         event.preventDefault();
         zoomBy(1.25);
@@ -1133,7 +1037,7 @@ export function Reader({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageCount, scrollToPage, toggleFocus, zoom]);
+  }, [pageCount, query, runSearch, scrollToPage, searchResult, stepSearchMatch, toggleFocus, zoom]);
   const matchesByPage = useMemo(() => {
     const map = new Map<number, TextMatch[]>();
     for (const match of searchResult?.matches ?? []) {
@@ -1143,6 +1047,16 @@ export function Reader({
     }
     return map;
   }, [searchResult]);
+  const activeMatchLocation = useMemo(() => {
+    const matches = searchResult?.matches ?? [];
+    const current = matches[activeMatchIndex];
+    if (!current) return null;
+    let ordinal = 0;
+    for (let i = 0; i < activeMatchIndex; i += 1) {
+      if (matches[i]?.page === current.page) ordinal += 1;
+    }
+    return { page: current.page, indexOnPage: ordinal };
+  }, [activeMatchIndex, searchResult]);
   if (!session.primary) {
     return (
       <Screen title={t("reader.title")} subtitle={t("reader.subtitle")}>
@@ -1209,10 +1123,19 @@ export function Reader({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter") void runSearch();
+                if (event.key === "Enter") {
+                  if (searchResult && searchResult.matches.length > 0 && appliedQuery === query.trim()) {
+                    event.preventDefault();
+                    stepSearchMatch(event.shiftKey ? -1 : 1);
+                  } else {
+                    void runSearch();
+                  }
+                }
                 if (event.key === "Escape") {
                   setQuery("");
+                  setAppliedQuery("");
                   setSearchResult(null);
+                  setActiveMatchIndex(0);
                 }
               }}
             />
@@ -1221,7 +1144,9 @@ export function Reader({
                 className="icon-btn absolute right-0 top-1/2 -translate-y-1/2"
                 onClick={() => {
                   setQuery("");
+                  setAppliedQuery("");
                   setSearchResult(null);
+                  setActiveMatchIndex(0);
                 }}
                 aria-label={t("common.clear")}
               >
@@ -1232,6 +1157,15 @@ export function Reader({
           <Button size="sm" onClick={() => void runSearch()} disabled={!query.trim() || searchJobId !== null}>
             {t("reader.search")}
           </Button>
+          <Suspense fallback={null}>
+            <ReaderSearchNav
+              matchCase={matchCase}
+              onToggleMatchCase={toggleMatchCase}
+              matchCount={searchResult?.matches.length ?? 0}
+              activeMatchIndex={activeMatchIndex}
+              onStepMatch={stepSearchMatch}
+            />
+          </Suspense>
           {verification ? (
             <Button
               size="sm"
@@ -1243,6 +1177,13 @@ export function Reader({
             </Button>
           ) : null}
           <div className="flex items-center gap-1 ml-auto">
+            <Suspense fallback={null}>
+              <ReaderViewToolbar
+                theme={readerTheme}
+                onCycleTheme={() => setReaderTheme((current) => nextReaderTheme(current))}
+                onRotate={() => setViewRotation((current) => rotateReaderView(current, 90))}
+              />
+            </Suspense>
             <IconButton
               label={t("reader.aiAssistant")}
               onClick={toggleAiPanel}
@@ -1293,7 +1234,11 @@ export function Reader({
                 )}
               </>
             ) : null}
-            <ReaderQuickActions path={session.primary.path} onNavigate={onNavigate} />
+            {onNavigate ? (
+              <Suspense fallback={null}>
+                <LazyReaderQuickActions path={session.primary.path} onNavigate={onNavigate} />
+              </Suspense>
+            ) : null}
             <IconButton label={t("reader.copyText")} onClick={() => void copyPage()}>
               <Copy size={15} />
             </IconButton>
@@ -1365,9 +1310,14 @@ export function Reader({
               </div>
             ) : null}
             {(() => {
-              const heights = geometries.map((g) =>
-                Math.round((renderWidth * g.display_height_pt) / Math.max(1, g.display_width_pt)),
-              );
+              const sideways = viewRotation === 90 || viewRotation === 270;
+              const pageThemeFilter = readerPageFilter(readerTheme);
+              const heights = geometries.map((g) => {
+                const r = g.display_height_pt / Math.max(1, g.display_width_pt);
+                return sideways
+                  ? Math.min(renderWidth, Math.round(renderWidth / Math.max(0.25, r)))
+                  : Math.round(renderWidth * r);
+              });
               const range = computeVirtualPageRange(heights, 20, scrollMetrics.top, scrollMetrics.height, 3);
               return (
                 <>
@@ -1387,6 +1337,13 @@ export function Reader({
                       register={register}
                       runs={runsByPage.get(geometry.page)}
                       showTextLayer={showTextLayer}
+                      themeFilter={pageThemeFilter}
+                      rotation={viewRotation}
+                      searchQuery={appliedQuery || undefined}
+                      matchCase={matchCase}
+                      activeMatchOnPage={
+                        activeMatchLocation?.page === geometry.page ? activeMatchLocation.indexOnPage : null
+                      }
                       highlight={
                         matchesByPage.get(geometry.page)?.[0]?.snippet
                           ? `${matchesByPage.get(geometry.page)!.length}× ${matchesByPage.get(geometry.page)![0].snippet}`
@@ -1408,34 +1365,40 @@ export function Reader({
             ) : null}
           </div>
         </div>
-        <ReaderSelectionBar
-          key={docId}
-          containerRef={scrollRef}
-          path={session.primary.path}
-          page={currentPage}
-          onNavigate={onNavigate}
-          onAskAi={askSelectionInAi}
-        />
+        <Suspense fallback={null}>
+          <LazyReaderSelectionBar
+            key={docId}
+            containerRef={scrollRef}
+            path={session.primary.path}
+            page={currentPage}
+            onNavigate={onNavigate}
+            onAskAi={askSelectionInAi}
+          />
+        </Suspense>
       </div>
-      <ReaderSidePanel
-        tab={sideTab}
-        onTab={setSideTab}
-        open={sideOpen}
-        onClose={() => setSideOpen(false)}
-        focus={focus}
-        docId={docId}
-        path={session.primary.path}
-        password={session.password || undefined}
-        pageCount={pageCount}
-        currentPage={currentPage}
-        scrollToPage={scrollToPage}
-        onNavigate={onNavigate}
-        info={session.info}
-        infoError={session.infoError}
-        searchResult={searchResult}
-        copiedPage={copiedPage}
-        draftPrompt={draftAiPrompt}
-      />
+      <Suspense fallback={null}>
+        <ReaderSidePanel
+          tab={sideTab}
+          onTab={setSideTab}
+          open={sideOpen}
+          onClose={() => setSideOpen(false)}
+          focus={focus}
+          docId={docId}
+          path={session.primary.path}
+          password={session.password || undefined}
+          pageCount={pageCount}
+          currentPage={currentPage}
+          scrollToPage={scrollToPage}
+          onNavigate={onNavigate}
+          info={session.info}
+          infoError={session.infoError}
+          searchResult={searchResult}
+          activeMatchIndex={activeMatchIndex}
+          onSelectMatch={selectSearchMatch}
+          copiedPage={copiedPage}
+          draftPrompt={draftAiPrompt}
+        />
+      </Suspense>
     </div>
   );
 }

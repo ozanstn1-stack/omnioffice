@@ -1,0 +1,5 @@
+8.8.0:
+- PDF Yer İmleri & Bağlantılar: Writer/Calc/Impress çıktılarında yerel /Outlines ve tıklanabilir bağlantılar.
+- Calc PDF v2: dolgu üstünde metin, birleştirme, kenarlık, sayı biçimi, print_area ve başlık satırı tekrarı.
+- ODS AutoFilter: filtre koşulları, gizli satırlar ve yatay/dikey hücre birleştirmeleri.
+- PDF Okuyucu: sayfa içi arama vurgusu, harf duyarlılığı, sonraki/önceki eşleşme, Paper/Sepia/Night temaları ve 90° döndürme.

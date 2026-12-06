@@ -16,6 +16,30 @@ import type { SearchResponse } from "../../lib/types";
 const ReaderAiPanel = lazy(() => import("./ReaderAiPanel").then((module) => ({ default: module.ReaderAiPanel })));
 const LazyReaderQuickActions = lazy(() => import("./ReaderQuickActions"));
 const LazyReaderSelectionBar = lazy(() => import("./ReaderSelectionBar"));
+const LazyReaderSearchControls = lazy(() =>
+  import("./ReaderViewControls").then((module) => ({ default: module.ReaderSearchControls })),
+);
+const LazyReaderViewControls = lazy(() =>
+  import("./ReaderViewControls").then((module) => ({ default: module.ReaderViewControls })),
+);
+
+/** Lazy search match navigation & case toggle (keeps extra icons out of Reader chunk). */
+export function ReaderSearchNav(props: ComponentProps<typeof LazyReaderSearchControls>) {
+  return (
+    <Suspense fallback={null}>
+      <LazyReaderSearchControls {...props} />
+    </Suspense>
+  );
+}
+
+/** Lazy reading theme & view rotation buttons. */
+export function ReaderViewToolbar(props: ComponentProps<typeof LazyReaderViewControls>) {
+  return (
+    <Suspense fallback={null}>
+      <LazyReaderViewControls {...props} />
+    </Suspense>
+  );
+}
 
 /** Lazy floating toolbar for selected text in PDF Reader. */
 export function ReaderSelectionBar(props: ComponentProps<typeof LazyReaderSelectionBar>) {
@@ -54,6 +78,8 @@ export function ReaderSidePanel({
   info,
   infoError,
   searchResult,
+  activeMatchIndex,
+  onSelectMatch,
   copiedPage,
   draftPrompt,
 }: {
@@ -73,6 +99,8 @@ export function ReaderSidePanel({
   info: ComponentProps<typeof InfoStrip>["info"];
   infoError: ComponentProps<typeof InfoStrip>["error"];
   searchResult: SearchResponse | null;
+  activeMatchIndex?: number;
+  onSelectMatch?: (index: number) => void;
   copiedPage: number | null;
   draftPrompt?: { id: number; text: string } | null;
 }) {
@@ -182,17 +210,21 @@ export function ReaderSidePanel({
           {searchResult ? (
             searchResult.matches.length ? (
               <div className="flex flex-col gap-1.5">
-                {searchResult.matches.slice(0, 80).map((match, index) => (
-                  <button
-                    key={`${match.page}-${index}`}
-                    className="text-left card-soft px-2.5 py-2 text-[12.5px] hover:border-[var(--accent)]"
-                    onClick={() => scrollToPage(match.page)}
-                    title={match.snippet}
-                  >
-                    <span className="badge badge-accent mr-2">{match.page}</span>
-                    <span className="muted">{match.snippet || t("common.page")}</span>
-                  </button>
-                ))}
+                {searchResult.matches.slice(0, 80).map((match, index) => {
+                  const isActive = index === activeMatchIndex;
+                  return (
+                    <button
+                      key={`${match.page}-${index}`}
+                      className="text-left card-soft px-2.5 py-2 text-[12.5px] hover:border-[var(--accent)]"
+                      style={isActive ? { borderColor: "var(--accent)", background: "var(--surface-2)" } : undefined}
+                      onClick={() => (onSelectMatch ? onSelectMatch(index) : scrollToPage(match.page))}
+                      title={match.snippet}
+                    >
+                      <span className="badge badge-accent mr-2">{match.page}</span>
+                      <span className="muted">{match.snippet || t("common.page")}</span>
+                    </button>
+                  );
+                })}
               </div>
             ) : (
               <p className="text-xs muted">{t("reader.noMatches")}</p>

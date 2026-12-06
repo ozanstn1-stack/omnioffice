@@ -144,7 +144,11 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // lazy `PivotDialog` and `ConditionalDialog` (`CalcEditor` 51.7 / 52 KB), and Impress
 // smart snap + lazy `ImpressFindBar` measure 576.2 KB gzip total (`entry` 60.0 / 62 KB);
 // all per-route caps hold.
-const TOTAL_BUDGET_KB = 578;
+// Raised to 583 in 8.8.0 (Phase G3): PDF Reader on-page search highlights (`ReaderTextLayer` +
+// `reader-search.ts`), match-case / prev-next / theme / rotation controls (`ReaderViewControls`),
+// and lazy `ReaderSidePanel` add ~3.5 KB across lazy chunks (total measured 581.4 KB gzip;
+// `entry` stays under 62 KB and `Reader` stays under 12 KB).
+const TOTAL_BUDGET_KB = 583;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);
