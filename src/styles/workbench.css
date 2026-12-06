@@ -907,3 +907,75 @@
   color: var(--accent-ink);
   outline: none;
 }
+.pivot-grid td.is-total {
+  font-weight: 600;
+  background: var(--surface-2, rgba(127, 127, 127, 0.08));
+}
+.slide-snap-guide {
+  position: absolute;
+  pointer-events: none;
+  z-index: 40;
+}
+.slide-snap-guide.is-x {
+  width: 0;
+  border-left: 1px dashed var(--accent);
+}
+.slide-snap-guide.is-y {
+  height: 0;
+  border-top: 1px dashed var(--accent);
+}
+.impress-find-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm, 0 2px 6px rgba(15, 23, 42, 0.08));
+  z-index: 25;
+}
+.impress-find-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.impress-find-input {
+  min-width: 180px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+.impress-find-count {
+  min-width: 64px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.impress-find-toggle {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.impress-find-toggle.is-active {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+  color: var(--accent-ink);
+}
+.impress-find-spacer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  color: var(--muted);
+}

@@ -162,7 +162,7 @@ describe("Calc keyboard entry is reliable without clicking between cells", () =>
 
     await user.click(screen.getByRole("button", { name: "Formulas" }));
     await user.click(screen.getByRole("button", { name: "Conditional formatting" }));
-    const dialog = screen.getByRole("dialog");
+    const dialog = await screen.findByRole("dialog");
     await user.selectOptions(within(dialog).getByRole("combobox"), "dataBar");
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
 
@@ -184,7 +184,7 @@ describe("Calc keyboard entry is reliable without clicking between cells", () =>
 
     await user.click(screen.getByRole("button", { name: "Formulas" }));
     await user.click(screen.getByRole("button", { name: "Conditional formatting" }));
-    const dialog = screen.getByRole("dialog");
+    const dialog = await screen.findByRole("dialog");
     const valueField = within(dialog).getByRole("textbox", { name: "Value" });
     await user.clear(valueField);
     await user.type(valueField, "20");
@@ -215,7 +215,7 @@ describe("Calc keyboard entry is reliable without clicking between cells", () =>
 
     await user.click(screen.getByRole("button", { name: "Insert" }));
     await user.click(screen.getByRole("button", { name: "Pivot table" }));
-    const dialog = screen.getByRole("dialog");
+    const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Insert pivot" }));
 
     const sheet = workbookOf().sheets[0];

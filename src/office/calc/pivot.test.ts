@@ -137,4 +137,62 @@ describe("pivot computation", () => {
     expect(pivot!.values).toEqual([{ field: "Sales", aggregation: "sum" }]);
     expect(computePivot(workbook, pivot!)).not.toBeNull();
   });
+
+  it("aligns multi-row headers and column-only pivots cleanly", () => {
+    const workbook = dataBook();
+    const multi = computePivot(workbook, pivotOf({ rows: ["Department", "Region"], columns: ["Year"] }))!;
+    expect(multi.rowFieldCount).toBe(2);
+    expect(multi.grid).toEqual([
+      ["Department", "Region", "2025", "2026"],
+      ["Hardware", "North", 100, 50],
+      ["Hardware", "South", 150, ""],
+      ["Software", "North", 200, ""],
+      ["Software", "South", "", 300],
+    ]);
+
+    const colOnly = computePivot(workbook, pivotOf({ rows: [], columns: ["Year"] }))!;
+    expect(colOnly.rowFieldCount).toBe(1);
+    expect(colOnly.grid).toEqual([
+      ["Pivot", "2025", "2026"],
+      ["Total", 450, 350],
+    ]);
+  });
+
+  it("supports countDistinct, true record-level grand totals, and label/value sorting", () => {
+    const workbook = dataBook();
+    const distinct = computePivot(
+      workbook,
+      pivotOf({ columns: [], values: [{ field: "Year", aggregation: "countDistinct" }] }),
+    )!;
+    expect(distinct.grid).toEqual([
+      ["Department", "Year (countDistinct)"],
+      ["Hardware", 2],
+      ["Software", 2],
+    ]);
+
+    const totals = computePivot(
+      workbook,
+      pivotOf({
+        values: [{ field: "Sales", aggregation: "average" }],
+        showRowTotals: true,
+        showColumnTotals: true,
+        sortBy: "value_desc",
+      }),
+    )!;
+    expect(totals.hasTotalRow).toBe(true);
+    expect(totals.totalColStart).toBe(3);
+    expect(totals.grid).toEqual([
+      ["Department", "2025", "2026", "Grand Total"],
+      ["Software", 200, 300, 250],
+      ["Hardware", 125, 50, 100],
+      ["Grand Total", 150, 175, 160],
+    ]);
+
+    const descLabels = computePivot(workbook, pivotOf({ columns: [], sortBy: "label_desc" }))!;
+    expect(descLabels.grid).toEqual([
+      ["Department", "Sales (sum)"],
+      ["Software", 500],
+      ["Hardware", 300],
+    ]);
+  });
 });

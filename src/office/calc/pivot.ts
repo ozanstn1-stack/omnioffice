@@ -9,13 +9,27 @@
  */
 import { type Cell, type PivotTable, type Sheet, type Workbook } from "../../lib/office-types";
 import { computeWorkbookValues } from "./cells";
-import { asScalar, compareScalars, formatAddress, isError, parseRange, toNumber, toText, type Scalar } from "./formula";
+import { asScalar, formatAddress, isError, parseRange, toText, type Scalar } from "./formula";
+import {
+  aggregateRecords,
+  buildPivotHeader,
+  distinctKeys,
+  type PivotRecord,
+  rowSignature,
+  sortRowKeys,
+} from "./pivot-core";
 
 export interface PivotGrid {
   /** Header rows followed by body rows; written at the pivot's anchor. */
   grid: Scalar[][];
-  /** Leading body columns that carry row-field labels. */
+  /** Leading body columns that carry row-field labels (at least 1). */
   rowFieldCount: number;
+  /** Number of leading header rows (1, or 2 when multiple value fields share column groups). */
+  headerRowCount: number;
+  /** True when a trailing Grand Total row was appended. */
+  hasTotalRow: boolean;
+  /** Starting column index of Grand Total summary columns, or null. */
+  totalColStart: number | null;
 }
 
 /** The field names a source range offers, taken from its first row. */
@@ -31,54 +45,6 @@ export function pivotFields(workbook: Workbook, sourceSheet: string, source: str
     fields.push(label === "" ? `Column ${col + 1}` : label);
   }
   return fields;
-}
-
-interface PivotRecord {
-  row: string[];
-  column: string[];
-  values: Scalar[];
-}
-
-function distinctKeys(keys: string[][]): string[][] {
-  const seen = new Map<string, string[]>();
-  for (const key of keys) {
-    const signature = key.map((value) => value.toUpperCase()).join("\u0000");
-    if (!seen.has(signature)) seen.set(signature, key);
-  }
-  return [...seen.values()].sort((left, right) => {
-    for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
-      const comparison = compareScalars(left[index] ?? "", right[index] ?? "");
-      if (comparison !== 0) return comparison;
-    }
-    return 0;
-  });
-}
-
-function aggregate(
-  records: PivotRecord[],
-  valueIndex: number,
-  aggregation: PivotTable["values"][number]["aggregation"],
-): Scalar {
-  const raw = records.map((record) => record.values[valueIndex] ?? "");
-  if (aggregation === "count") return raw.filter((value) => !isError(value) && toText(value) !== "").length;
-  const numbers: number[] = [];
-  for (const value of raw) {
-    const number = toNumber(value);
-    if (!isError(number) && toText(value) !== "") numbers.push(number);
-  }
-  if (numbers.length === 0) return "";
-  switch (aggregation) {
-    case "sum":
-      return numbers.reduce((sum, value) => sum + value, 0);
-    case "average":
-      return numbers.reduce((sum, value) => sum + value, 0) / numbers.length;
-    case "min":
-      return Math.min(...numbers);
-    case "max":
-      return Math.max(...numbers);
-    default:
-      return "";
-  }
 }
 
 /**
@@ -114,8 +80,6 @@ export function computePivot(workbook: Workbook, pivot: PivotTable): PivotGrid |
       column: columnIndexes.map((col) => fieldText(row, parts.start.col + col)),
       values: valueIndexes.map((col) => cellAt(row, parts.start.col + col)),
     };
-    // A completely blank source row is skipped; a blank row key becomes
-    // "(blank)" so it still shows up in the grid like Excel's default.
     if (
       record.row.every((value) => value === "") &&
       record.column.every((value) => value === "") &&
@@ -125,8 +89,7 @@ export function computePivot(workbook: Workbook, pivot: PivotTable): PivotGrid |
     }
     const keep = pivot.filters.every((filter) => {
       const index = indexOf(filter.field);
-      if (index < 0) return true;
-      if (filter.values.length === 0) return true;
+      if (index < 0 || filter.values.length === 0) return true;
       return filter.values.some(
         (value) => value.toUpperCase() === fieldText(row, parts.start.col + index).toUpperCase(),
       );
@@ -134,44 +97,77 @@ export function computePivot(workbook: Workbook, pivot: PivotTable): PivotGrid |
     if (keep) records.push(record);
   }
 
-  const rowKeys = distinctKeys(records.map((record) => record.row.map((value) => (value === "" ? "(blank)" : value))));
+  let rowKeys = distinctKeys(records.map((record) => record.row.map((value) => (value === "" ? "(blank)" : value))));
+  if (pivot.rows.length > 0) {
+    rowKeys = sortRowKeys(rowKeys, records, pivot.values[0].aggregation, pivot.sortBy);
+  }
   const columnKeys =
     pivot.columns.length > 0
       ? distinctKeys(records.map((record) => record.column.map((value) => (value === "" ? "(blank)" : value))))
       : [[]];
 
   const valueCount = pivot.values.length;
-  const header: Scalar[][] = [];
-  const corner = pivot.rows.length > 0 ? pivot.rows.join(" / ") : "Pivot";
-  if (pivot.columns.length > 0) {
-    header.push([corner, ...columnKeys.flatMap((key) => Array.from({ length: valueCount }, () => key.join(" / ")))]);
-    if (valueCount > 1) {
-      header.push([
-        "",
-        ...columnKeys.flatMap(() => pivot.values.map((entry) => `${entry.field} (${entry.aggregation})`)),
-      ]);
-    }
-  } else {
-    header.push([corner, ...pivot.values.map((entry) => `${entry.field} (${entry.aggregation})`)]);
-  }
+  const labelCols = Math.max(pivot.rows.length, 1);
+  const addRowTotals = Boolean(pivot.showRowTotals) && pivot.columns.length > 0;
+  const addColTotals = Boolean(pivot.showColumnTotals) && pivot.rows.length > 0;
+
+  const header = buildPivotHeader(pivot, columnKeys, addRowTotals);
 
   const body: Scalar[][] = [];
   for (const rowKey of rowKeys) {
-    const line: Scalar[] = [...rowKey];
+    const line: Scalar[] = pivot.rows.length > 0 ? [...rowKey] : ["Total"];
+    const rSig = rowSignature(rowKey);
     for (const columnKey of columnKeys) {
+      const cSig = rowSignature(columnKey);
       const matching = records.filter(
-        (record) =>
-          record.row.map((value) => (value === "" ? "(blank)" : value)).join("\u0000") === rowKey.join("\u0000") &&
-          record.column.map((value) => (value === "" ? "(blank)" : value)).join("\u0000") === columnKey.join("\u0000"),
+        (record) => rowSignature(record.row) === rSig && rowSignature(record.column) === cSig,
       );
       for (let valueIndex = 0; valueIndex < valueCount; valueIndex += 1) {
-        line.push(matching.length === 0 ? "" : aggregate(matching, valueIndex, pivot.values[valueIndex].aggregation));
+        line.push(
+          matching.length === 0 ? "" : aggregateRecords(matching, valueIndex, pivot.values[valueIndex].aggregation),
+        );
+      }
+    }
+    if (addRowTotals) {
+      const rowRecords = records.filter((record) => rowSignature(record.row) === rSig);
+      for (let valueIndex = 0; valueIndex < valueCount; valueIndex += 1) {
+        line.push(
+          rowRecords.length === 0 ? "" : aggregateRecords(rowRecords, valueIndex, pivot.values[valueIndex].aggregation),
+        );
       }
     }
     body.push(line);
   }
   if (body.length === 0) return null;
-  return { grid: [...header, ...body], rowFieldCount: pivot.rows.length };
+
+  if (addColTotals) {
+    const totalLine: Scalar[] = ["Grand Total", ...Array.from({ length: labelCols - 1 }, () => "")];
+    for (const columnKey of columnKeys) {
+      const cSig = rowSignature(columnKey);
+      const colRecords = records.filter((record) => rowSignature(record.column) === cSig);
+      for (let valueIndex = 0; valueIndex < valueCount; valueIndex += 1) {
+        totalLine.push(
+          colRecords.length === 0 ? "" : aggregateRecords(colRecords, valueIndex, pivot.values[valueIndex].aggregation),
+        );
+      }
+    }
+    if (addRowTotals) {
+      for (let valueIndex = 0; valueIndex < valueCount; valueIndex += 1) {
+        totalLine.push(
+          records.length === 0 ? "" : aggregateRecords(records, valueIndex, pivot.values[valueIndex].aggregation),
+        );
+      }
+    }
+    body.push(totalLine);
+  }
+
+  return {
+    grid: [...header, ...body],
+    rowFieldCount: labelCols,
+    headerRowCount: header.length,
+    hasTotalRow: addColTotals,
+    totalColStart: addRowTotals ? labelCols + columnKeys.length * valueCount : null,
+  };
 }
 
 /** The pivot grid as plain values, ready to be written into cells. */
@@ -204,7 +200,6 @@ export function defaultPivot(
       }
     });
   }
-  // Measures usually sit at the end of a table; labels come first.
   const numericFields = fields.filter((field) => numeric.has(field));
   const valueField = numericFields[numericFields.length - 1] ?? fields[fields.length - 1];
   const rowField =

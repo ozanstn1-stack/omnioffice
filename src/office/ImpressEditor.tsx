@@ -7,7 +7,7 @@
  * presenter view. The pure helpers below (grouping, animation ordering) are
  * exported so they can be unit tested without rendering the editor.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -35,6 +35,7 @@ import {
   Redo2,
   Rows3,
   Save,
+  Search,
   Sparkles,
   Square,
   Table as TableIcon,
@@ -109,7 +110,10 @@ import { connectorPatch, nearestSite, recomputeConnectors, remapConnectorTargets
 import { clampCrop, isFullCrop } from "./impress/crop-preview";
 import { AnimationDialog, ChartDialog, FooterDialog, MasterDialog } from "./impress/dialogs";
 import { ImpressAiDialog } from "./impress/ImpressAiDialog";
-import { INHERITED_KEYS, type Theme } from "./impress/shared";
+import { LAYOUTS, outlineSlides, TEXT_COLORS, textObject, THEMES } from "./impress/presets";
+import type { ImpressMatch } from "./impress/find-replace";
+import { computeSnap, type SnapGuide } from "./impress/snap";
+import { INHERITED_KEYS } from "./impress/shared";
 import { PresenterPanel, SlideshowNav } from "./impress/SlideshowChrome";
 import { AnimationsTab, TransitionsTab, ViewTab } from "./impress/ImpressRibbonTabs";
 import { SlideNotesAndAnimations, SlideSettings } from "./impress/SlideProperties";
@@ -130,6 +134,8 @@ import { useSnapshotHistory } from "./useSnapshotHistory";
 import { openIntoWorkspace, useEditorShortcuts, useOfficeSession } from "./useOfficeSession";
 import { documentLocationLabel } from "./location-label";
 
+const ImpressFindBar = lazy(() => import("./impress/ImpressFindBar").then((m) => ({ default: m.ImpressFindBar })));
+
 type ImpressTab = OfficeTab & { model: Deck };
 /** Path of object ids from the slide root; deeper paths are children of groups. */
 
@@ -143,214 +149,7 @@ export type AnimationDoneState = Record<string, boolean>;
 
 export { ANIMATION_EFFECTS } from "./impress/shared";
 
-/** Quick text colours offered by the frame editing toolbar. */
-const TEXT_COLORS = ["#111827", "#DC2626", "#EA580C", "#16A34A", "#2563EB", "#7C3AED", "#DB2777", "#64748B"];
-
-const THEMES: Theme[] = [
-  {
-    id: "minimal",
-    name: "Minimal",
-    background: "#FFFFFF",
-    title: "Segoe UI",
-    body: "Segoe UI",
-    accent: "#2563EB",
-    titleColor: "#111827",
-    bodyColor: "#334155",
-  },
-  {
-    id: "business",
-    name: "Business",
-    background: "#F8FAFC",
-    title: "Segoe UI",
-    body: "Segoe UI",
-    accent: "#1D4ED8",
-    titleColor: "#0F172A",
-    bodyColor: "#334155",
-  },
-  {
-    id: "dark",
-    name: "Dark",
-    background: "#0F172A",
-    title: "Segoe UI",
-    body: "Segoe UI",
-    accent: "#60A5FA",
-    titleColor: "#F8FAFC",
-    bodyColor: "#CBD5E1",
-  },
-  {
-    id: "modern",
-    name: "Modern",
-    background: "#FFFFFF",
-    title: "Segoe UI",
-    body: "Segoe UI",
-    accent: "#14B8A6",
-    titleColor: "#0B1220",
-    bodyColor: "#334155",
-  },
-  {
-    id: "education",
-    name: "Education",
-    background: "#FFFDF5",
-    title: "Georgia",
-    body: "Georgia",
-    accent: "#B45309",
-    titleColor: "#1E293B",
-    bodyColor: "#44403C",
-  },
-  {
-    id: "simple",
-    name: "Simple",
-    background: "#FFFFFF",
-    title: "Arial",
-    body: "Arial",
-    accent: "#444444",
-    titleColor: "#111111",
-    bodyColor: "#444444",
-  },
-];
-
-const LAYOUTS: Array<{ id: string; name: string; build: (deck: Deck) => SlideObject[] }> = [
-  {
-    id: "title",
-    name: "Title",
-    build: () => [textObject("Click to add a title", 120, 200, 720, 120, 40, "center")],
-  },
-  {
-    id: "titleContent",
-    name: "Title + content",
-    build: () => [
-      textObject("Click to add a title", 80, 60, 800, 80, 32, "left"),
-      bulletObject("Click to add text", 80, 180, 800, 280),
-    ],
-  },
-  {
-    id: "twoColumns",
-    name: "Two columns",
-    build: () => [
-      textObject("Title", 80, 50, 800, 70, 30, "left"),
-      bulletObject("Left column", 80, 160, 380, 300),
-      bulletObject("Right column", 500, 160, 380, 300),
-    ],
-  },
-  {
-    id: "imageText",
-    name: "Image + text",
-    build: () => [
-      textObject("Title", 80, 50, 800, 70, 30, "left"),
-      { ...textObject("Add an image", 80, 160, 400, 300, 16, "center") },
-      bulletObject("Describe the image", 510, 170, 370, 280),
-    ],
-  },
-  {
-    id: "section",
-    name: "Section header",
-    build: () => [textObject("Section title", 80, 220, 800, 100, 36, "center")],
-  },
-  { id: "blank", name: "Blank", build: () => [] },
-  {
-    id: "quote",
-    name: "Quote",
-    build: () => [textObject("“An important quote goes here.”", 140, 180, 680, 180, 28, "center")],
-  },
-  {
-    id: "comparison",
-    name: "Comparison",
-    build: () => [
-      textObject("Option A", 80, 80, 380, 60, 24, "left"),
-      textObject("Option B", 500, 80, 380, 60, 24, "left"),
-      bulletObject("Details", 80, 170, 380, 280),
-      bulletObject("Details", 500, 170, 380, 280),
-    ],
-  },
-];
-
-function textObject(
-  text: string,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  size: number,
-  align: string,
-): SlideObject {
-  return {
-    id: uid(),
-    kind: "text",
-    x,
-    y,
-    w,
-    h,
-    rotation: 0,
-    z: 1,
-    text: {
-      paragraphs: [
-        {
-          text,
-          level: 0,
-          bold: size >= 30,
-          italic: false,
-          underline: false,
-          sizePt: size,
-          color: null,
-          align,
-          bullet: false,
-          runs: [],
-        },
-      ],
-      valign: "top",
-      font: null,
-      sizePt: size,
-      color: null,
-      align,
-    },
-    image: null,
-    style: null,
-    line: null,
-    table: null,
-    chart: null,
-    groupId: null,
-    name: "Text",
-  };
-}
-
-/**
- * Title + bullet slides for a validated AI outline, built with the same
- * "Title + content" layout as New slide. A model reply never becomes markup:
- * titles and bullets are plain paragraph text.
- */
-export function outlineSlides(
-  deck: Deck,
-  outline: AiOutlineSlide[],
-  inherit: { masterId?: string | null; layoutId?: string | null } = {},
-): Slide[] {
-  const layout = LAYOUTS.find((candidate) => candidate.id === "titleContent")!;
-  return outline.map((entry) => {
-    const objects = layout.build(deck).map((object, index) => ({ ...object, z: index + 1 }));
-    const [title, body] = objects;
-    title.text!.paragraphs[0].text = entry.title;
-    const bullet = body.text!.paragraphs[0];
-    body.text!.paragraphs = (entry.bullets.length > 0 ? entry.bullets : [""]).map((text) => ({ ...bullet, text }));
-    return {
-      id: uid(),
-      layout: "titleContent",
-      masterId: inherit.masterId ?? null,
-      layoutId: inherit.layoutId ?? null,
-      background: null,
-      transition: null,
-      transitionMs: 500,
-      objects,
-      animations: [],
-      notes: "",
-    };
-  });
-}
-
-function bulletObject(text: string, x: number, y: number, w: number, h: number): SlideObject {
-  const object = textObject(text, x, y, w, h, 20, "left");
-  object.text!.paragraphs[0].bullet = true;
-  object.name = "Bullets";
-  return object;
-}
+export { outlineSlides } from "./impress/presets";
 
 function emptyChart(): ChartData {
   return {
@@ -443,6 +242,12 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
   } | null>(null);
   const lastTapRef = useRef<{ key: string; time: number } | null>(null);
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
+  const [findBar, setFindBar] = useState<{ replace: boolean } | null>(null);
+  const navigateMatch = (match: ImpressMatch) => {
+    setSlideIndex(match.slideIndex);
+    setSelected(match.target.kind === "notes" ? [] : [match.target.objectPath]);
+  };
   const showTimersRef = useRef<number[]>([]);
   const showStartRef = useRef<number | null>(null);
   const showEndRef = useRef<number | null>(null);
@@ -592,6 +397,7 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
     } catch {
       // Pointer capture is unavailable (older webviews, jsdom).
     }
+    const snapTargets = [...slide.objects, ...inherited].filter((candidate) => candidate.id !== object.id);
     const onMove = (move: PointerEvent) => {
       if (move.pointerId !== pointerId) return;
       const state = dragState.current;
@@ -600,8 +406,22 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
       const dy = (move.clientY - state.startY) / scale;
       const children = state.object.children;
       if (state.mode === "move") {
-        const nextX = Math.round(state.object.x + dx);
-        const nextY = Math.round(state.object.y + dy);
+        const rawX = Math.round(state.object.x + dx);
+        const rawY = Math.round(state.object.y + dy);
+        let nextX = rawX;
+        let nextY = rawY;
+        if (move.altKey) {
+          setSnapGuides([]);
+        } else {
+          const snapped = computeSnap(
+            { x: rawX, y: rawY, w: state.object.w, h: state.object.h },
+            snapTargets,
+            deck.size,
+          );
+          nextX = Math.round(snapped.x);
+          nextY = Math.round(snapped.y);
+          setSnapGuides(snapped.guides);
+        }
         const moveDx = nextX - state.object.x;
         const moveDy = nextY - state.object.y;
         updatePath(
@@ -647,6 +467,7 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
         // Not captured.
       }
       dragState.current = null;
+      setSnapGuides([]);
       // Touch never produces a native dblclick once the object owns the
       // gesture, so a double-tap opens the text editor by hand.
       if (
@@ -1395,9 +1216,23 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
     shortcutsRef.current = (event: KeyboardEvent) => {
       // The slideshow owns the keyboard while it is open.
       if (slideshowRef.current !== null) return;
+      if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+        const key = event.key.toLowerCase();
+        if (key === "f") {
+          event.preventDefault();
+          setFindBar({ replace: false });
+          return;
+        }
+        if (key === "h") {
+          event.preventDefault();
+          setFindBar({ replace: true });
+          return;
+        }
+      }
       const target = event.target;
       if (target instanceof Element && target.closest("input,textarea,select,[contenteditable=true]")) return;
       if (event.key === "Escape") {
+        setFindBar(null);
         if (editingText) {
           setEditingText(null);
           setTextSelection(null);
@@ -1773,6 +1608,11 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
                 onClick={deleteSlide}
                 disabled={deck.slides.length <= 1}
               />
+              <ToolButton
+                icon={<Search size={16} />}
+                label={t("impress.findReplace")}
+                onClick={() => setFindBar({ replace: false })}
+              />
             </RibbonGroup>
           </>
         ) : null}
@@ -1888,6 +1728,18 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
           <ToolButton icon={<Printer size={16} />} label={t("common.print")} onClick={() => void session.print()} />
         </RibbonGroup>
       </Ribbon>
+
+      {findBar ? (
+        <Suspense fallback={null}>
+          <ImpressFindBar
+            deck={deck}
+            initialReplace={findBar.replace}
+            onNavigate={navigateMatch}
+            onReplaceDeck={(nextDeck) => update(() => nextDeck, true)}
+            onClose={() => setFindBar(null)}
+          />
+        </Suspense>
+      ) : null}
 
       <div className={`impress-layout${view === "sorter" ? " is-sorter" : ""}`}>
         {view === "sorter" ? (
@@ -2028,6 +1880,17 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
                     }}
                   />
                 ) : null}
+                {snapGuides.map((guide, index) => (
+                  <div
+                    key={`${guide.axis}-${guide.pos}-${index}`}
+                    className={`slide-snap-guide is-${guide.axis}`}
+                    style={
+                      guide.axis === "x"
+                        ? { left: guide.pos * scale, top: guide.from * scale, height: (guide.to - guide.from) * scale }
+                        : { top: guide.pos * scale, left: guide.from * scale, width: (guide.to - guide.from) * scale }
+                    }
+                  />
+                ))}
                 {inherited.map((object) => (
                   <div
                     key={object.id}

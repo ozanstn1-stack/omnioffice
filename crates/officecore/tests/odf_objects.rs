@@ -728,8 +728,8 @@ fn pivot_workbook() -> Workbook {
         rows: vec!["Department".into()],
         columns: vec!["Year".into()],
         values: vec![PivotValueField { field: "Sales".into(), aggregation: "sum".into() }],
-        filters: vec![],
         anchor: "F1".into(),
+        ..Default::default()
     }];
     // A value the sheet already holds at the pivot position wins.
     sheet.set("H3", text("kept"));

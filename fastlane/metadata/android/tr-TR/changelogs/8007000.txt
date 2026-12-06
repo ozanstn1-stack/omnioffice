@@ -1,0 +1,5 @@
+8.7.0:
+- Calc Pivot v2: çoklu satır/yalnız sütun özetleri, countDistinct, sıralama ve düzenleme iletişim kutusu.
+- Calc Excel 365 Regex: REGEXTEST, REGEXEXTRACT ve REGEXREPLACE (281 işlev) ile XLSX/ODS uyumluluğu.
+- Writer ODT Alanları: yerel alanlar ve UTF-8 yer imleri için tam gidiş-dönüş (SupportLevel::Full).
+- Impress Bul ve Değiştir & Hizalama: sunum genelinde Ctrl+F/Ctrl+H bul/değiştir ve 6 pt akıllı hizalama kılavuzları.
