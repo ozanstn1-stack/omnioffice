@@ -563,7 +563,7 @@ export interface FilterState {
 /** One aggregated column of a pivot table. */
 export interface PivotValueField {
   field: string;
-  aggregation: "sum" | "count" | "average" | "min" | "max";
+  aggregation: "sum" | "count" | "countDistinct" | "average" | "min" | "max";
 }
 
 /** A filter on one source field; an empty list keeps everything. */
@@ -571,6 +571,8 @@ export interface PivotFilter {
   field: string;
   values: string[];
 }
+
+export type PivotSortOrder = "label_asc" | "label_desc" | "value_asc" | "value_desc";
 
 /**
  * A pivot table over a cell range whose first row holds the field names.
@@ -588,6 +590,9 @@ export interface PivotTable {
   values: PivotValueField[];
   filters: PivotFilter[];
   anchor: string;
+  showRowTotals?: boolean;
+  showColumnTotals?: boolean;
+  sortBy?: PivotSortOrder;
 }
 
 /**

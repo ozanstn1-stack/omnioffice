@@ -3,7 +3,7 @@
  * formatting, multiple sheets, sorting, conditional formatting, validation
  * and SVG charts fed from cell ranges.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { isAndroid } from "../lib/mobile";
 import type { OfficeTab, Workbook } from "../lib/office-store";
@@ -22,7 +22,6 @@ import {
   type CellStyle,
   type CondRule,
   type PivotTable,
-  type PivotValueField,
   type Sheet,
   type SpreadsheetTable,
 } from "../lib/office-types";
@@ -99,13 +98,13 @@ import { cellTextStyle } from "./calc/ui/cell-style";
 import { ChartDialog } from "./calc/ui/ChartInsertDialog";
 import { ChartLayer } from "./calc/ui/ChartLayer";
 import { applyChartPatch } from "./calc/chart-drag";
-import { ConditionalDialog } from "./calc/ui/ConditionalDialog";
 import { RemoveDuplicatesDialog, TextToColumnsDialog } from "./calc/ui/DataToolsDialogs";
 import { FilterDialog } from "./calc/ui/FilterDialog";
 import { FormulaAssistPopup } from "./calc/ui/FormulaAssistPopup";
 import { HeaderMenu, type HeaderMenuItem } from "./calc/ui/HeaderMenu";
 import { isValidDefinedName, NameManagerDialog } from "./calc/ui/NameManagerDialog";
-import { PivotBox, PivotDialog } from "./calc/ui/PivotPanel";
+import { applyPivotEdit, type PivotEditDraft } from "./calc/pivot-core";
+import { PivotBox } from "./calc/ui/PivotPanel";
 import { PrintLayoutDialog } from "./calc/ui/PrintLayoutDialog";
 import { SortDialog } from "./calc/ui/SortDialog";
 import { SheetTabs } from "./calc/ui/SheetTabs";
@@ -130,6 +129,11 @@ import { isLinkCell } from "./calc/links";
 import { noteOf } from "./calc/notes";
 import { useEditorShortcuts, useOfficeSession } from "./useOfficeSession";
 import { documentLocationLabel } from "./location-label";
+
+const PivotDialog = lazy(() => import("./calc/ui/PivotDialog").then((m) => ({ default: m.PivotDialog })));
+const ConditionalDialog = lazy(() =>
+  import("./calc/ui/ConditionalDialog").then((m) => ({ default: m.ConditionalDialog })),
+);
 
 export { scalarToCellValue, computeWorkbookValues, applyCellEdit, shiftFormulaRows, isBlankCell };
 export { clampGridZoom, pinchGridZoom, shiftFormulaColumns, isValidDefinedName };
@@ -165,7 +169,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
   const [editing, setEditingState] = useState<EditingCell | null>(null);
   const [scroll, setScroll] = useState({ top: 0, left: 0, width: 900, height: 500 });
   const [chartDialog, setChartDialog] = useState(false);
-  const [pivotDialog, setPivotDialog] = useState(false);
+  const [pivotEditor, setPivotEditor] = useState<"new" | PivotTable | null>(null);
   const [conditionalDialog, setConditionalDialog] = useState(false);
   const [validationDialog, setValidationDialog] = useState(false);
   const [nameDialog, setNameDialog] = useState(false);
@@ -945,33 +949,20 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
     setChartDialog(false);
   };
 
-  /** Adds a pivot over the current selection, anchored below it. */
-  const addPivot = (config: {
-    rows: string[];
-    columns: string[];
-    values: PivotValueField[];
-    filters: PivotTable["filters"];
-  }) => {
+  /** Inserts a new pivot below used data or updates an existing pivot in place. */
+  const savePivot = (config: PivotEditDraft) => {
+    const editing = pivotEditor && pivotEditor !== "new" ? pivotEditor : null;
     const parts = parseRange(usedRange(sheet));
-    if (!parts) {
+    if (!editing && !parts) {
       useToasts.getState().push({ kind: "info", title: t("calc.pivotNeedsData") });
       return;
     }
-    const source = usedRange(sheet);
-    const anchor = formatAddress(parts.end.row + 2, parts.start.col);
-    const pivot: PivotTable = {
-      id: crypto.randomUUID(),
-      name: `Pivot${(sheet.pivotTables?.length ?? 0) + 1}`,
-      sourceSheet: sheet.name,
-      source,
-      rows: config.rows,
-      columns: config.columns,
-      values: config.values,
-      filters: config.filters,
-      anchor,
-    };
-    updateSheet((current) => ({ ...current, pivotTables: [...(current.pivotTables ?? []), pivot] }));
-    setPivotDialog(false);
+    const anchor = parts ? formatAddress(parts.end.row + 2, parts.start.col) : "A1";
+    updateSheet((current) => ({
+      ...current,
+      pivotTables: applyPivotEdit(current.pivotTables ?? [], editing, sheet.name, usedRange(sheet), anchor, config),
+    }));
+    setPivotEditor(null);
   };
 
   const addConditional = (rule: Omit<CondRule, "id">) => {
@@ -1807,7 +1798,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
           openChart: () => setChartDialog(true),
           insertLink: () => annotations.insertLink(),
           insertNote: () => annotations.insertNote(),
-          openPivot: () => setPivotDialog(true),
+          openPivot: () => setPivotEditor("new"),
           openTable: () => setTableDialog(true),
           toggleTablesPanel: () => setTablesPanel((open) => !open),
           trace: traceFromSelection,
@@ -2154,6 +2145,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
                   workbook={workbook}
                   x={columnX(position.col)}
                   y={HEADER_HEIGHT + rowLayout.offsetOf(position.row)}
+                  onEdit={() => setPivotEditor(pivot)}
                   onRemove={() =>
                     updateSheet((current) => ({
                       ...current,
@@ -2264,19 +2256,26 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
 
       {chartDialog ? <ChartDialog onPick={addChart} onClose={() => setChartDialog(false)} /> : null}
 
-      {pivotDialog ? (
-        <PivotDialog workbook={workbook} sheet={sheet} onClose={() => setPivotDialog(false)} onApply={addPivot} />
-      ) : null}
-
-      {conditionalDialog ? (
-        <ConditionalDialog
-          rules={sheet.conditional}
-          defaultRange={defaultRuleRange(selectionBounds, usedRange(sheet))}
-          onClose={() => setConditionalDialog(false)}
-          onApply={addConditional}
-          onDelete={deleteConditional}
-        />
-      ) : null}
+      <Suspense fallback={null}>
+        {pivotEditor ? (
+          <PivotDialog
+            workbook={workbook}
+            sheet={sheet}
+            initial={pivotEditor === "new" ? null : pivotEditor}
+            onClose={() => setPivotEditor(null)}
+            onApply={savePivot}
+          />
+        ) : null}
+        {conditionalDialog ? (
+          <ConditionalDialog
+            rules={sheet.conditional}
+            defaultRange={defaultRuleRange(selectionBounds, usedRange(sheet))}
+            onClose={() => setConditionalDialog(false)}
+            onApply={addConditional}
+            onDelete={deleteConditional}
+          />
+        ) : null}
+      </Suspense>
 
       {validationDialog ? (
         <ValidationDialog onClose={() => setValidationDialog(false)} onApply={addValidation} />

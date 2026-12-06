@@ -24,7 +24,11 @@ pub(crate) fn writer_format_capabilities(ext: &str) -> Vec<FeatureSupport> {
             feature("footnotes", SupportLevel::Full, "Footnotes and endnotes round-trip as text:note elements with matching citation numbers."),
             feature("trackChanges", SupportLevel::Partial, "Insertions and deletions round-trip via text:tracked-changes; formatting-only revisions are simplified."),
             feature("comments", SupportLevel::Partial, "Comments round-trip as office:annotation ranges with LibreOffice's resolved flag; ODF has no portable reply threading, so replies are stored as reply paragraphs."),
-            feature("fields", SupportLevel::Unsupported, "Fields export as their cached text."),
+            feature(
+                "fields",
+                SupportLevel::Full,
+                "Page, page-count, date, time, title, author, bookmark-ref, note-ref fields and bookmarks round-trip as native ODF elements.",
+            ),
             feature("tables", SupportLevel::Full, "Merged cells round-trip as table:number-columns-spanned / table:number-rows-spanned with covered-table-cell placeholders."),
             feature("images", SupportLevel::Partial, "Anchored images keep their wrap style (parallel/none); a wrap the model cannot name imports as top-and-bottom."),
             feature("tabStops", SupportLevel::Full, "Custom tab stops round-trip as style:tab-stops."),

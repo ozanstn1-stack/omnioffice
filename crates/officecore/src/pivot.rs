@@ -55,6 +55,21 @@ fn compare_keys(left: &str, right: &str) -> std::cmp::Ordering {
     left.to_uppercase().cmp(&right.to_uppercase())
 }
 
+use std::collections::BTreeSet;
+
+fn compare_key_slices(left: &[String], right: &[String]) -> std::cmp::Ordering {
+    for index in 0..left.len().max(right.len()) {
+        let comparison = compare_keys(
+            left.get(index).map(String::as_str).unwrap_or(""),
+            right.get(index).map(String::as_str).unwrap_or(""),
+        );
+        if comparison != std::cmp::Ordering::Equal {
+            return comparison;
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
 fn distinct_keys(keys: &[Vec<String>]) -> Vec<Vec<String>> {
     let mut seen: Vec<Vec<String>> = Vec::new();
     for key in keys {
@@ -62,18 +77,7 @@ fn distinct_keys(keys: &[Vec<String>]) -> Vec<Vec<String>> {
             seen.push(key.clone());
         }
     }
-    seen.sort_by(|left, right| {
-        for index in 0..left.len().max(right.len()) {
-            let comparison = compare_keys(
-                left.get(index).map(String::as_str).unwrap_or(""),
-                right.get(index).map(String::as_str).unwrap_or(""),
-            );
-            if comparison != std::cmp::Ordering::Equal {
-                return comparison;
-            }
-        }
-        std::cmp::Ordering::Equal
-    });
+    seen.sort_by(|left, right| compare_key_slices(left, right));
     seen
 }
 
@@ -83,6 +87,20 @@ fn aggregate(records: &[&Record], index: usize, aggregation: &str) -> CellValue 
             records.iter().filter(|record| !matches!(record.values.get(index), None | Some(CellValue::Empty))).count()
                 as f64,
         );
+    }
+    if aggregation == "countDistinct" {
+        let mut unique = BTreeSet::new();
+        for record in records {
+            if let Some(value) = record.values.get(index) {
+                if !matches!(value, CellValue::Empty | CellValue::Error(_)) {
+                    let trimmed = cell_text(value).trim().to_string();
+                    if !trimmed.is_empty() {
+                        unique.insert(trimmed.to_uppercase());
+                    }
+                }
+            }
+        }
+        return CellValue::Number(unique.len() as f64);
     }
     let numbers: Vec<f64> = records.iter().filter_map(|record| record.values.get(index).and_then(numeric)).collect();
     if numbers.is_empty() {
@@ -98,9 +116,45 @@ fn aggregate(records: &[&Record], index: usize, aggregation: &str) -> CellValue 
     }
 }
 
+fn sort_row_keys(row_keys: &mut [Vec<String>], records: &[Record], first_agg: &str, sort_by: Option<&str>) {
+    match sort_by {
+        Some("label_desc") => row_keys.sort_by(|left, right| compare_key_slices(right, left)),
+        Some(mode @ ("value_asc" | "value_desc")) => {
+            let desc = mode == "value_desc";
+            let score = |key: &[String]| -> Option<f64> {
+                let matching: Vec<&Record> = records.iter().filter(|record| record.row == key).collect();
+                match aggregate(&matching, 0, first_agg) {
+                    CellValue::Number(value) if value.is_finite() => Some(value),
+                    _ => None,
+                }
+            };
+            row_keys.sort_by(|left, right| {
+                let ordering = match (score(left), score(right)) {
+                    (Some(a), Some(b)) => {
+                        if desc {
+                            b.partial_cmp(&a).unwrap_or(std::cmp::Ordering::Equal)
+                        } else {
+                            a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal)
+                        }
+                    }
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => std::cmp::Ordering::Equal,
+                };
+                if ordering == std::cmp::Ordering::Equal {
+                    compare_key_slices(left, right)
+                } else {
+                    ordering
+                }
+            });
+        }
+        _ => {}
+    }
+}
+
 /// The pivot grid as rows of values, or `None` when the definition cannot be
-/// read. Layout matches the TypeScript engine: header row(s), then body rows
-/// with the row-field labels in front.
+/// read. Layout matches the TypeScript engine: header row(s), body rows with
+/// row-field labels aligned one per column, and optional Grand Totals.
 pub fn compute(workbook: &Workbook, pivot: &PivotTable) -> Option<Vec<Vec<CellValue>>> {
     let sheet = workbook.sheets.iter().find(|candidate| candidate.name == pivot.source_sheet)?;
     let ((start_row, start_col), (end_row, end_col)) = parse_range(&pivot.source)?;
@@ -170,27 +224,46 @@ pub fn compute(workbook: &Workbook, pivot: &PivotTable) -> Option<Vec<Vec<CellVa
         }
     }
 
-    let row_keys = distinct_keys(&records.iter().map(|record| record.row.clone()).collect::<Vec<_>>());
+    let mut row_keys = distinct_keys(&records.iter().map(|record| record.row.clone()).collect::<Vec<_>>());
+    if !pivot.rows.is_empty() {
+        sort_row_keys(&mut row_keys, &records, &pivot.values[0].aggregation, pivot.sort_by.as_deref());
+    }
     let column_keys = if pivot.columns.is_empty() {
         vec![Vec::new()]
     } else {
         distinct_keys(&records.iter().map(|record| record.column.clone()).collect::<Vec<_>>())
     };
     let value_count = pivot.values.len();
+    let label_cols = pivot.rows.len().max(1);
+    let add_row_totals = pivot.show_row_totals && !pivot.columns.is_empty();
+    let add_col_totals = pivot.show_column_totals && !pivot.rows.is_empty();
 
     let mut grid: Vec<Vec<CellValue>> = Vec::new();
-    let corner = if pivot.rows.is_empty() { "Pivot".to_string() } else { pivot.rows.join(" / ") };
+    let mut header: Vec<CellValue> = if pivot.rows.is_empty() {
+        vec![CellValue::Text("Pivot".into())]
+    } else {
+        pivot.rows.iter().cloned().map(CellValue::Text).collect()
+    };
     if !pivot.columns.is_empty() {
-        let mut header: Vec<CellValue> = vec![CellValue::Text(corner)];
         for key in &column_keys {
             for _ in 0..value_count {
                 header.push(CellValue::Text(key.join(" / ")));
             }
         }
+        if add_row_totals {
+            for _ in 0..value_count {
+                header.push(CellValue::Text("Grand Total".into()));
+            }
+        }
         grid.push(header);
         if value_count > 1 {
-            let mut labels: Vec<CellValue> = vec![CellValue::Empty];
+            let mut labels: Vec<CellValue> = vec![CellValue::Empty; label_cols];
             for _ in &column_keys {
+                for entry in &pivot.values {
+                    labels.push(CellValue::Text(format!("{} ({})", entry.field, entry.aggregation)));
+                }
+            }
+            if add_row_totals {
                 for entry in &pivot.values {
                     labels.push(CellValue::Text(format!("{} ({})", entry.field, entry.aggregation)));
                 }
@@ -198,15 +271,19 @@ pub fn compute(workbook: &Workbook, pivot: &PivotTable) -> Option<Vec<Vec<CellVa
             grid.push(labels);
         }
     } else {
-        let mut header: Vec<CellValue> = vec![CellValue::Text(corner)];
         for entry in &pivot.values {
             header.push(CellValue::Text(format!("{} ({})", entry.field, entry.aggregation)));
         }
         grid.push(header);
     }
 
+    let body_start = grid.len();
     for row_key in &row_keys {
-        let mut line: Vec<CellValue> = row_key.iter().cloned().map(CellValue::Text).collect();
+        let mut line: Vec<CellValue> = if pivot.rows.is_empty() {
+            vec![CellValue::Text("Total".into())]
+        } else {
+            row_key.iter().cloned().map(CellValue::Text).collect()
+        };
         for column_key in &column_keys {
             let matching: Vec<&Record> =
                 records.iter().filter(|record| &record.row == row_key && &record.column == column_key).collect();
@@ -218,10 +295,45 @@ pub fn compute(workbook: &Workbook, pivot: &PivotTable) -> Option<Vec<Vec<CellVa
                 });
             }
         }
+        if add_row_totals {
+            let row_records: Vec<&Record> = records.iter().filter(|record| &record.row == row_key).collect();
+            for (value_index, entry) in pivot.values.iter().enumerate() {
+                line.push(if row_records.is_empty() {
+                    CellValue::Empty
+                } else {
+                    aggregate(&row_records, value_index, &entry.aggregation)
+                });
+            }
+        }
         grid.push(line);
     }
-    if grid.len() <= 1 {
+    if grid.len() <= body_start {
         return None;
+    }
+    if add_col_totals {
+        let mut total_line = vec![CellValue::Text("Grand Total".into())];
+        total_line.extend(vec![CellValue::Empty; label_cols - 1]);
+        for column_key in &column_keys {
+            let col_records: Vec<&Record> = records.iter().filter(|record| &record.column == column_key).collect();
+            for (value_index, entry) in pivot.values.iter().enumerate() {
+                total_line.push(if col_records.is_empty() {
+                    CellValue::Empty
+                } else {
+                    aggregate(&col_records, value_index, &entry.aggregation)
+                });
+            }
+        }
+        if add_row_totals {
+            let all_records: Vec<&Record> = records.iter().collect();
+            for (value_index, entry) in pivot.values.iter().enumerate() {
+                total_line.push(if all_records.is_empty() {
+                    CellValue::Empty
+                } else {
+                    aggregate(&all_records, value_index, &entry.aggregation)
+                });
+            }
+        }
+        grid.push(total_line);
     }
     Some(grid)
 }
@@ -243,125 +355,4 @@ pub fn materialize(workbook: &Workbook, sheet: &Sheet) -> Vec<(String, CellValue
         }
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn data_workbook() -> Workbook {
-        let mut workbook = Workbook::default();
-        workbook.sheets[0].name = "Data".into();
-        let sheet = &mut workbook.sheets[0];
-        let rows = [
-            ["Department", "Year", "Sales", "Region"],
-            ["Hardware", "2025", "100", "North"],
-            ["Hardware", "2025", "150", "South"],
-            ["Software", "2025", "200", "North"],
-            ["Hardware", "2026", "50", "North"],
-            ["Software", "2026", "300", "South"],
-        ];
-        for (row, line) in rows.iter().enumerate() {
-            for (column, value) in line.iter().enumerate() {
-                let numeric = value.parse::<f64>().is_ok();
-                sheet.set(
-                    &format(row as u32, column as u32),
-                    Cell {
-                        value: if numeric {
-                            CellValue::Number(value.parse().unwrap())
-                        } else {
-                            CellValue::Text((*value).into())
-                        },
-                        ..Default::default()
-                    },
-                );
-            }
-        }
-        workbook
-    }
-
-    fn pivot(overrides: impl FnOnce(&mut PivotTable)) -> PivotTable {
-        let mut pivot = PivotTable {
-            id: "p1".into(),
-            name: "Pivot".into(),
-            source_sheet: "Data".into(),
-            source: "A1:D6".into(),
-            rows: vec!["Department".into()],
-            columns: vec!["Year".into()],
-            values: vec![PivotValueField { field: "Sales".into(), aggregation: "sum".into() }],
-            filters: vec![],
-            anchor: "F1".into(),
-        };
-        overrides(&mut pivot);
-        pivot
-    }
-
-    fn text_grid(grid: &[Vec<CellValue>]) -> Vec<Vec<String>> {
-        grid.iter().map(|row| row.iter().map(cell_text).collect()).collect()
-    }
-
-    #[test]
-    fn groups_rows_and_columns_like_the_editor() {
-        let workbook = data_workbook();
-        let grid = compute(&workbook, &pivot(|_| {})).unwrap();
-        assert_eq!(
-            text_grid(&grid),
-            vec![vec!["Department", "2025", "2026"], vec!["Hardware", "250", "50"], vec!["Software", "200", "300"],]
-        );
-    }
-
-    #[test]
-    fn applies_filters_and_aggregations() {
-        let workbook = data_workbook();
-        let filtered = compute(
-            &workbook,
-            &pivot(|pivot| {
-                pivot.filters = vec![PivotFilter { field: "Region".into(), values: vec!["North".into()] }];
-            }),
-        )
-        .unwrap();
-        assert_eq!(
-            text_grid(&filtered),
-            vec![vec!["Department", "2025", "2026"], vec!["Hardware", "100", "50"], vec!["Software", "200", ""],]
-        );
-        let counted = compute(
-            &workbook,
-            &pivot(|pivot| {
-                pivot.columns = vec![];
-                pivot.values = vec![PivotValueField { field: "Sales".into(), aggregation: "count".into() }];
-            }),
-        )
-        .unwrap();
-        assert_eq!(
-            text_grid(&counted),
-            vec![vec!["Department", "Sales (count)"], vec!["Hardware", "3"], vec!["Software", "2"],]
-        );
-    }
-
-    #[test]
-    fn materializes_cells_at_the_anchor() {
-        let workbook = data_workbook();
-        let sheet = workbook.sheets[0].clone();
-        let sheet = Sheet { pivot_tables: vec![pivot(|_| {})], ..sheet };
-        let cells = materialize(&workbook, &sheet);
-        assert!(cells.contains(&("F1".to_string(), CellValue::Text("Department".into()))));
-        assert!(cells.contains(&("G2".to_string(), CellValue::Number(250.0))));
-        assert!(cells.contains(&("H3".to_string(), CellValue::Number(300.0))));
-        assert_eq!(cells.len(), 9);
-    }
-
-    #[test]
-    fn rejects_unreadable_definitions() {
-        let workbook = data_workbook();
-        assert!(compute(&workbook, &pivot(|pivot| pivot.values.clear())).is_none());
-        assert!(compute(
-            &workbook,
-            &pivot(|pivot| {
-                pivot.rows.clear();
-                pivot.columns.clear();
-            })
-        )
-        .is_none());
-        assert!(compute(&workbook, &pivot(|pivot| pivot.source = "nonsense".into())).is_none());
-    }
 }

@@ -1367,6 +1367,12 @@ pub struct PivotTable {
     pub values: Vec<PivotValueField>,
     pub filters: Vec<PivotFilter>,
     pub anchor: String,
+    #[serde(default)]
+    pub show_row_totals: bool,
+    #[serde(default)]
+    pub show_column_totals: bool,
+    #[serde(default)]
+    pub sort_by: Option<String>,
 }
 
 /// One column of a spreadsheet table. A calculated column carries a formula;

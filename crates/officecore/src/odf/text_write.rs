@@ -38,6 +38,7 @@ pub(crate) fn escape(value: &str) -> String {
 
 #[derive(Default)]
 pub(crate) struct AutoStyles {
+    prefix: &'static str,
     paragraphs: Vec<(String, String)>,
     texts: Vec<(String, String)>,
     cells: Vec<(String, String)>,
@@ -49,11 +50,15 @@ pub(crate) struct AutoStyles {
 }
 
 impl AutoStyles {
+    pub(crate) fn with_prefix(prefix: &'static str) -> Self {
+        Self { prefix, ..Self::default() }
+    }
+
     pub(crate) fn paragraph(&mut self, xml: String) -> String {
         if let Some(name) = self.paragraph_keys.get(&xml) {
             return name.clone();
         }
-        let name = format!("P{}", self.paragraphs.len() + 1);
+        let name = format!("{}P{}", self.prefix, self.paragraphs.len() + 1);
         self.paragraphs.push((name.clone(), xml.clone()));
         self.paragraph_keys.insert(xml, name.clone());
         name
@@ -63,7 +68,7 @@ impl AutoStyles {
         if let Some(name) = self.text_keys.get(&xml) {
             return name.clone();
         }
-        let name = format!("T{}", self.texts.len() + 1);
+        let name = format!("{}T{}", self.prefix, self.texts.len() + 1);
         self.texts.push((name.clone(), xml.clone()));
         self.text_keys.insert(xml, name.clone());
         name
@@ -73,7 +78,7 @@ impl AutoStyles {
         if let Some(name) = self.cell_keys.get(&xml) {
             return name.clone();
         }
-        let name = format!("C{}", self.cells.len() + 1);
+        let name = format!("{}C{}", self.prefix, self.cells.len() + 1);
         self.cells.push((name.clone(), xml.clone()));
         self.cell_keys.insert(xml, name.clone());
         name
@@ -83,14 +88,14 @@ impl AutoStyles {
         if let Some(name) = self.graphic_keys.get(&xml) {
             return name.clone();
         }
-        let name = format!("G{}", self.graphics.len() + 1);
+        let name = format!("{}G{}", self.prefix, self.graphics.len() + 1);
         self.graphics.push((name.clone(), xml.clone()));
         self.graphic_keys.insert(xml, name.clone());
         name
     }
 
-    pub(crate) fn xml(&self) -> String {
-        let mut out = String::from("<office:automatic-styles>");
+    pub(crate) fn entries_xml(&self) -> String {
+        let mut out = String::new();
         for (name, xml) in &self.paragraphs {
             out.push_str(&format!("<style:style style:name=\"{name}\" style:family=\"paragraph\">{xml}</style:style>"));
         }
@@ -105,8 +110,11 @@ impl AutoStyles {
         for (name, xml) in &self.graphics {
             out.push_str(&format!("<style:style style:name=\"{name}\" style:family=\"graphic\">{xml}</style:style>"));
         }
-        out.push_str("</office:automatic-styles>");
         out
+    }
+
+    pub(crate) fn xml(&self) -> String {
+        format!("<office:automatic-styles>{}</office:automatic-styles>", self.entries_xml())
     }
 }
 
@@ -139,6 +147,7 @@ pub(crate) struct NoteContext {
     endnotes: HashMap<String, (usize, Footnote)>,
     comments: CommentAnchors,
     revisions: RevisionAnchors,
+    bookmarks: HashMap<u32, Vec<Bookmark>>,
 }
 
 impl NoteContext {
@@ -154,7 +163,17 @@ impl NoteContext {
                 context.endnotes.insert(id.clone(), (index + 1, note.clone()));
             }
         }
+        for bookmark in &document.bookmarks {
+            context.bookmarks.entry(bookmark.block).or_default().push(bookmark.clone());
+        }
+        for list in context.bookmarks.values_mut() {
+            list.sort_by_key(|bm| bm.offset);
+        }
         context
+    }
+
+    fn bookmarks_for(&self, block: u32) -> &[Bookmark] {
+        self.bookmarks.get(&block).map(Vec::as_slice).unwrap_or(&[])
     }
 
     fn reference(&self, id: &str, endnote: bool) -> Option<&(usize, Footnote)> {
@@ -244,7 +263,10 @@ fn count_comment_runs(blocks: &[Block], anchors: &mut HashMap<String, (usize, bo
                     if let Some(id) = &run.comment {
                         let entry = anchors.entry(id.clone()).or_insert((0, false));
                         entry.0 += 1;
-                        entry.1 |= !run.text.is_empty() || run.footnote.is_some() || run.endnote.is_some();
+                        entry.1 |= !run.text.is_empty()
+                            || run.footnote.is_some()
+                            || run.endnote.is_some()
+                            || run.field.is_some();
                     }
                 }
             }
@@ -451,7 +473,7 @@ pub(crate) fn paragraph_style_xml(props: &ParaProps, page_break: bool) -> String
     format!("<style:paragraph-properties{properties}>{tab_stops}</style:paragraph-properties>")
 }
 
-fn run_style_xml(run: &Run) -> String {
+pub(super) fn run_style_xml(run: &Run) -> String {
     let mut properties = String::new();
     if run.bold {
         properties.push_str(" fo:font-weight=\"bold\"");
@@ -486,8 +508,26 @@ fn run_style_xml(run: &Run) -> String {
 }
 
 pub(crate) fn write_runs(writer: &mut XmlWriter, runs: &[Run], styles: &mut AutoStyles, notes: &NoteContext) {
+    write_runs_with_bookmarks(writer, runs, styles, notes, &[]);
+}
+
+fn write_runs_with_bookmarks(
+    writer: &mut XmlWriter,
+    runs: &[Run],
+    styles: &mut AutoStyles,
+    notes: &NoteContext,
+    bookmarks: &[Bookmark],
+) {
     notes.comments.write_unanchored(writer);
+    let mut sorted: Vec<&Bookmark> = bookmarks.iter().collect();
+    sorted.sort_by_key(|bm| bm.offset);
+    let mut bm_idx = 0usize;
+    let mut cursor = 0u32;
     for run in runs {
+        while bm_idx < sorted.len() && sorted[bm_idx].offset <= cursor {
+            writer.raw(&super::text_fields::bookmark_xml(&sorted[bm_idx].name));
+            bm_idx += 1;
+        }
         notes.comments.before_run(writer, run);
         let revision = notes.revisions.get(run);
         if let Some((change_id, kind)) = revision {
@@ -498,27 +538,7 @@ pub(crate) fn write_runs(writer: &mut XmlWriter, runs: &[Run], styles: &mut Auto
             }
             writer.raw(&format!("<text:change-start text:change-id=\"{}\"/>", escape(change_id)));
         }
-        let text = run.text.replace('\n', " ");
-        if !text.is_empty() {
-            let content = crate::xml::escape_text(&text);
-            if run.link.is_some()
-                || run.bold
-                || run.italic
-                || run.underline
-                || run.strike
-                || run.color.is_some()
-                || run.highlight.is_some()
-                || run.font.is_some()
-                || run.size_pt.is_some()
-                || run.superscript
-                || run.subscript
-            {
-                let name = styles.text(run_style_xml(run));
-                writer.raw(&format!("<text:span text:style-name=\"{name}\">{content}</text:span>"));
-            } else {
-                writer.raw(&content);
-            }
-        }
+        super::text_fields::write_run_content(writer, run, styles, &sorted, &mut bm_idx, &mut cursor);
         // Note references are emitted inline at the run position, after the
         // run text; the note body never lands in the paragraph runs.
         if let Some(id) = &run.footnote {
@@ -531,15 +551,14 @@ pub(crate) fn write_runs(writer: &mut XmlWriter, runs: &[Run], styles: &mut Auto
                 writer.raw(&note_xml(note, true, *number, styles));
             }
         }
-        if let Some(url) = &run.link {
-            let last = writer.as_str().len();
-            let _ = last;
-            let _ = url;
-        }
         if let Some((change_id, _)) = revision {
             writer.raw(&format!("<text:change-end text:change-id=\"{}\"/>", escape(change_id)));
         }
         notes.comments.after_run(writer, run);
+    }
+    while bm_idx < sorted.len() {
+        writer.raw(&super::text_fields::bookmark_xml(&sorted[bm_idx].name));
+        bm_idx += 1;
     }
 }
 
@@ -550,6 +569,7 @@ fn write_blocks(
     media: &mut Media,
     notes: &NoteContext,
     list_depth: u32,
+    top_level: bool,
 ) {
     let mut index = 0usize;
     while index < blocks.len() {
@@ -567,7 +587,8 @@ fn write_blocks(
                             Block::Paragraph { props: inner, runs: inner_runs } if inner.list.is_some() => {
                                 let name = styles.paragraph(paragraph_style_xml(inner, false));
                                 writer.raw(&format!("<text:list-item><text:p text:style-name=\"{name}\">"));
-                                write_runs(writer, inner_runs, styles, notes);
+                                let bms = if top_level { notes.bookmarks_for(index as u32) } else { &[] };
+                                write_runs_with_bookmarks(writer, inner_runs, styles, notes, bms);
                                 writer.raw("</text:p></text:list-item>");
                                 index += 1;
                             }
@@ -577,16 +598,17 @@ fn write_blocks(
                     writer.raw("</text:list>");
                     continue;
                 }
+                let bms = if top_level { notes.bookmarks_for(index as u32) } else { &[] };
                 let is_heading = props.style.starts_with("Heading");
                 let name = styles.paragraph(paragraph_style_xml(props, props.page_break_before));
                 if is_heading {
                     let level = props.style.trim_start_matches("Heading").parse::<u32>().unwrap_or(1).clamp(1, 10);
                     writer.raw(&format!("<text:h text:outline-level=\"{level}\" text:style-name=\"{name}\">"));
-                    write_runs(writer, runs, styles, notes);
+                    write_runs_with_bookmarks(writer, runs, styles, notes, bms);
                     writer.raw("</text:h>");
                 } else {
                     writer.raw(&format!("<text:p text:style-name=\"{name}\">"));
-                    write_runs(writer, runs, styles, notes);
+                    write_runs_with_bookmarks(writer, runs, styles, notes, bms);
                     writer.raw("</text:p>");
                 }
             }
@@ -740,7 +762,7 @@ pub(crate) fn write_table(
             if cell.blocks.is_empty() {
                 writer.raw("<text:p/>");
             } else {
-                write_blocks(writer, &cell.blocks, styles, media, notes, 0);
+                write_blocks(writer, &cell.blocks, styles, media, notes, 0, false);
             }
             writer.raw("</table:table-cell>");
             if cell.rowspan > 1 {
@@ -883,28 +905,29 @@ fn master_styles_xml(document: &TextDocument) -> String {
     } else {
         layout.push_str("/></style:page-layout>");
     }
-    let mut automatic = String::new();
-    let mut watermark = String::new();
-    if let Some(value) = &document.watermark {
-        automatic = format!("<office:automatic-styles>{}</office:automatic-styles>", watermark_styles_xml(value));
-        watermark = watermark_frame_xml(value);
-    }
+    let watermark = document.watermark.as_ref().map(watermark_frame_xml).unwrap_or_default();
     let mut header_footer = String::new();
     let mut media = Media::default();
+    let mut styles = AutoStyles::with_prefix("M");
     let notes = NoteContext::for_document(document);
     if !document.header.is_empty() || !watermark.is_empty() {
         let mut writer = XmlWriter::new();
-        let mut styles = AutoStyles::default();
-        write_blocks(&mut writer, &document.header, &mut styles, &mut media, &notes, 0);
+        write_blocks(&mut writer, &document.header, &mut styles, &mut media, &notes, 0, false);
         writer.raw(&watermark);
         header_footer.push_str(&format!("<style:header>{}</style:header>", writer.finish()));
     }
     if !document.footer.is_empty() {
         let mut writer = XmlWriter::new();
-        let mut styles = AutoStyles::default();
-        write_blocks(&mut writer, &document.footer, &mut styles, &mut media, &notes, 0);
+        write_blocks(&mut writer, &document.footer, &mut styles, &mut media, &notes, 0, false);
         header_footer.push_str(&format!("<style:footer>{}</style:footer>", writer.finish()));
     }
+    let mut auto_entries = document.watermark.as_ref().map(watermark_styles_xml).unwrap_or_default();
+    auto_entries.push_str(&styles.entries_xml());
+    let automatic = if auto_entries.is_empty() {
+        String::new()
+    } else {
+        format!("<office:automatic-styles>{auto_entries}</office:automatic-styles>")
+    };
     format!(
         "{automatic}<office:master-styles>{layout}<style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">{header_footer}</style:master-page></office:master-styles>"
     )
@@ -925,7 +948,7 @@ pub fn write_odt(document: &TextDocument) -> OfficeResult<Vec<u8>> {
     notes.comments = CommentAnchors::for_document(document);
     notes.revisions = RevisionAnchors::for_document(document);
     let mut body = XmlWriter::new();
-    write_blocks(&mut body, &document.blocks, &mut styles, &mut media, &notes, 0);
+    write_blocks(&mut body, &document.blocks, &mut styles, &mut media, &notes, 0, true);
     // A body without any paragraph still needs a home for unanchored comments.
     let mut unanchored = XmlWriter::new();
     notes.comments.write_unanchored(&mut unanchored);

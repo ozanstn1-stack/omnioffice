@@ -103,6 +103,9 @@ pub(super) struct NoteReadState {
     active_revision: Option<RevisionMark>,
     seen_objects: std::collections::HashSet<String>,
     imported_objects: std::collections::HashSet<String>,
+    collect_bookmarks: bool,
+    pending_bookmarks: Vec<(String, u32)>,
+    bookmarks: Vec<Bookmark>,
 }
 
 impl NoteReadState {
@@ -111,6 +114,16 @@ impl NoteReadState {
             run.revision = self.active_revision.clone();
         }
         runs.push(run);
+    }
+
+    fn record_bookmark(&mut self, node: &XmlNode, runs: &[Run]) {
+        if self.collect_bookmarks {
+            super::text_fields::record_bookmark_into(&mut self.pending_bookmarks, node, runs);
+        }
+    }
+
+    fn flush_bookmarks(&mut self, block: u32) {
+        super::text_fields::flush_bookmarks_from(&mut self.pending_bookmarks, &mut self.bookmarks, block);
     }
 
     fn read_tracked_changes(&mut self, container: &XmlNode) {
@@ -198,7 +211,9 @@ fn anchor_comments(
         if run.comment.is_none() {
             run.comment = open.last().cloned();
         }
-        if run.comment.is_none() && (!run.text.is_empty() || run.footnote.is_some() || run.endnote.is_some()) {
+        if run.comment.is_none()
+            && (!run.text.is_empty() || run.footnote.is_some() || run.endnote.is_some() || run.field.is_some())
+        {
             run.comment = pending.take();
         }
         anchored.push(run);
@@ -340,10 +355,17 @@ pub(super) fn node_text_runs(node: &XmlNode, runs: &mut Vec<Run>, notes: &mut No
                     "annotation" | "annotation-end" | "change-start" | "change-end" | "change" => {
                         node_text_runs(child, runs, notes, styles)
                     }
+                    "bookmark" | "bookmark-start" => notes.record_bookmark(child, runs),
+                    "bookmark-end" => {}
                     _ => {
-                        let text = child.deep_text();
-                        if !text.is_empty() {
-                            notes.push_run(runs, Run { text, ..base.clone() });
+                        if let Some(field) = super::text_fields::read_field_node(child) {
+                            notes
+                                .push_run(runs, Run { text: field.cached.clone(), field: Some(field), ..base.clone() });
+                        } else {
+                            let text = child.deep_text();
+                            if !text.is_empty() {
+                                notes.push_run(runs, Run { text, ..base.clone() });
+                            }
                         }
                     }
                 }
@@ -414,7 +436,13 @@ pub(super) fn node_text_runs(node: &XmlNode, runs: &mut Vec<Run>, notes: &mut No
         "tab" => notes.push_run(runs, Run { text: "\t".into(), ..Default::default() }),
         "line-break" => notes.push_run(runs, Run { text: "\n".into(), ..Default::default() }),
         "page-break" => notes.push_run(runs, Run { text: "\n".into(), ..Default::default() }),
+        "bookmark" | "bookmark-start" => notes.record_bookmark(node, runs),
+        "bookmark-end" => {}
         _ => {
+            if let Some(field) = super::text_fields::read_field_node(node) {
+                notes.push_run(runs, Run { text: field.cached.clone(), field: Some(field), ..Default::default() });
+                return;
+            }
             let text = node.direct_text();
             if !text.is_empty() {
                 notes.push_run(runs, Run { text, ..Default::default() });
@@ -480,12 +508,16 @@ fn read_blocks(
                         child.attr_any_ns("outline-level").and_then(|value| value.parse::<u32>().ok()).unwrap_or(1);
                     props.style = format!("Heading{level}");
                 }
-                let has_text = runs
-                    .iter()
-                    .any(|run| !run.text.trim().is_empty() || run.footnote.is_some() || run.endnote.is_some());
+                let has_text = runs.iter().any(|run| {
+                    !run.text.trim().is_empty()
+                        || run.footnote.is_some()
+                        || run.endnote.is_some()
+                        || run.field.is_some()
+                }) || !notes.pending_bookmarks.is_empty();
                 let has_media = !media_blocks.is_empty();
                 blocks.extend(media_blocks);
                 if !has_media || has_text {
+                    notes.flush_bookmarks(blocks.len() as u32);
                     blocks.push(Block::Paragraph { props, runs });
                 }
             }
@@ -511,6 +543,7 @@ fn read_blocks(
                             let level =
                                 inner.attr_any_ns("level").and_then(|value| value.parse::<u32>().ok()).unwrap_or(0);
                             props.list = Some(ListInfo { kind: kind.into(), level, start: 1, marker: marker.clone() });
+                            notes.flush_bookmarks(blocks.len() as u32);
                             blocks.push(Block::Paragraph { props, runs });
                         }
                     }
@@ -582,7 +615,9 @@ fn read_blocks(
                             continue;
                         }
                         let mut nested_warnings = Vec::new();
+                        let prev_collect = std::mem::replace(&mut notes.collect_bookmarks, false);
                         cell.blocks = read_blocks(cell_node, styles, reader, &mut nested_warnings, notes);
+                        notes.collect_bookmarks = prev_collect;
                         if cell.blocks.is_empty() {
                             cell.blocks.push(Block::paragraph(""));
                         }
@@ -902,7 +937,9 @@ pub fn read_odt(bytes: &[u8]) -> OfficeResult<TextRead> {
     let container = root.child("body").and_then(|body| body.child("text")).unwrap_or(&root);
     note_state.read_tracked_changes(container);
     document.track_changes = note_state.track_changes;
+    note_state.collect_bookmarks = true;
     document.blocks = read_blocks(container, &read_styles, &reader, &mut warnings, &mut note_state);
+    note_state.collect_bookmarks = false;
     if document.blocks.is_empty() {
         document.blocks.push(Block::paragraph(""));
     }
@@ -975,6 +1012,7 @@ pub fn read_odt(bytes: &[u8]) -> OfficeResult<TextRead> {
     document.footnotes = note_state.footnotes;
     document.endnotes = note_state.endnotes;
     document.comments = note_state.comments;
+    document.bookmarks = note_state.bookmarks;
     let has_unimported_object = reader.names().any(|name| {
         name.starts_with("Object")
             && !name.split('/').next().is_some_and(|dir| note_state.imported_objects.contains(dir))

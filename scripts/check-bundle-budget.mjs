@@ -139,8 +139,12 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // Raised to 570 in 8.5.0: Writer Native Chart UI (`WriterChartBlock`, `WriterChartModal`),
 // shared `ChartPlots` (`ScatterPlot`, doughnut `holePct`), and `ChartDialog` (`holeSize`,
 // `scatterStyle`) add ~3.0 KB gzip across lazy/shared chunks (`568.0 / 570 KB`); `entry`
-// stays at 60.0 / 62 KB and all per-route caps hold.
-const TOTAL_BUDGET_KB = 570;
+// `entry` stays at 60.0 / 62 KB and all per-route caps hold.
+// Raised to 578 in Phase G2: Calc Pivot v2 + Excel 365 regex functions (`regex.ts`),
+// lazy `PivotDialog` and `ConditionalDialog` (`CalcEditor` 51.7 / 52 KB), and Impress
+// smart snap + lazy `ImpressFindBar` measure 576.2 KB gzip total (`entry` 60.0 / 62 KB);
+// all per-route caps hold.
+const TOTAL_BUDGET_KB = 578;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);

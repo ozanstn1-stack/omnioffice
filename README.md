@@ -10,7 +10,7 @@ telemetry, AI is opt-in with your own provider, cloud sync is off until you
 configure it, and the app stays useful without an internet connection. Macros
 and embedded scripts in office files are never executed.
 
-**Version 8.6.0** · Platforms: Windows, Linux (`.deb` and `.AppImage` built by
+**Version 8.7.0** · Platforms: Windows, Linux (`.deb` and `.AppImage` built by
 CI) and Android (arm64-v8a, armeabi-v7a); Tauri also targets macOS and the
 desktop CI builds and tests all three, but only Windows, Linux and Android are
 packaged · UI languages: English, Turkish.
@@ -23,24 +23,25 @@ packaged · UI languages: English, Turkish.
   <img src="docs/screenshots/43-android-tools.png" alt="The Tools hub on Android" width="180">
 </p>
 
-## What's new in 8.6.0
+## What's new in 8.7.0
 
-- **Persistent Contained Worker Pool (`--worker-daemon`, `src-tauri/src/worker/`):** reuses warm isolated child processes across read-only PDF and office operations over an `OOW1` length-prefixed pipe with clean `RunEvent::Exit` shutdown, keeping Windows Job Object / Unix `RLIMIT` containment intact and never retrying crashes in-process.
-- **Unified Pdfium Cache & Extended Worker Isolation (`crates/pdfcore/src/render.rs`, `pdf2doc.rs`, `commands.rs`, `office.rs`):** expands `DOCUMENT_CACHE_CAPACITY` to 4 across geometry, rendering, and text extraction with automatic `FileStamp` invalidation, and moves passwordless `detect_sensitive_text` and `pdf2doc::recover_file` into the isolated worker pool.
-- **Thumbnail LRU Cache & Bounded Request Queues (`src/lib/thumb-cache.ts`, `src/components/thumb.tsx`, `Reader.tsx`):** caches up to 120 page thumbnails with LRU eviction and bounds thumbnail (`4`) / preview (`3`) concurrency while canceling queued work on scroll.
+- **Calc Pivot Engine v2 & Edit UI (`crates/officecore/src/pivot.rs`, `src/office/calc/pivot-core.ts`, `PivotDialog.tsx`):** adds multi-row/column-only alignment, `countDistinct`, record-level grand total `average`, label/value sorting, and lazy create/in-place edit dialogs.
+- **Calc Excel 365 Regex Functions (`src/office/calc/functions/regex.ts`, `crates/officecore/src/formula.rs`):** adds `REGEXTEST`, `REGEXEXTRACT`, and `REGEXREPLACE` (expanding the function catalog to `281`) with ReDoS protection and `_xlfn.`/`COM.MICROSOFT.` XLSX/ODS round-trip translation.
+- **Writer Native ODT Fields & Bookmarks (`crates/officecore/src/odf/`, `compat_writer.rs`):** writes and parses all `FieldRef` variants (including `M`-prefixed header/footer auto-styles) plus exact UTF-8 character-offset bookmarks, promoting ODT `fields` compatibility to `SupportLevel::Full`.
+- **Impress Deck Find & Replace + 6 pt Smart Snap Guides (`src/office/impress/find-replace.ts`, `snap.ts`, `ImpressFindBar.tsx`):** adds `Ctrl+F`/`Ctrl+H` search & formatting-preserving replacement across rich runs, nested groups, tables, and notes, alongside 6 pt alignment snap guides (`Alt` bypass).
 
-Earlier in the 8.0–8.5 series: Vector PDF Charts & Writer native chart engine (8.5.0), Workbench tab pinning/split controls & Reader selection bar (8.4.0), Android CI emulator Vulkan fix & direct verification dispatch (8.3.1), APK+EXE release completeness gate & 3-layer storage cleanup (8.3.0), radical hybrid Windows Workbench & Android Bottom-First UI with Bento Studio Home (8.2.0), mobile full-width reader margins (8.1.4), local calendar/date fixes & mobile layout polish (8.1.3), Writer ribbon focus & recents (8.1.2), whole-document Reader AI (8.1.1), Focus Reading + "Ask this document" panel (8.1.0), AcroForm Field Builder & multi-doc AI matrix (8.0.0), worker isolation & fidelity updates (7.38–7.51). Every release, with its details, is in [CHANGELOG.md](CHANGELOG.md).
+Earlier in the 8.0–8.6 series: Persistent PDF worker pool, unified Pdfium cache & bounded thumbnail queues (8.6.0), Vector PDF Charts & Writer native chart engine (8.5.0), Workbench tab pinning/split controls & Reader selection bar (8.4.0), Android CI emulator Vulkan fix & direct verification dispatch (8.3.1), APK+EXE release completeness gate & 3-layer storage cleanup (8.3.0), radical hybrid Windows Workbench & Android Bottom-First UI with Bento Studio Home (8.2.0), mobile full-width reader margins (8.1.4), local calendar/date fixes & mobile layout polish (8.1.3), Writer ribbon focus & recents (8.1.2), whole-document Reader AI (8.1.1), Focus Reading + "Ask this document" panel (8.1.0), AcroForm Field Builder & multi-doc AI matrix (8.0.0), worker isolation & fidelity updates (7.38–7.51). Every release, with its details, is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Download
 
-**Downloads (v8.6.0)** — Windows Setup/Portable, Linux .deb/.AppImage, Android
-APK/AAB and SHA-256 manifests: [Release v8.6.0](https://github.com/ozanstn1-stack/omnioffice/releases/tag/v8.6.0)
-· [Setup .exe](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.6.0/OmniOffice-Setup-8.6.0.exe)
-· [Portable .zip](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.6.0/OmniOffice-Portable-8.6.0.zip)
-· [Linux .deb](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.6.0/OmniOffice-Linux-8.6.0-amd64.deb)
-· [Linux .AppImage](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.6.0/OmniOffice-Linux-8.6.0-amd64.AppImage)
-· [APK arm64](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.6.0/OmniOffice-Android-8.6.0-arm64-v8a.apk)
-· [APK armv7](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.6.0/OmniOffice-Android-8.6.0-armeabi-v7a.apk)
+**Downloads (v8.7.0)** — Windows Setup/Portable, Linux .deb/.AppImage, Android
+APK/AAB and SHA-256 manifests: [Release v8.7.0](https://github.com/ozanstn1-stack/omnioffice/releases/tag/v8.7.0)
+· [Setup .exe](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.7.0/OmniOffice-Setup-8.7.0.exe)
+· [Portable .zip](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.7.0/OmniOffice-Portable-8.7.0.zip)
+· [Linux .deb](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.7.0/OmniOffice-Linux-8.7.0-amd64.deb)
+· [Linux .AppImage](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.7.0/OmniOffice-Linux-8.7.0-amd64.AppImage)
+· [APK arm64](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.7.0/OmniOffice-Android-8.7.0-arm64-v8a.apk)
+· [APK armv7](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.7.0/OmniOffice-Android-8.7.0-armeabi-v7a.apk)
 
 ## Release history
 
@@ -124,7 +125,7 @@ These were exercised on the built application and with automated tests:
 ### Calc (spreadsheet)
 - XLSX, ODS, CSV/TSV import/export · XLS import (read-only) · PDF export
 - Virtualised grid, name box and formula bar, multi-sheet workbooks
-- Formula engine with 278 functions, `LET`, named ranges, inline arrays,
+- Formula engine with 281 functions, `LET`, named ranges, inline arrays,
   dynamic arrays with spill, explicit errors and circular-reference detection
 - Dependency graph with incremental recalculation
 - Formula autocomplete (functions, names, sheets, tables, columns, argument
@@ -771,9 +772,9 @@ Next (architecture prepared, not implemented):
 | --- | --- |
 | Screens | 56 |
 | Tauri commands | 256 |
-| Rust tests | 1983 |
-| TypeScript test files | 281 |
-| TypeScript test cases (approx.) | 2840 |
+| Rust tests | 1990 |
+| TypeScript test files | 286 |
+| TypeScript test cases (approx.) | 2857 |
 <!-- stats:end -->
 
 ## License

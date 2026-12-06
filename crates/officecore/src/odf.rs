@@ -31,6 +31,7 @@ mod slides_masters;
 mod slides_read;
 mod slides_read_timing;
 use sheets_read::{ods_annotation, ods_href, read_ods_chart};
+mod text_fields;
 mod text_objects;
 mod text_read;
 use text_read::{collect_styles, node_text_runs, paragraph_props, wrap_trailing_text, NoteReadState};

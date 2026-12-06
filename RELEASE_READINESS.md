@@ -1,4 +1,4 @@
-# Release Readiness — OmniOffice 8.6.0
+# Release Readiness — OmniOffice 8.7.0
 
 This file states what is actually implemented, tested and benchmarked, and
 what is not. It is deliberately conservative: nothing is claimed as released,
@@ -11,6 +11,18 @@ the test that proves it (or an explicit `(no test: …)` reason);
 test cannot leave an unsupported claim behind. Since v6.0.1 the CI jobs that
 run the suites also verify the markers against the test output
 (`--rust-log` / `--junit`), so a claim cannot outlive its passing test.
+
+## Implemented (this cycle, 8.7.0) - General Office Depth: Calc Pivot v2, Regex Functions, Native ODT Fields & Impress Find/Snap
+
+- **Calc Pivot Engine v2 & Edit UI (`crates/officecore/src/{model,pivot}.rs`, `src/office/calc/{pivot-core,pivot}.ts`, `src/office/calc/ui/{PivotDialog,PivotPanel}.tsx`):** multi-row alignment, column-only pivots, `countDistinct`, true record-level grand total `average`, label/value sorting, `show_row_totals`/`show_column_totals`, and lazy `PivotDialog` create & in-place edit workflows (`test:crates/officecore/tests/pivot_v2_test.rs#aligns_multi_row_and_column_only_pivots`, `test:crates/officecore/tests/pivot_v2_test.rs#computes_count_distinct_grand_totals_and_sorting`, `test:src/office/calc/pivot.test.ts#aligns multi-row headers and column-only pivots cleanly`, `test:src/office/calc/pivot.test.ts#supports countDistinct, true record-level grand totals, and label/value sorting`, `test:src/office/calc/ui/PivotPanel.test.tsx#pre-fills an existing pivot in edit mode and saves changes`).
+- **Calc Excel 365 Regex Functions (`src/office/calc/functions/regex.ts`, `crates/officecore/src/formula.rs`):** `REGEXTEST`, `REGEXEXTRACT` (modes 0/1/2 with spill), and `REGEXREPLACE` (`+/-`/0 occurrences) expanding the Calc catalog to `281` functions, with 512-char & nested-quantifier ReDoS protection and `_xlfn.`/`COM.MICROSOFT.` XLSX/ODS round-trip translation (`test:crates/officecore/tests/regex_formula_test.rs#regex_functions_round_trip_through_xlsx_and_ods_workbooks`, `test:src/office/calc/regex-functions.test.ts#evaluates REGEXEXTRACT modes 0, 1 (all matches spill), and 2 (capture groups spill)`, `test:src/office/calc/regex-functions.test.ts#guards against ReDoS nested quantifiers and excessive pattern length`).
+- **Writer Native ODT Fields & Bookmarks Round-Trip (`crates/officecore/src/odf/{text_fields.rs,text_write.rs,text_read.rs}`, `compat_writer.rs`):** serializes and parses all `FieldRef` kinds (including `M`-prefixed header/footer auto-styles to prevent style collisions) plus UTF-8 character-offset `<text:bookmark>`/`<text:bookmark-start>`, promoting Writer ODT `fields` compatibility to `SupportLevel::Full` (`test:crates/officecore/tests/odf_fields_test.rs#odt_fields_emit_native_xml_and_round_trip`, `test:crates/officecore/tests/odf_fields_test.rs#odt_bookmarks_round_trip_at_exact_offsets_and_list_items`, `test:crates/officecore/tests/odf_fields_test.rs#odt_reads_foreign_bookmark_start_and_reports_full_fields_capability`).
+- **Impress Deck Find & Replace + 6 pt Smart Snap Guides (`src/office/impress/{find-replace.ts,snap.ts,ImpressFindBar.tsx}`):** deck-wide `Ctrl+F`/`Ctrl+H` search & formatting-preserving replacement across rich runs, nested groups, tables, and speaker notes, plus 6 pt alignment snap guides with `Alt` bypass (`test:src/office/impress/find-replace.test.ts#finds matches in rich frames, nested groups, table cells, and notes with case option`, `test:src/office/impress/find-replace.test.ts#preserves rich run formatting on replaceDeckMatch`, `test:src/office/impress/ImpressFindBar.test.tsx#replaces single match and all matches with count feedback`, `test:src/office/impress/snap.test.ts#snaps object centers to slide center within 6pt and emits spanning guides`).
+
+### Not done / Known limitations (8.7.0)
+
+- Calc regex functions enforce a conservative 512-character pattern limit and reject nested quantifiers to guard against ReDoS rather than supporting arbitrary backtracking engines.
+- Impress smart snap guides align object edges/centers to slide bounds and sibling objects on the active slide at 6 pt threshold (`Alt` disables snapping); rotation-aware oriented bounding-box snapping is not implemented.
 
 ## Implemented (this cycle, 8.6.0) - Persistent PDF Worker Pool, Unified Pdfium Cache & Bounded Thumbnail Queue
 

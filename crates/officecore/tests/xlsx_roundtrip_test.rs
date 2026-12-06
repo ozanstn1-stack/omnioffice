@@ -361,8 +361,8 @@ fn xlsx_export_materializes_pivot_tables_as_values() {
         rows: vec!["Department".into()],
         columns: vec!["Year".into()],
         values: vec![PivotValueField { field: "Sales".into(), aggregation: "sum".into() }],
-        filters: vec![],
         anchor: "F1".into(),
+        ..Default::default()
     });
 
     // The definition survives a `.oswk`-style JSON round trip…

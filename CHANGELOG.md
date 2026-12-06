@@ -6,6 +6,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [8.7.0] - 2026-12-06
+
+### Added
+
+- **Calc Pivot v2:** multi-row/column-only pivots, `countDistinct`, label/value sort, and lazy `PivotDialog` create/edit UI.
+- **Calc Regex:** Excel 365 `REGEXTEST`, `REGEXEXTRACT`, `REGEXREPLACE` (281 functions) with ReDoS guard and XLSX/ODS interop.
+- **Impress Find & Snap:** deck-wide `Ctrl+F`/`Ctrl+H` find/replace and 6 pt snap guides.
+
+### Changed
+
+- **Writer ODT Fields:** native fields and UTF-8 bookmarks round-trip (`SupportLevel::Full`).
+
 ## [8.6.0] - 2026-12-06
 
 ### Added

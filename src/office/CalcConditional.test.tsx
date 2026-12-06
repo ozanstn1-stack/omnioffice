@@ -18,7 +18,7 @@ type User = ReturnType<typeof userEvent.setup>;
 async function openDialog(user: User) {
   await user.click(screen.getByRole("button", { name: "Formulas" }));
   await user.click(screen.getByRole("button", { name: "Conditional formatting" }));
-  return screen.getByRole("dialog", { name: "Conditional formatting" });
+  return screen.findByRole("dialog", { name: "Conditional formatting" });
 }
 
 const rules = (): CondRule[] => workbookOf().sheets[0].conditional;
