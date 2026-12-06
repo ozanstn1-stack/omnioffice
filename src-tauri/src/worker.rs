@@ -1,37 +1,9 @@
-//! Untrusted parsers run in a child process.
+//! Untrusted parsers run in a contained child process (`--worker` / `--worker-daemon`).
 //!
-//! A malformed XLSX must never take the application down. Every parse of a
-//! user file that feeds a third-party parser (docx, xlsx, pptx, odt/ods/odp,
-//! UDF, RTF, UBL, EML) and the PDF repair run in
-//! `OmniOffice.exe --worker <job> …`, a short-lived child process:
-//!
-//! * the parent enforces a wall-clock limit and kills a hung worker,
-//! * the result is capped (a runaway parser cannot fill memory through the
-//!   pipe),
-//! * the child is **contained before it executes**: on Windows it is created
-//!   suspended, assigned to a job object with a process-memory limit and only
-//!   then resumed; on Linux/macOS `RLIMIT_AS` and `RLIMIT_CPU` are set in the
-//!   child between `fork` and `exec`, so a parser that tries to allocate past
-//!   the ceiling dies instead of taking the machine with it (E2.2),
-//! * the child's environment is an explicit allow-list, not the parent's
-//!   (E2.2): a document parser never sees the user's API keys, provider tokens
-//!   or the dev launch context,
-//! * `--worker` counts only as the **first** argument (E2.2), so a document
-//!   path or a pasted argument can never turn the GUI into a worker,
-//! * a crash (access violation, stack overflow, `abort`) is reported as a
-//!   parse error - the document cannot kill the application.
-//!
-//! When the worker cannot be spawned at all (unit tests; a stripped dev
-//! binary), [`run_json_or_local`] falls back to the in-process parse wrapped in
-//! `catch_unwind`, which is why the release profile uses `panic = "unwind"`
-//! (see the workspace Cargo.toml).
-//!
-//! Android is handled explicitly instead of relying on that fallback: an app
-//! cannot exec its own binary, but `current_exe()` there is the `app_process`
-//! launcher, so spawning it *succeeds* and the child exits immediately with an
-//! empty stderr - every office/invoice/EML open then failed with "the
-//! office-open parser failed" on devices. [`run_json_or_local`] therefore runs
-//! the job in-process on Android.
+//! Read-only parse/render/inspect jobs reuse a persistent contained daemon pool so
+//! `pdfium` and open document handles stay warm across calls; mutating repair jobs
+//! run in a single-use child. On Android (where `current_exe()` is `app_process`),
+//! jobs run in-process behind `catch_unwind`.
 
 #[cfg(not(target_os = "android"))]
 use std::io::Read;
@@ -44,53 +16,86 @@ use std::time::{Duration, Instant};
 
 #[cfg(not(target_os = "android"))]
 mod containment;
+#[cfg(not(target_os = "android"))]
+mod daemon;
 mod jobs;
+#[cfg(not(target_os = "android"))]
+mod pool;
 mod spec;
 
 pub use jobs::{decode_pdf_error, execute};
 pub use spec::Job;
 
-#[cfg(not(target_os = "android"))]
-use containment::{env_allowed, platform};
-// `RLIMIT_AS`/`RLIMIT_CPU` have no Windows counterpart (the job object in
-// `platform::spawn` is that platform's containment), and Android does not spawn
-// a worker at all.
 #[cfg(all(unix, not(target_os = "android")))]
 use containment::limit_resources;
+#[cfg(not(target_os = "android"))]
+use containment::{env_allowed, platform};
 
-/// Wall-clock limit for one worker job.
 #[cfg(not(target_os = "android"))]
-const TIMEOUT: Duration = Duration::from_secs(180);
-/// Largest result the parent accepts from a worker.
+pub(super) const TIMEOUT: Duration = Duration::from_secs(180);
 #[cfg(not(target_os = "android"))]
-const MAX_OUTPUT_BYTES: u64 = 512 * 1024 * 1024;
-/// The worker arguments when the invocation is a worker run.
-///
-/// `--worker` only counts as the **first** argument (E2.2). It used to be
-/// looked up anywhere on the command line, so a document path or a forwarded
-/// argument containing the word could turn the GUI into a worker process; the
-/// worker's own command line is exactly `exe --worker <operation> <paths...>`.
+pub(super) const MAX_OUTPUT_BYTES: u64 = 512 * 1024 * 1024;
+
+/// `--worker` only counts as the first argument (E2.2).
 pub fn worker_invocation(args: &[String]) -> Option<&[String]> {
-    // `std::env::args()` puts the executable first.
     (args.get(1)? == "--worker").then(|| &args[2..])
 }
 
-/// Why a worker run failed: the worker could not even start, or it started and
-/// the job failed (a crash counts as a job failure and is never retried
-/// in-process, where the same input could take the app down).
+/// `--worker-daemon` only counts as the sole argument.
+pub fn daemon_invocation(args: &[String]) -> bool {
+    args.len() == 2 && args[1] == "--worker-daemon"
+}
+
+/// Dispatches `--worker-daemon` or `--worker <op> ...` and returns the exit code.
+pub fn run_if_worker(args: &[String]) -> Option<i32> {
+    if daemon_invocation(args) {
+        #[cfg(not(target_os = "android"))]
+        return Some(daemon::run_daemon_loop());
+        #[cfg(target_os = "android")]
+        return Some(2);
+    }
+    worker_invocation(args).map(run_one_shot)
+}
+
+fn run_one_shot(rest: &[String]) -> i32 {
+    use std::io::Write as _;
+    let job = match Job::parse(rest) {
+        Ok(job) => job,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "error: {error}");
+            return 2;
+        }
+    };
+    match execute(&job) {
+        Ok(json) => {
+            let _ = std::io::stdout().write_all(json.as_bytes());
+            0
+        }
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "error: {error}");
+            1
+        }
+    }
+}
+
+/// Shuts down any idle worker daemons on application exit.
+pub fn shutdown_pool() {
+    #[cfg(not(target_os = "android"))]
+    pool::shutdown_global();
+}
+
 #[cfg(not(target_os = "android"))]
-enum RunError {
+#[derive(Debug)]
+pub(super) enum RunError {
     Spawn(String),
     Job(String),
 }
 
-/// Spawns the worker for `job` and returns its stdout (the JSON result).
 #[cfg(not(target_os = "android"))]
 fn run(job: &Job) -> Result<String, RunError> {
     let exe = std::env::current_exe().map_err(|error| RunError::Spawn(format!("worker: {error}")))?;
     let mut command = Command::new(&exe);
     command.arg("--worker").args(job.args()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    // Only the allow-list crosses into the child (E2.2).
     command.env_clear();
     for (name, value) in std::env::vars_os() {
         if env_allowed(&name.to_string_lossy()) {
@@ -149,31 +154,22 @@ fn run(job: &Job) -> Result<String, RunError> {
     String::from_utf8(output).map_err(|_| RunError::Job(format!("the {} parser returned invalid text", job.name())))
 }
 
-/// Runs the job in a worker process. Only a worker that cannot be *spawned*
-/// falls back to an in-process parse (unit tests, a stripped dev binary); a
-/// worker that started and failed is reported as-is, because re-running the
-/// same input in-process would risk the very crash the worker exists to
-/// contain.
-///
-/// Android always takes the in-process path: `current_exe()` there is the
-/// `app_process` launcher, which *does* spawn and then exits with an empty
-/// stderr, which used to surface as "the office-open parser failed" for every
-/// document (see the module docs).
+/// Runs `job` via the persistent daemon pool (or one-shot for repair). Only
+/// a worker that fails to spawn/handshake falls back to in-process execution.
 pub fn run_json_or_local(job: &Job) -> Result<String, String> {
     #[cfg(target_os = "android")]
     return run_in_process(job, None);
     #[cfg(not(target_os = "android"))]
-    match run(job) {
-        Ok(json) => Ok(json),
-        Err(RunError::Job(message)) => Err(message),
-        Err(RunError::Spawn(spawn_error)) => run_in_process(job, Some(&spawn_error)),
+    {
+        let result = if job.use_pool() { pool::run_global(job) } else { run(job) };
+        match result {
+            Ok(json) => Ok(json),
+            Err(RunError::Job(message)) => Err(message),
+            Err(RunError::Spawn(spawn_error)) => run_in_process(job, Some(&spawn_error)),
+        }
     }
 }
 
-/// The in-process parse, contained by `catch_unwind` so a panicking
-/// third-party parser becomes a parse error instead of an aborted app.
-/// Runs `job` via [`run_json_or_local`], decodes worker errors into [`PdfError`],
-/// and deserializes the JSON result.
 pub fn run_json_decoded<T: serde::de::DeserializeOwned>(job: &Job) -> Result<T, pdfcore::error::PdfError> {
     let json = run_json_or_local(job).map_err(decode_pdf_error)?;
     serde_json::from_str(&json).map_err(|error| pdfcore::error::PdfError::Internal(error.to_string()))
@@ -189,8 +185,6 @@ fn run_in_process(job: &Job, spawn_error: Option<&str>) -> Result<String, String
     }
 }
 
-/// Reads at most `limit` bytes; a larger stream is an error (and the caller
-/// kills the worker).
 #[cfg(not(target_os = "android"))]
 fn read_capped(mut stream: impl Read, limit: u64) -> Result<Vec<u8>, String> {
     let mut collected = Vec::new();
@@ -207,6 +201,9 @@ fn read_capped(mut stream: impl Read, limit: u64) -> Result<Vec<u8>, String> {
     }
 }
 
+#[cfg(test)]
+#[path = "worker/pool_tests.rs"]
+mod pool_tests;
 #[cfg(test)]
 #[path = "worker_tests.rs"]
 mod tests;

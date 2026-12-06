@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, RotateCw } from "lucide-react";
-import { pageThumbnail, pagePreview } from "../lib/api";
+import { pagePreview } from "../lib/api";
 import { IconButton, Spinner } from "./ui";
 import { useT } from "../lib/i18n";
 import { clamp, previewRasterWidth } from "../lib/format";
+import { Thumb } from "./thumb";
+
+export { Thumb };
 
 // ---------------------------------------------------------------------------
 // Lazy thumbnail grid with selection and pointer-based reordering
@@ -13,76 +16,6 @@ export interface PageItem {
   id: string;
   sourcePage: number;
   rotationDelta: number;
-}
-
-export function Thumb({
-  path,
-  page,
-  size,
-  password,
-  refreshedAt,
-}: {
-  path: string;
-  page: number;
-  size: number;
-  password?: string;
-  refreshedAt: number;
-}) {
-  const t = useT();
-  const [src, setSrc] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const requested = useRef(false);
-  // A refresh (or a new path/page) is a different thumbnail: the reset is
-  // derived from the identity below instead of a setState effect.
-  const identity = `${path}:${page}:${refreshedAt}`;
-  const [lastIdentity, setLastIdentity] = useState(identity);
-  if (lastIdentity !== identity) {
-    // Render-phase reset of derived state: React re-runs the render with the
-    // fresh values before committing (no extra DOM pass, no cascade).
-    setLastIdentity(identity);
-    setSrc(null);
-    setFailed(false);
-  }
-
-  useEffect(() => {
-    const element = containerRef.current;
-    if (!element || requested.current) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting) && !requested.current) {
-          requested.current = true;
-          void pageThumbnail(path, page, size, password)
-            .then((thumb) => setSrc(thumb.dataUrl))
-            .catch(() => setFailed(true));
-        }
-      },
-      { rootMargin: "320px" },
-    );
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      // A new identity means a new thumbnail: clear the once-only guard here
-      // (effects may touch refs, render may not).
-      requested.current = false;
-    };
-  }, [path, page, size, password, identity]);
-
-  return (
-    <div
-      ref={containerRef}
-      className="w-full h-full flex items-center justify-center overflow-hidden"
-      style={{ background: "var(--surface-2)" }}
-    >
-      {src ? (
-        <img src={src} alt={t("common.pageAlt", { page })} className="w-full h-full object-contain" draggable={false} />
-      ) : failed ? (
-        <span className="text-xs muted">—</span>
-      ) : (
-        <Spinner size={18} />
-      )}
-    </div>
-  );
 }
 
 export function ThumbGrid<T extends PageItem = PageItem>({

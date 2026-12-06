@@ -175,15 +175,7 @@ fn run_worker_page_image(
     if let Some(pw) = password {
         return render_page_image_sync(&path, Some(&pw), page, max_width, dpi as f32, jpeg_quality);
     }
-    let json = crate::worker::run_json_or_local(&crate::worker::Job::PdfPageImage {
-        path,
-        page,
-        max_width,
-        dpi,
-        jpeg_quality,
-    })
-    .map_err(crate::worker::decode_pdf_error)?;
-    serde_json::from_str(&json).map_err(|error| PdfError::Internal(error.to_string()))
+    crate::worker::run_json_decoded(&crate::worker::Job::PdfPageImage { path, page, max_width, dpi, jpeg_quality })
 }
 
 #[tauri::command]
@@ -1645,13 +1637,15 @@ pub async fn detect_sensitive_text(
     password: Option<String>,
 ) -> Result<Vec<pdfcore::redact::RedactionMatch>, PdfError> {
     run_blocking(move || {
-        let path = crate::paths::input_file(&path)?;
-        let cancel = CancelToken::new();
-        let (pages, _) =
-            pdfcore::textbox::page_chars(path.as_path(), password.as_deref(), &[page], 1, &cancel, &|_, _| {})?;
-        let chars =
-            pages.get(&page).ok_or_else(|| PdfError::Internal(format!("page {page} has no extractable text")))?;
-        Ok(pdfcore::redact::detect_sensitive(chars))
+        let path = crate::paths::input_file(&path)?.into_path_buf();
+        if let Some(pw) = password {
+            let cancel = CancelToken::new();
+            let (pages, _) = pdfcore::textbox::page_chars(&path, Some(&pw), &[page], 1, &cancel, &|_, _| {})?;
+            let chars =
+                pages.get(&page).ok_or_else(|| PdfError::Internal(format!("page {page} has no extractable text")))?;
+            return Ok(pdfcore::redact::detect_sensitive(chars));
+        }
+        crate::worker::run_json_decoded(&crate::worker::Job::PdfDetectSensitive { path, page })
     })
     .await
 }

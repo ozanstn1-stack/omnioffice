@@ -16,19 +16,17 @@
 //!   object and only then resumed. The previous code assigned the job *after*
 //!   `spawn`, so a parser could allocate before the limit applied.
 
-// `Command` is only used by `limit_resources` (the Windows path takes the
-// command by reference from `platform::spawn`).
+// `Command` is only used by `limit_resources*` on Unix.
 #[cfg(unix)]
 use std::process::Command;
 
-/// Ceiling for the worker's memory: the Windows job object's process limit and,
-/// on Linux/macOS, `RLIMIT_AS`.
+/// Ceiling for the worker's memory: Windows job object limit and Unix `RLIMIT_AS`.
 pub(super) const MAX_MEMORY_BYTES: usize = 1536 * 1024 * 1024;
-/// CPU seconds the child may burn on Linux/macOS (`RLIMIT_CPU`); the wall-clock
-/// limit in the parent still applies, this one catches a spinning parser
-/// earlier.
+/// CPU seconds for one-shot workers and long-lived daemon workers on Unix.
 #[cfg(unix)]
 const CPU_SECONDS: u64 = 120;
+#[cfg(unix)]
+pub(super) const DAEMON_CPU_SECONDS: u64 = 600;
 
 /// Environment variables a worker may inherit. Everything else is dropped: the
 /// parse jobs need the engine search path, a temporary directory and the
@@ -118,17 +116,17 @@ pub(super) mod platform {
     }
 }
 
-/// Installs the memory and CPU ceilings in the child between `fork` and `exec`.
+/// Installs memory and CPU ceilings in the child between `fork` and `exec`.
 #[cfg(unix)]
-pub(super) fn limit_resources(command: &mut Command) {
+pub(super) fn limit_resources_with_cpu(command: &mut Command, cpu_seconds: u64) {
     use std::os::unix::process::CommandExt;
     unsafe {
-        command.pre_exec(|| {
+        command.pre_exec(move || {
             let memory = libc::rlimit { rlim_cur: MAX_MEMORY_BYTES as u64, rlim_max: MAX_MEMORY_BYTES as u64 };
             if libc::setrlimit(libc::RLIMIT_AS, &memory) != 0 {
                 return Err(std::io::Error::last_os_error());
             }
-            let cpu = libc::rlimit { rlim_cur: CPU_SECONDS, rlim_max: CPU_SECONDS };
+            let cpu = libc::rlimit { rlim_cur: cpu_seconds, rlim_max: cpu_seconds };
             if libc::setrlimit(libc::RLIMIT_CPU, &cpu) != 0 {
                 return Err(std::io::Error::last_os_error());
             }
@@ -137,9 +135,12 @@ pub(super) fn limit_resources(command: &mut Command) {
     }
 }
 
-/// Creates the job object a Windows worker runs in, with its memory ceiling.
-/// `None` when the system refuses, in which case the worker still runs (it only
-/// loses the OS-level containment); the wall clock and the output cap stay.
+#[cfg(unix)]
+pub(super) fn limit_resources(command: &mut Command) {
+    limit_resources_with_cpu(command, CPU_SECONDS);
+}
+
+/// Creates a Windows job object with a process memory ceiling (`None` if refused).
 #[cfg(windows)]
 fn create_limited_job() -> Option<windows::Win32::Foundation::HANDLE> {
     use windows::Win32::System::JobObjects::{
@@ -165,11 +166,7 @@ fn create_limited_job() -> Option<windows::Win32::Foundation::HANDLE> {
     }
 }
 
-/// Resumes the single thread a suspended process starts with: a process created
-/// with `CREATE_SUSPENDED` has exactly one, so the first entry that belongs to
-/// `pid` is the one `CreateProcess` left suspended. `false` when the thread
-/// cannot be found or opened within the retry budget, so the caller can kill the
-/// child instead of leaving it suspended.
+/// Resumes the suspended main thread of `pid` (false if it cannot be opened).
 #[cfg(windows)]
 fn resume_main_thread(pid: u32) -> bool {
     use windows::Win32::Foundation::CloseHandle;

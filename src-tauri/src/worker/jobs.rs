@@ -88,6 +88,19 @@ pub fn execute(job: &Job) -> Result<String, String> {
             let bytes = std::fs::read(path).map_err(|error| PdfError::from_io(error).to_string())?;
             to_json(&pdfcore::sign::verify_signatures(&bytes))
         }
+        Job::PdfDetectSensitive { path, page } => {
+            let cancel = pdfcore::progress::CancelToken::new();
+            let (pages, _) = pdfcore::textbox::page_chars(path, None, &[*page], 1, &cancel, &|_, _| {})
+                .map_err(|error| error.to_string())?;
+            let chars = pages
+                .get(page)
+                .ok_or_else(|| PdfError::Internal(format!("page {page} has no extractable text")).to_string())?;
+            to_json(&pdfcore::redact::detect_sensitive(chars))
+        }
+        Job::PdfRecoverLayout { path } => {
+            let recovered = pdfcore::pdf2doc::recover_file(path, None).map_err(|error| error.to_string())?;
+            to_json(&recovered)
+        }
         Job::Repair { input, output } => {
             let cancel = pdfcore::progress::CancelToken::new();
             let silent = |_| ();

@@ -1,4 +1,4 @@
-# Release Readiness — OmniOffice 8.5.0
+# Release Readiness — OmniOffice 8.6.0
 
 This file states what is actually implemented, tested and benchmarked, and
 what is not. It is deliberately conservative: nothing is claimed as released,
@@ -11,6 +11,29 @@ the test that proves it (or an explicit `(no test: …)` reason);
 test cannot leave an unsupported claim behind. Since v6.0.1 the CI jobs that
 run the suites also verify the markers against the test output
 (`--rust-log` / `--junit`), so a claim cannot outlive its passing test.
+
+## Implemented (this cycle, 8.6.0) - Persistent PDF Worker Pool, Unified Pdfium Cache & Bounded Thumbnail Queue
+
+- **Unified Pdfium document cache (`DOCUMENT_CACHE_CAPACITY = 4`) routing `page_geometries`, `render_page`, `extract_page_text`, and `document_has_text` through `with_cached_document` with `FileStamp` invalidation:**
+  `test:crates/pdfcore/tests/render_cache_test.rs#unified_document_cache_invalidates_when_file_is_overwritten`
+- **Persistent contained worker daemon (`--worker-daemon`, `OOW1` handshake, binary framing, panic termination) and extended PDF worker isolation (`Job::PdfDetectSensitive`, `Job::PdfRecoverLayout`, pool policy):**
+  `test:src-tauri/src/worker/pool_tests.rs#daemon_invocation_only_accepts_sole_flag`
+  `test:src-tauri/src/worker/pool_tests.rs#new_pdf_jobs_round_trip_and_pool_policy`
+  `test:src-tauri/src/worker/pool_tests.rs#daemon_framing_round_trips_and_rejects_oversized_payloads`
+  `test:src-tauri/src/worker/pool_tests.rs#daemon_loop_handles_multiple_jobs_errors_and_stops_on_panic`
+- **Frontend 120-entry thumbnail LRU cache and bounded cancelable queues (`sharedThumbQueue` = 4, `sharedPreviewQueue` = 3):**
+  `test:src/lib/thumb-cache.test.ts#isolates keys across path, page, size, and refreshedAt`
+  `test:src/lib/thumb-cache.test.ts#evicts least recently used entries and promotes hits`
+  `test:src/lib/thumb-cache.test.ts#bounds concurrent thumbnail and preview requests and drops cancelled waiting work`
+
+### Not done / Known limitations (8.6.0)
+
+- **Android executes parser jobs in-process behind `catch_unwind` (cannot spawn `current_exe()`/`app_process` as a daemon child), so `--worker-daemon` applies to desktop builds:**
+  (no test: platform OS constraint on Android.)
+- **Subprocess mock-daemon lifecycle tests (`unix_pool_tests`) run on Unix hosts only (`#[cfg(all(unix, not(target_os = "android")))]`), while framing, daemon loop panic handling, and job policy tests run on every desktop OS including Windows:**
+  (no test: documented platform test scope.)
+- **Windows installer Authenticode signing & IzzyOnDroid catalogue listing remain owner-gated:** workflows (`release.yml`, `android.yml`, `fastlane`) stay ready without external signing or Codeberg secrets.
+  (no test: requires external accounts/secrets.)
 
 ## Implemented (this cycle, 8.5.0) - Vector PDF Charts & Writer Native Chart Engine
 

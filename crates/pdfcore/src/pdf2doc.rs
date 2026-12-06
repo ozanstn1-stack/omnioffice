@@ -63,7 +63,7 @@ pub struct PageText {
 }
 
 /// How an ordered list counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NumberStyle {
     Decimal,
     LowerAlpha,
@@ -72,14 +72,14 @@ pub enum NumberStyle {
     UpperRoman,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ListKind {
     Bullet,
     Numbered(NumberStyle),
 }
 
 /// A list item. The marker is stripped from the block text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListItem {
     pub kind: ListKind,
     /// Nesting level, 0 for the outermost list.
@@ -90,7 +90,7 @@ pub struct ListItem {
     pub marker: String,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum BlockKind {
     Paragraph,
     /// Heading level 1-3, ranked by font size across the document.
@@ -124,7 +124,7 @@ pub struct TableLayout {
 }
 
 /// A paragraph, heading or list item.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LayoutBlock {
     pub kind: BlockKind,
     pub spans: Vec<Span>,
@@ -139,7 +139,7 @@ impl LayoutBlock {
 }
 
 /// The blocks of one page in reading order.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LayoutPage {
     /// 1-based page number.
     pub page: u32,
@@ -149,7 +149,7 @@ pub struct LayoutPage {
 }
 
 /// Where the positioned text came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TextSource {
     /// pdfium character boxes: exact glyph geometry.
     Pdfium,
@@ -157,7 +157,7 @@ pub enum TextSource {
     ContentStream,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RecoveredDocument {
     pub pages: Vec<LayoutPage>,
     pub source: TextSource,

@@ -60,8 +60,10 @@ import {
   tilesInView,
   visibleLayerRect,
   type TileGrid,
+  type TileRequest,
   type TileSpec,
 } from "../lib/tiles";
+import { sharedPreviewQueue } from "../lib/thumb-cache";
 import type { PageGeometry, SearchResponse, TextMatch, Thumbnail } from "../lib/types";
 import { setWindowFullscreen, showShortcutHint, useImmersiveReader, useReaderImmersive } from "./reader/immersive";
 import { ReaderQuickActions, ReaderSelectionBar, ReaderSidePanel, type ReaderSideTab } from "./reader/ReaderSidePanel";
@@ -386,16 +388,13 @@ const ReaderPage = memo(function ReaderPage({
     () => tileGrid(geometry.display_width_pt, geometry.display_height_pt, width, pixelRatio),
     [geometry.display_height_pt, geometry.display_width_pt, pixelRatio, width],
   );
-  // What this page instance fetched; the cache holds bitmaps rendered by any
-  // instance, so both are candidates for display.
+  // Keep the sharpest known bitmap across cache hits and state updates.
   const [fetched, setFetched] = useState<CachedPreview | null>(null);
   const [failed, setFailed] = useState(false);
   const elementRef = useRef<HTMLDivElement | null>(null);
   const requested = useRef(false);
 
-  // Derive the bitmap during render instead of syncing it from an effect: the
-  // sharpest known bitmap wins (an oversized one is downscaled by CSS), so a
-  // reused cache entry appears without another state update.
+  // Derive the shown bitmap during render instead of syncing in an effect.
   const cached = cache.get(page) ?? null;
   const shown: CachedPreview | null = fetched && (!cached || fetched.width >= cached.width) ? fetched : cached;
   const covered = (shown?.width ?? 0) >= requestedWidth;
@@ -407,37 +406,38 @@ const ReaderPage = memo(function ReaderPage({
     if (!element) return;
     requested.current = false;
     let cancelled = false;
-    // Lazy rendering: pages are only rasterized when they come near the
-    // viewport. A high-resolution raster is expensive (a 4000 px page is
-    // several megabytes), so the prefetch margin shrinks once the reader is
-    // zoomed past the low-resolution range.
+    let activeRequest: TileRequest<Thumbnail> | null = null;
+    // Lazy rendering near viewport; shrink prefetch margin at high zoom.
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        if (requested.current) return;
+        if (!entries.some((entry) => entry.isIntersecting) || requested.current) return;
         requested.current = true;
-        void pagePreview(path, page, requestedWidth, password, "jpeg", 95)
-          .then((preview) => {
+        activeRequest = sharedPreviewQueue.request(`${docId}|p:${page}:${requestedWidth}`, () =>
+          pagePreview(path, page, requestedWidth, password, "jpeg", 95),
+        );
+        void activeRequest.promise.then(
+          (preview) => {
             if (cancelled) return;
             rememberPreview(cache, page, { width: requestedWidth, src: preview.dataUrl });
             setFetched({ width: requestedWidth, src: preview.dataUrl });
             setFailed(false);
-          })
-          .catch(() => {
-            // The existing bitmap (if any) stays on screen; only report a
-            // failure when the page has nothing to show at all.
+          },
+          () => {
+            // Keep any existing lower-res bitmap on screen.
             if (!cancelled) setFailed(true);
-          });
+          },
+        );
       },
       { rootMargin: requestedWidth > 1600 ? "200px 0px" : "900px 0px" },
     );
     observer.observe(element);
     return () => {
       cancelled = true;
+      activeRequest?.cancel();
       observer.disconnect();
       requested.current = false;
     };
-  }, [cache, covered, page, password, path, requestedWidth]);
+  }, [cache, covered, docId, page, password, path, requestedWidth]);
 
   const ratio = geometry.display_height_pt / Math.max(1, geometry.display_width_pt);
   const height = Math.round(width * ratio);

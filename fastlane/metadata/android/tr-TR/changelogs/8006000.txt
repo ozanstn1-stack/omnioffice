@@ -1,0 +1,1 @@
+8.6.0: Kalıcı izole PDF/Ofis worker havuzu (--worker-daemon) ile tekrarlı sayfa önizleme ve belge açma işlemleri hızlandırıldı. Birleşik Pdfium belge önbelleği 4 belgeye genişletildi; hassas metin algılama ve PDF düzen kurtarma işlemleri de izole worker'a taşındı. Arayüze 120 girdilik LRU küçük resim önbelleği ve kaydırmada bekleyen istekleri iptal eden sınırlı kuyruk eklendi.

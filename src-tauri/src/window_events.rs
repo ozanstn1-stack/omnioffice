@@ -17,3 +17,9 @@ pub fn handle<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         _ => {}
     }
 }
+
+pub fn on_run_event<R: Runtime>(_app: &tauri::AppHandle<R>, event: tauri::RunEvent) {
+    if matches!(event, tauri::RunEvent::Exit) {
+        crate::worker::shutdown_pool();
+    }
+}
