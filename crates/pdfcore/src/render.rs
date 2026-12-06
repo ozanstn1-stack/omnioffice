@@ -124,29 +124,29 @@ fn open_pdfium_document(path: &Path, password: Option<&str>) -> PdfResult<PdfDoc
 
 /// Reads page geometry (sizes in points, rotation) for every page.
 pub fn page_geometries(path: &Path, password: Option<&str>) -> PdfResult<Vec<PageGeometry>> {
-    let doc = open_pdfium_document(path, password)?;
-    let mut out = Vec::with_capacity(doc.pages().len() as usize);
-    for (index, page) in doc.pages().iter().enumerate() {
-        let (w, h) = (page.width().value as f64, page.height().value as f64);
-        // pdfium reports dimensions after applying /Rotate; recover the raw
-        // MediaBox orientation for completeness.
-        let rotation = match page.rotation() {
-            Ok(PdfPageRenderRotation::None) => 0,
-            Ok(PdfPageRenderRotation::Degrees90) => 90,
-            Ok(PdfPageRenderRotation::Degrees180) => 180,
-            Ok(PdfPageRenderRotation::Degrees270) => 270,
-            _ => 0,
-        };
-        out.push(PageGeometry {
-            page: index as u32 + 1,
-            width_pt: w,
-            height_pt: h,
-            display_width_pt: w,
-            display_height_pt: h,
-            rotation,
-        });
-    }
-    Ok(out)
+    with_cached_document(path, password, |doc| {
+        let mut out = Vec::with_capacity(doc.pages().len() as usize);
+        for (index, page) in doc.pages().iter().enumerate() {
+            let (w, h) = (page.width().value as f64, page.height().value as f64);
+            // pdfium reports dimensions after applying /Rotate.
+            let rotation = match page.rotation() {
+                Ok(PdfPageRenderRotation::None) => 0,
+                Ok(PdfPageRenderRotation::Degrees90) => 90,
+                Ok(PdfPageRenderRotation::Degrees180) => 180,
+                Ok(PdfPageRenderRotation::Degrees270) => 270,
+                _ => 0,
+            };
+            out.push(PageGeometry {
+                page: index as u32 + 1,
+                width_pt: w,
+                height_pt: h,
+                display_width_pt: w,
+                display_height_pt: h,
+                rotation,
+            });
+        }
+        Ok(out)
+    })
 }
 
 /// Renders a single page (1-based index) as RGBA.
@@ -156,19 +156,21 @@ pub fn render_page(
     page_number: u32,
     options: &RenderOptions,
 ) -> PdfResult<RenderedPage> {
-    let doc = open_pdfium_document(path, password)?;
     let index = page_number.checked_sub(1).ok_or(PdfError::RangeOutOfBounds)? as PdfPageIndex;
-    if index as usize >= doc.pages().len() as usize {
-        return Err(PdfError::RangeOutOfBounds);
-    }
-    let page = doc.pages().get(index).map_err(|e| PdfError::ProcessingFailed(format!("{e}")))?;
-    let config = render_config(options, page.width().value, page.height().value);
-    let bitmap =
-        page.render_with_config(&config).map_err(|e| PdfError::ConversionFailed(format!("render failed: {e}")))?;
-    let width = bitmap.width() as u32;
-    let height = bitmap.height() as u32;
-    let image = bitmap.as_image().map_err(|e| PdfError::ConversionFailed(format!("bitmap conversion failed: {e}")))?;
-    Ok(RenderedPage { width, height, rgba: image.to_rgba8().into_raw() })
+    with_cached_document(path, password, |doc| {
+        if index as usize >= doc.pages().len() as usize {
+            return Err(PdfError::RangeOutOfBounds);
+        }
+        let page = doc.pages().get(index).map_err(|e| PdfError::ProcessingFailed(format!("{e}")))?;
+        let config = render_config(options, page.width().value, page.height().value);
+        let bitmap =
+            page.render_with_config(&config).map_err(|e| PdfError::ConversionFailed(format!("render failed: {e}")))?;
+        let width = bitmap.width() as u32;
+        let height = bitmap.height() as u32;
+        let image =
+            bitmap.as_image().map_err(|e| PdfError::ConversionFailed(format!("bitmap conversion failed: {e}")))?;
+        Ok(RenderedPage { width, height, rgba: image.to_rgba8().into_raw() })
+    })
 }
 
 /// Renders a page straight to PNG or JPEG bytes.
@@ -204,9 +206,8 @@ pub const MAX_REGION_EDGE: u32 = 4096;
 /// Largest region scale in output pixels per PDF point (7200 dpi).
 pub const MAX_REGION_SCALE: f32 = 100.0;
 
-/// How many documents the region renderer keeps open. Two covers the reader
-/// plus one document it was switched away from.
-const DOCUMENT_CACHE_CAPACITY: usize = 2;
+/// How many documents the renderer keeps open across previews, tiles, geometry, and text extraction.
+const DOCUMENT_CACHE_CAPACITY: usize = 4;
 
 /// Identifies one version of a file on disk; a save (an atomic rename over
 /// the path) changes at least one of these.
@@ -252,15 +253,9 @@ struct CachedDocument {
     document: PdfDocument<'static>,
 }
 
-/// Open documents for region rendering, most recently used first. A reader
-/// at high zoom asks for a dozen tiles per screen, and re-parsing the file for
-/// every one of them would dominate the render time.
-///
-/// The lock is held for the whole render, so a cached document is never used
-/// from two threads at once; pdfium serializes every call through the
-/// `thread_safe` bindings anyway, so this costs no parallelism. Documents are
-/// opened through `std::fs::File`, which on Windows shares delete and write
-/// access, so a cached document never blocks a save over the same path.
+/// Open documents, most recently used first. Holding the lock for the render
+/// avoids re-parsing on every preview, tile, geometry query, or text call, and
+/// `std::fs::File` shares write/delete access on Windows so saves are never blocked.
 static DOCUMENT_CACHE: Mutex<Vec<CachedDocument>> = Mutex::new(Vec::new());
 
 fn with_cached_document<T>(
@@ -351,38 +346,39 @@ pub fn render_page_region(
 /// Extracts the text layer of a page via pdfium (empty when the page is a
 /// scanned image without OCR).
 pub fn extract_page_text(path: &Path, password: Option<&str>, page_number: u32) -> PdfResult<String> {
-    let doc = open_pdfium_document(path, password)?;
     let index = page_number.checked_sub(1).ok_or(PdfError::RangeOutOfBounds)? as PdfPageIndex;
-    let page = doc.pages().get(index).map_err(|_| PdfError::RangeOutOfBounds)?;
-    let text = page.text().map_err(|e| PdfError::ProcessingFailed(format!("{e}")))?.all();
-    Ok(text)
+    with_cached_document(path, password, |doc| {
+        let page = doc.pages().get(index).map_err(|_| PdfError::RangeOutOfBounds)?;
+        let text = page.text().map_err(|e| PdfError::ProcessingFailed(format!("{e}")))?.all();
+        Ok(text)
+    })
 }
 
 /// Heuristic: does the document already contain a usable text layer?
 /// Samples up to `sample` pages spread through the document.
 pub fn document_has_text(path: &Path, password: Option<&str>, sample: u32) -> PdfResult<bool> {
-    let doc = open_pdfium_document(path, password)?;
-    let total = doc.pages().len().max(0) as u32;
-    if total == 0 {
-        return Ok(false);
-    }
-    let take = sample.clamp(1, total);
-    let step = (total / take).max(1);
-    let mut checked = 0;
-    let mut index = 0u32;
-    while checked < take && index < total {
-        if let Ok(page) = doc.pages().get(index as PdfPageIndex) {
-            if let Ok(text) = page.text() {
-                let content = text.all();
-                if content.trim().chars().count() > 3 {
-                    return Ok(true);
+    with_cached_document(path, password, |doc| {
+        let total = doc.pages().len().max(0) as u32;
+        if total == 0 {
+            return Ok(false);
+        }
+        let take = sample.clamp(1, total);
+        let step = (total / take).max(1);
+        let mut checked = 0;
+        let mut index = 0u32;
+        while checked < take && index < total {
+            if let Ok(page) = doc.pages().get(index as PdfPageIndex) {
+                if let Ok(text) = page.text() {
+                    if text.all().trim().chars().count() > 3 {
+                        return Ok(true);
+                    }
                 }
             }
+            checked += 1;
+            index += step;
         }
-        checked += 1;
-        index += step;
-    }
-    Ok(false)
+        Ok(false)
+    })
 }
 
 // ---------------------------------------------------------------------------

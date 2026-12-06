@@ -44,11 +44,21 @@ pub enum Job {
     },
     /// Verify embedded PDF signatures offline.
     PdfVerifySignatures { path: PathBuf },
+    /// Detect sensitive KVKK text patterns on a single unauthenticated PDF page.
+    PdfDetectSensitive { path: PathBuf, page: u32 },
+    /// Recover layout blocks from an unauthenticated PDF for PDF -> DOCX conversion.
+    PdfRecoverLayout { path: PathBuf },
     /// Repair a damaged PDF (qpdf when available, built-in rebuild otherwise).
     Repair { input: PathBuf, output: PathBuf },
 }
 
 impl Job {
+    /// Read-only parse/render/inspect jobs reuse a warm daemon worker; mutating
+    /// repair jobs run in a single-use isolated child.
+    pub fn use_pool(&self) -> bool {
+        !matches!(self, Job::Repair { .. })
+    }
+
     /// The arguments after `--worker` on the command line.
     pub fn args(&self) -> Vec<String> {
         let path = |value: &PathBuf| value.to_string_lossy().to_string();
@@ -85,6 +95,10 @@ impl Job {
                 jpeg_quality.map(|q| q.to_string()).unwrap_or_else(|| "png".into()),
             ],
             Job::PdfVerifySignatures { path: file } => vec!["pdf-verify-signatures".into(), path(file)],
+            Job::PdfDetectSensitive { path: file, page } => {
+                vec!["pdf-detect-sensitive".into(), path(file), page.to_string()]
+            }
+            Job::PdfRecoverLayout { path: file } => vec!["pdf-recover-layout".into(), path(file)],
             Job::Repair { input, output } => vec!["repair".into(), path(input), path(output)],
         }
     }
@@ -147,6 +161,8 @@ impl Job {
                 })
             }
             "pdf-verify-signatures" => Ok(Job::PdfVerifySignatures { path: path(1)? }),
+            "pdf-detect-sensitive" => Ok(Job::PdfDetectSensitive { path: path(1)?, page: num(2, "a page number")? }),
+            "pdf-recover-layout" => Ok(Job::PdfRecoverLayout { path: path(1)? }),
             "repair" => Ok(Job::Repair { input: path(1)?, output: path(2)? }),
             other => Err(format!("unknown worker operation: {other}")),
         }
@@ -169,6 +185,8 @@ impl Job {
             Job::PdfaValidate { .. } => "pdfa-validate",
             Job::PdfPageTile { .. } => "pdf-page-tile",
             Job::PdfVerifySignatures { .. } => "pdf-verify-signatures",
+            Job::PdfDetectSensitive { .. } => "pdf-detect-sensitive",
+            Job::PdfRecoverLayout { .. } => "pdf-recover-layout",
             Job::Repair { .. } => "repair",
         }
     }

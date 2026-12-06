@@ -172,12 +172,10 @@ pub fn run() {
             if let Some(registry) = app.try_state::<JobRegistry>() {
                 registry.set_activity_listener(Box::new(android_background::set_active));
             }
-            // Restore the persistent job history from <config>/jobs.json and
-            // flip every job that was still running/queued when the previous
-            // process died to `interrupted` (Android activity recreation or an
-            // app restart). This only restores state; it is the foreground
-            // service above that tries to keep the process - and therefore the
-            // work - alive.
+            // Restore persisted job history from <config>/jobs.json and mark
+            // previously running/queued jobs as `interrupted` after a restart or
+            // Android activity recreation (while the foreground service keeps active
+            // jobs alive).
             if let Ok(config_dir) = app.path().app_config_dir() {
                 if let Some(store) = app.try_state::<std::sync::Arc<JobStore>>() {
                     store.attach_path(config_dir.join("jobs.json"));
@@ -243,8 +241,9 @@ pub fn run() {
         })
         .on_window_event(window_events::handle)
         .invoke_handler(ipc::invoke_handler())
-        .run(tauri::generate_context!())
-        .expect("error while running OmniOffice");
+        .build(tauri::generate_context!())
+        .expect("error while running OmniOffice")
+        .run(window_events::on_run_event);
 }
 
 /// Writes the typed command bindings (tauri-specta, #316) to `path`. Every

@@ -6,6 +6,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [8.6.0] - 2026-12-06
+
+### Added
+
+- **Persistent contained PDF/office worker pool (`src-tauri/src/worker/{daemon,pool,containment}.rs`, `--worker-daemon`):** reuses warm isolated child processes across read-only parse, preview, tile, inspect, and office-open requests over a length-prefixed binary pipe with `OOW1` handshake, LIFO pool reuse, max-jobs/idle recycling, and clean `RunEvent::Exit` shutdown, while preserving Windows Job Object / Unix `RLIMIT_AS` + `RLIMIT_CPU` containment, allow-listed environment variables, and never falling back in-process on worker crashes or timeouts.
+- **Frontend thumbnail LRU cache and bounded request queues (`src/lib/thumb-cache.ts`, `src/components/thumb.tsx`, `src/screens/Reader.tsx`):** adds a 120-entry LRU thumbnail cache (`thumbCacheKey`, `getCachedThumb`, `rememberThumb`) and bounded concurrency queues (`sharedThumbQueue` = 4, `sharedPreviewQueue` = 3) that cancel queued work when pages scroll out of view.
+
+### Changed
+
+- **Unified Pdfium document cache (`crates/pdfcore/src/render.rs`):** raises `DOCUMENT_CACHE_CAPACITY` to 4 and routes `page_geometries`, `render_page`, `extract_page_text`, and `document_has_text` through `with_cached_document` with automatic `FileStamp` invalidation when a file changes on disk.
+- **Extended PDF worker isolation (`src-tauri/src/worker/{spec,jobs}.rs`, `commands.rs`, `office.rs`, `crates/pdfcore/src/pdf2doc.rs`):** isolates passwordless `detect_sensitive_text` (`Job::PdfDetectSensitive`) and `pdf2doc::recover_file` (`Job::PdfRecoverLayout`) inside the contained worker pool while keeping password-protected documents on the direct path so password errors remain exact.
+
 ## [8.5.0] - 2026-11-28
 
 ### Added

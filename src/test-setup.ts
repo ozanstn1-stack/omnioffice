@@ -5,6 +5,7 @@ import en from "./lib/i18n/en.json";
 import tr from "./lib/i18n/tr.json";
 import { primeDictionary } from "./lib/i18n-runtime";
 import { preloadTypedCommands } from "./lib/typed-call";
+import { clearThumbCache } from "./lib/thumb-cache";
 
 // The dictionaries are JSON assets fetched at runtime in production; tests
 // import the same files and prime the cache before the test modules load, so
@@ -77,5 +78,6 @@ if (!URL.createObjectURL) {
 }
 
 afterEach(() => {
+  clearThumbCache();
   cleanup();
 });

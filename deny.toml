@@ -67,6 +67,17 @@ ignore = [
   # owner: @ozanstn1-stack
   # reviewed 2026-10-24; review by 2027-01-24 (or when p256 0.14 lands).
   "RUSTSEC-2026-0387",
+  # RUSTSEC-2026-0620 - curve25519-dalek 4.1.3 scalar multiplication arithmetic bug in the AVX-512 backend.
+  # reachability: for 4.0.0-4.1.3 the AVX-512 backend is only enabled when compiled on
+  #   nightly Rust (the advisory's official workaround is "compile on stable"). OmniOffice
+  #   builds and ships exclusively on stable Rust (`rust-toolchain.toml` / `dtolnay/rust-toolchain`
+  #   stable), so the affected backend is never compiled.
+  # fix status: fixed in curve25519-dalek 5.1.0, but `spake2 0.4.0` (used by `synccore`) pins
+  #   `curve25519-dalek ^4` and no stable `spake2 0.5` release exists yet (`0.5.0-pre.0`).
+  # owner: @ozanstn1-stack
+  # reviewed 2026-12-06; review by 2027-03-06 (or when a stable `spake2` release supports
+  #   curve25519-dalek 5.1+).
+  "RUSTSEC-2026-0620",
 ]
 
 # Licenses the shipped dependency tree may use: permissive only. A new copyleft

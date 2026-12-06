@@ -1060,24 +1060,20 @@ pub fn convert(input: &Path, output: &Path, options: &ConvertOptions) -> Result<
                 warnings: vec![],
             });
         } else if output_extension == "docx" {
-            // Layout recovery keeps paragraphs, headings, lists, tables and
-            // pages; a file it cannot read (or one without a text layer) falls
-            // back to one paragraph per extracted line. A missing or wrong
-            // password, however, must surface as the real error instead of a
-            // silent empty document.
+            use pdfcore::error::PdfError;
+            // Layout recovery falls back to plain lines without a text layer, while surfacing password errors.
             let title = officecore::io::file_stem(input);
-            let recovered = match pdfcore::pdf2doc::recover_file(input, password) {
+            let recovered_doc = match password {
+                None => {
+                    crate::worker::run_json_decoded(&crate::worker::Job::PdfRecoverLayout { path: input.to_path_buf() })
+                }
+                Some(pw) => pdfcore::pdf2doc::recover_file(input, Some(pw)),
+            };
+            let recovered = match recovered_doc {
                 Ok(found) if found.has_text() => Some(found),
                 Ok(_) => None,
-                Err(error) => {
-                    if matches!(
-                        error,
-                        pdfcore::error::PdfError::PasswordRequired | pdfcore::error::PdfError::WrongPassword
-                    ) {
-                        return Err(pdfcore_payload(error));
-                    }
-                    None
-                }
+                Err(err @ (PdfError::PasswordRequired | PdfError::WrongPassword)) => return Err(pdfcore_payload(err)),
+                Err(_) => None,
             };
             let (document, message) = match recovered {
                 Some(found) => (
