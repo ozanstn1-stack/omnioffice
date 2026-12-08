@@ -202,6 +202,12 @@ fn parses_pdf_studio_and_pdfa_worker_jobs() {
     assert_eq!(Job::parse(&runs_job.args()).unwrap(), runs_job);
     assert!(Job::parse(&["pdf-list-text-runs".into()]).is_err());
 
+    let reader_runs_job = Job::PdfReaderTextRuns { path: PathBuf::from("reader.pdf") };
+    assert_eq!(reader_runs_job.name(), "pdf-reader-text-runs");
+    assert_eq!(reader_runs_job.args(), vec!["pdf-reader-text-runs", "reader.pdf"]);
+    assert_eq!(Job::parse(&reader_runs_job.args()).unwrap(), reader_runs_job);
+    assert!(Job::parse(&["pdf-reader-text-runs".into()]).is_err());
+
     let pdfa_job = Job::PdfaValidate { path: PathBuf::from("archival.pdf"), level: "2b".into() };
     assert_eq!(pdfa_job.name(), "pdfa-validate");
     assert_eq!(pdfa_job.args(), vec!["pdfa-validate", "archival.pdf", "2b"]);

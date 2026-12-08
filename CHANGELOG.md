@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [8.8.1] - 2026-12-08
+
+### Fixed
+
+- **Reader Transparent Selection:** keep selected PDF text sharp and visible on Android and desktop instead of obscured by solid `::selection` fill.
+- **PDFium Reading-Order Text Layer (`pdf_reader_text_runs`):** map PDFium glyphs cleanly through `/Rotate`, `/CropBox`, and CTM transforms, fixing garbled Turkish/Unicode selection and copy.
+- **Width Fitting & Touch Selection:** align spans with `scaleX`, keep line breaks on copy, and prevent touch pan/tap conflicts during selection.
+
 ## [8.8.0] - 2026-12-06
 
 ### Added

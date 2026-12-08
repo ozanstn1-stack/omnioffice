@@ -258,7 +258,7 @@ struct CachedDocument {
 /// `std::fs::File` shares write/delete access on Windows so saves are never blocked.
 static DOCUMENT_CACHE: Mutex<Vec<CachedDocument>> = Mutex::new(Vec::new());
 
-fn with_cached_document<T>(
+pub(crate) fn with_cached_document<T>(
     path: &Path,
     password: Option<&str>,
     work: impl FnOnce(&PdfDocument<'static>) -> PdfResult<T>,

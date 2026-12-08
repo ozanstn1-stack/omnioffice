@@ -29,6 +29,8 @@ pub enum Job {
     PdfListObjects { path: PathBuf },
     /// List content-stream text runs in an unauthenticated PDF.
     PdfListTextRuns { path: PathBuf },
+    /// List reading-order, decoded text runs for the PDF Reader.
+    PdfReaderTextRuns { path: PathBuf },
     /// Validate PDF/A compliance on an unauthenticated PDF.
     PdfaValidate { path: PathBuf, level: String },
     /// Rasterize a single tile of an unauthenticated PDF page.
@@ -82,6 +84,7 @@ impl Job {
             Job::PdfListFormFields { path: file } => vec!["pdf-list-form-fields".into(), path(file)],
             Job::PdfListObjects { path: file } => vec!["pdf-list-objects".into(), path(file)],
             Job::PdfListTextRuns { path: file } => vec!["pdf-list-text-runs".into(), path(file)],
+            Job::PdfReaderTextRuns { path: file } => vec!["pdf-reader-text-runs".into(), path(file)],
             Job::PdfaValidate { path: file, level } => vec!["pdfa-validate".into(), path(file), level.clone()],
             Job::PdfPageTile { path: file, page, scale_bits, x, y, width, height, jpeg_quality } => vec![
                 "pdf-page-tile".into(),
@@ -140,6 +143,7 @@ impl Job {
             "pdf-list-form-fields" => Ok(Job::PdfListFormFields { path: path(1)? }),
             "pdf-list-objects" => Ok(Job::PdfListObjects { path: path(1)? }),
             "pdf-list-text-runs" => Ok(Job::PdfListTextRuns { path: path(1)? }),
+            "pdf-reader-text-runs" => Ok(Job::PdfReaderTextRuns { path: path(1)? }),
             "pdfa-validate" => {
                 let level = rest.get(2).cloned().ok_or_else(|| format!("{operation} needs a level"))?;
                 Ok(Job::PdfaValidate { path: path(1)?, level })
@@ -182,6 +186,7 @@ impl Job {
             Job::PdfListFormFields { .. } => "pdf-list-form-fields",
             Job::PdfListObjects { .. } => "pdf-list-objects",
             Job::PdfListTextRuns { .. } => "pdf-list-text-runs",
+            Job::PdfReaderTextRuns { .. } => "pdf-reader-text-runs",
             Job::PdfaValidate { .. } => "pdfa-validate",
             Job::PdfPageTile { .. } => "pdf-page-tile",
             Job::PdfVerifySignatures { .. } => "pdf-verify-signatures",

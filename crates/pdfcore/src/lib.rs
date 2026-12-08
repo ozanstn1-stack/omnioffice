@@ -80,6 +80,7 @@ pub mod provenance;
 pub mod prune_actions;
 pub mod prune_forms_threads;
 pub mod prune_struct;
+pub mod reader_text;
 pub mod rebuild;
 pub mod redact;
 pub mod render;

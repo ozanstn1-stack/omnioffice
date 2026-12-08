@@ -1,0 +1,4 @@
+8.8.1:
+- Android ve masaüstü PDF Okuyucu'da metin seçiminde yazıların görünmez kalması giderildi: seçili metin şeffaf vurgulanarak sayfa yazısı okunur kaldı.
+- PDF metin katmanı PDFium okuma sırası, döndürme ve CTM koordinatlarıyla (`pdf_reader_text_runs`) hizalandı; karışık/bozuk Türkçe karakter seçimi ve kopyalaması düzeltildi.
+- Satır sonları kopyalamada korundu, dokunmatik seçim sırasında kaydırma/tam ekran çakışması giderildi.

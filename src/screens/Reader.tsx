@@ -35,7 +35,7 @@ import { useTool } from "../lib/useTool";
 import {
   pagePreview,
   pageText,
-  pdfListTextRuns,
+  pdfReaderTextRuns,
   redactCertificateVerify,
   searchDocument,
   toAppError,
@@ -292,7 +292,7 @@ const ReaderPage = memo(function ReaderPage({
           src={src}
           alt={t("common.pageAlt", { page })}
           width={stageWidth}
-          style={{ display: "block", width: "100%", height: "auto" }}
+          style={{ display: "block", width: "100%", height: "auto", userSelect: "none", WebkitUserSelect: "none" }}
           draggable={false}
         />
       ) : failed ? (
@@ -598,17 +598,22 @@ export function Reader({
   // width) only changes once the gesture is committed on release.
   // -------------------------------------------------------------------------
 
+  const hasActiveTextSelection = () =>
+    typeof window !== "undefined" && Boolean(window.getSelection && !window.getSelection()?.isCollapsed);
+
   const handleReaderPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "mouse") return;
     const container = scrollRef.current;
     if (!container) return;
     pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    try {
-      event.currentTarget.setPointerCapture?.(event.pointerId);
-    } catch {
-      // Pointer capture is unavailable (older webviews, jsdom).
-    }
     if (pointersRef.current.size >= 2) {
+      for (const id of pointersRef.current.keys()) {
+        try {
+          event.currentTarget.setPointerCapture?.(id);
+        } catch {
+          // Pointer capture is unavailable (older webviews, jsdom).
+        }
+      }
       panRef.current = null;
       const [a, b] = [...pointersRef.current.values()];
       const midX = (a.x + b.x) / 2;
@@ -635,6 +640,10 @@ export function Reader({
         midY,
         finalZoom: startZoom,
       };
+      return;
+    }
+    if (hasActiveTextSelection()) {
+      panRef.current = null;
       return;
     }
     panRef.current = {
@@ -664,6 +673,10 @@ export function Reader({
         content.style.transformOrigin = `${preview.originX}px ${preview.originY}px`;
         content.style.transform = `translate(${midX - preview.startMidX}px, ${midY - preview.startMidY}px) scale(${preview.finalZoom / preview.startZoom})`;
       }
+      return;
+    }
+    if (points.size < 2 && hasActiveTextSelection()) {
+      panRef.current = null;
       return;
     }
     const pan = panRef.current;
@@ -718,6 +731,7 @@ export function Reader({
     const pan = panRef.current;
     if (!pan || pan.pointerId !== event.pointerId) return;
     panRef.current = null;
+    if (hasActiveTextSelection()) return;
     if (Math.abs(event.clientX - pan.startX) + Math.abs(event.clientY - pan.startY) > 8) return;
     const now = Date.now();
     const previous = lastTapRef.current;
@@ -882,7 +896,7 @@ export function Reader({
         return;
       }
       try {
-        const runs = await pdfListTextRuns(primary.path, session.password || undefined);
+        const runs = await pdfReaderTextRuns(primary.path, session.password || undefined);
         if (cancelled) return;
         const grouped = new Map<number, TextRunInfo[]>();
         for (const run of runs) {

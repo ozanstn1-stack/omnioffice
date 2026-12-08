@@ -2,7 +2,7 @@ import { memo, useMemo } from "react";
 import type { TextRunInfo } from "../../lib/api";
 import { searchHighlightBoxes } from "../../lib/reader-search";
 import type { PageGeometry } from "../../lib/types";
-import { textLayerItems } from "../../lib/reader-text";
+import { computeSpanScaleX, measureTextWidth, textLayerItems } from "../../lib/reader-text";
 
 export const ReaderTextLayer = memo(function ReaderTextLayer({
   runs,
@@ -27,11 +27,15 @@ export const ReaderTextLayer = memo(function ReaderTextLayer({
   if (items.length === 0 && highlights.length === 0) return null;
   return (
     <div
-      className="absolute inset-0 overflow-hidden"
+      className="reader-text-layer absolute inset-0 overflow-hidden"
       style={{ lineHeight: 1, userSelect: "text", WebkitUserSelect: "text" }}
     >
       {highlights.length > 0 ? (
-        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+        <div
+          className="pointer-events-none select-none absolute inset-0"
+          style={{ userSelect: "none", WebkitUserSelect: "none" }}
+          aria-hidden="true"
+        >
           {highlights.map((box, index) => {
             const active = box.matchIndex === activeMatchOnPage;
             return (
@@ -54,25 +58,27 @@ export const ReaderTextLayer = memo(function ReaderTextLayer({
           })}
         </div>
       ) : null}
-      {items.map((item, index) => (
-        <span
-          key={index}
-          style={{
-            position: "absolute",
-            left: item.left,
-            top: item.top,
-            width: item.width,
-            height: item.height,
-            fontSize: item.fontSize,
-            lineHeight: `${item.height}px`,
-            color: "transparent",
-            whiteSpace: "pre",
-            cursor: "text",
-          }}
-        >
-          {item.text}
-        </span>
-      ))}
+      {items.map((item, index) => {
+        const measured = measureTextWidth(item.text, item.fontSize);
+        const scaleX = measured ? computeSpanScaleX(measured, item.width) : 1;
+        return (
+          <span
+            key={index}
+            className="reader-text-span"
+            style={{
+              left: item.left,
+              top: item.top,
+              width: measured ? undefined : item.width,
+              height: item.height,
+              fontSize: item.fontSize,
+              lineHeight: `${item.height}px`,
+              transform: scaleX !== 1 ? `scaleX(${scaleX})` : undefined,
+            }}
+          >
+            {item.text}
+          </span>
+        );
+      })}
     </div>
   );
 });
