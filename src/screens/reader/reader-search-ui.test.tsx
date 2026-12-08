@@ -44,6 +44,7 @@ const invoke = vi.fn(async (command: string, payload?: { query?: string; matchCa
     case "page_text":
       return "Alpha on page 1 and alpha again";
     case "pdf_list_text_runs":
+    case "pdf_reader_text_runs":
       return [
         {
           page: 1,
@@ -125,7 +126,7 @@ describe("Reader search highlights, navigation, themes, and rotation", () => {
     const matchCaseBtn = await screen.findByRole("button", { name: tMap["reader.matchCase"] });
 
     await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("pdf_list_text_runs", expect.objectContaining({ path: "C:/a.pdf" })),
+      expect(invoke).toHaveBeenCalledWith("pdf_reader_text_runs", expect.objectContaining({ path: "C:/a.pdf" })),
     );
 
     await user.type(searchInput, "Alpha");

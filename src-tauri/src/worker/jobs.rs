@@ -62,6 +62,10 @@ pub fn execute(job: &Job) -> Result<String, String> {
             let runs = pdfcore::content::list_text_runs_in_file(path, None).map_err(|error| error.to_string())?;
             to_json(&runs)
         }
+        Job::PdfReaderTextRuns { path } => {
+            let runs = pdfcore::reader_text::list_reader_text_runs(path, None).map_err(|error| error.to_string())?;
+            to_json(&runs)
+        }
         Job::PdfaValidate { path, level } => {
             let parsed = pdfcore::pdfa::PdfaLevel::parse(level).map_err(|error| error.to_string())?;
             let report = pdfcore::pdfa::validate_pdfa(path, parsed).map_err(|error| error.to_string())?;

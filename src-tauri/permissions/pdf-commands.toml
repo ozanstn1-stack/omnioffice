@@ -80,6 +80,7 @@ commands.allow = [
   "pdf_list_objects",
   "pdf_edit_objects",
   "pdf_list_text_runs",
+  "pdf_reader_text_runs",
   "pdf_edit_text_runs",
   "pdf_archive_validation_data",
   "pdf_sign",

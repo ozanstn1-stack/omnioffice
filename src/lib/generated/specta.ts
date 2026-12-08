@@ -659,6 +659,8 @@ export const commands = {
 	pdfEditObjects: (request: EditObjectsRequest_Deserialize) => typedError<EditReport_Serialize, PdfError>(__TAURI_INVOKE("pdf_edit_objects", { request })),
 	/**  Lists the text runs of every page (stream order, approximate positions). */
 	pdfListTextRuns: (path: string, password: string | null) => typedError<TextRunInfo_Serialize[], PdfError>(__TAURI_INVOKE("pdf_list_text_runs", { path, password })),
+	/**  Lists reading-order, decoded text runs in display coordinates for the PDF Reader. */
+	pdfReaderTextRuns: (path: string, password: string | null) => typedError<TextRunInfo_Serialize[], PdfError>(__TAURI_INVOKE("pdf_reader_text_runs", { path, password })),
 	/**
 	 *  Replaces the text of existing runs and appends the result as a new
 	 *  revision: the original bytes (and any signature over them) stay intact.

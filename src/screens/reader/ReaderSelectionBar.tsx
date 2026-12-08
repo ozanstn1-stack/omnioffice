@@ -18,7 +18,13 @@ export function readContainerSelection(container: HTMLElement | null): Container
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
   const range = selection.getRangeAt(0);
   if (!container.contains(range.commonAncestorContainer)) return null;
-  const text = selection.toString().replace(/\s+/g, " ").trim();
+  const text = selection
+    .toString()
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t\f\v]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
   if (text.length < 2) return null;
 
   const rect = typeof range.getBoundingClientRect === "function" ? range.getBoundingClientRect() : null;

@@ -502,6 +502,7 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             pdf_v3::pdf_list_objects,
             pdf_v3::pdf_edit_objects,
             pdf_v3::pdf_list_text_runs,
+            pdf_v3::pdf_reader_text_runs,
             pdf_v3::pdf_edit_text_runs,
         ])
         // The IPC is JSON, so a u64 always reaches the front end as a JS

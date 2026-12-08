@@ -102,6 +102,7 @@ const invoke = vi.fn(async (command: string, payload?: { path?: string }) => {
       return { output: "C:/a-linearized.pdf", pages: 1, warnings: [] };
     // V3.6 content-stream text runs.
     case "pdf_list_text_runs":
+    case "pdf_reader_text_runs":
       return [
         {
           page: 1,

@@ -908,6 +908,9 @@ export interface TextEditReport {
 export const pdfListTextRuns = (path: string, password?: string) =>
   call((c) => c.pdfListTextRuns(path, password || null));
 
+export const pdfReaderTextRuns = (path: string, password?: string) =>
+  call((c) => c.pdfReaderTextRuns(path, password || null));
+
 /** Replaces run text; the output keeps the original bytes as a new revision. */
 export const pdfEditTextRuns = (request: {
   input: string;

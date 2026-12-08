@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { TextRunInfo } from "./api";
-import { clampSpeechRate, pageTextFromRuns, speechSupported, textLayerItems } from "./reader-text";
+import { clampSpeechRate, computeSpanScaleX, pageTextFromRuns, speechSupported, textLayerItems } from "./reader-text";
 
 function run(patch: Partial<TextRunInfo>): TextRunInfo {
   return {
@@ -36,15 +36,27 @@ describe("text layer geometry", () => {
     expect(items[0].fontSize).toBeCloseTo(6, 5);
   });
 
-  it("skips empty runs and guards a zero-width page", () => {
+  it("skips empty runs, strips NUL/replacement chars, and guards a zero-width page", () => {
     const items = textLayerItems(
-      [run({ text: "" }), run({ text: "x", x: 10, y: 10, widthPt: 5 })],
+      [
+        run({ text: "" }),
+        run({ text: "\0\u{fffd}\u{feff}\u0007", x: 10, y: 10 }),
+        run({ text: "Temiz\0\u{fffd} x", x: 10, y: 10, widthPt: 5 }),
+      ],
       { display_width_pt: 0, display_height_pt: 0 },
       200,
     );
-    expect(items.map((item) => item.text)).toEqual(["x"]);
+    expect(items.map((item) => item.text)).toEqual(["Temiz x"]);
     // A degenerate geometry must not produce NaN or Infinity.
     expect(items.every((item) => Number.isFinite(item.left) && Number.isFinite(item.top))).toBe(true);
+  });
+
+  it("computes clamped horizontal scaleX factors around target width", () => {
+    expect(computeSpanScaleX(100, 101)).toBe(1);
+    expect(computeSpanScaleX(100, 80)).toBe(0.8);
+    expect(computeSpanScaleX(100, 10)).toBe(0.4);
+    expect(computeSpanScaleX(10, 100)).toBe(2.5);
+    expect(computeSpanScaleX(0, 50)).toBe(1);
   });
 });
 
@@ -55,13 +67,14 @@ describe("page text from runs", () => {
     );
   });
 
-  it("inserts a space at a positional gap and keeps punctuation attached", () => {
+  it("inserts a space at a positional gap, newlines across vertical rows, and keeps punctuation attached", () => {
     const runs = [
-      run({ text: "Merhaba", x: 0, widthPt: 30 }),
-      run({ text: "dünya", x: 40, widthPt: 30 }),
-      run({ text: "!", x: 70, widthPt: 4 }),
+      run({ text: "Merhaba", x: 0, y: 700, widthPt: 30 }),
+      run({ text: "dünya", x: 40, y: 700, widthPt: 30 }),
+      run({ text: "!", x: 70, y: 700, widthPt: 4 }),
+      run({ text: "İkinci satır", x: 0, y: 680, widthPt: 60 }),
     ];
-    expect(pageTextFromRuns(runs)).toBe("Merhaba dünya!");
+    expect(pageTextFromRuns(runs)).toBe("Merhaba dünya!\nİkinci satır");
   });
 
   it("returns an empty string for a page with no text layer", () => {

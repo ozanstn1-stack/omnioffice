@@ -173,6 +173,29 @@ body {
   color: var(--accent-text);
 }
 
+.reader-text-layer {
+  user-select: text;
+  -webkit-user-select: text;
+  font-family: sans-serif;
+}
+
+.reader-text-layer .reader-text-span {
+  position: absolute;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.reader-text-layer ::selection,
+.reader-text-layer .reader-text-span::selection {
+  background: rgba(79, 70, 229, 0.28);
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
 /* scrollbars */
 * {
   scrollbar-width: thin;

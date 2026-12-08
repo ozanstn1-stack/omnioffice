@@ -1,4 +1,4 @@
-# Release Readiness — OmniOffice 8.8.0
+# Release Readiness — OmniOffice 8.8.1
 
 This file states what is actually implemented, tested and benchmarked, and
 what is not. It is deliberately conservative: nothing is claimed as released,
@@ -11,6 +11,16 @@ the test that proves it (or an explicit `(no test: …)` reason);
 test cannot leave an unsupported claim behind. Since v6.0.1 the CI jobs that
 run the suites also verify the markers against the test output
 (`--rust-log` / `--junit`), so a claim cannot outlive its passing test.
+
+## Implemented (this cycle, 8.8.1) - Android & Desktop PDF Reader Text Selection Fix
+
+- **PDFium-Backed Reading-Order Reader Text Extraction (`crates/pdfcore/src/reader_text.rs`, `src-tauri/src/pdf_v3.rs#pdf_reader_text_runs`):** replaces raw `lopdf` content-stream guessing in the PDF Reader with PDFium character geometry mapped into display coordinates (`/Rotate`, `/CropBox`, `cm`/`Tm` CTM transforms), preserving Turkish Unicode & decomposed combining diacritics, deduplicating fake-bold shadows, reordering scrambled streams, and sanitizing fallback runs when PDFium is absent (`test:crates/pdfcore/src/reader_text_tests.rs#groups_chars_spaces_lines_and_columns`, `test:crates/pdfcore/src/reader_text_tests.rs#preserves_turkish_combining_marks_and_ligature_overlaps`, `test:crates/pdfcore/src/reader_text_tests.rs#filters_bad_codepoints_and_deduplicates_fake_bold`, `test:crates/pdfcore/src/reader_text_tests.rs#reorders_scrambled_streams_but_keeps_two_column_flow`, `test:crates/pdfcore/src/reader_text_tests.rs#sanitize_fallback_drops_cid_nul_garbage`, `test:crates/pdfcore/tests/reader_text_test.rs#golden_turkish_udf_pdf_extracts_clean_reader_runs`, `test:crates/pdfcore/tests/reader_text_test.rs#synthetic_ctm_scaled_and_rotated_pages_produce_clean_display_coords`, `test:src-tauri/src/worker_tests.rs#parses_pdf_studio_and_pdfa_worker_jobs`).
+- **Transparent Selection Highlight, `scaleX` Span Fitting & Android Touch Selection Guards (`src/styles.css`, `src/lib/reader-text.ts`, `src/screens/Reader.tsx`, `src/screens/reader/{ReaderTextLayer,ReaderSelectionBar}.tsx`):** overrides global opaque `::selection` inside `.reader-text-layer` with translucent background and transparent text fill so selected PDF glyphs stay visible, fits transparent spans to target PDF run widths via `scaleX`, makes page bitmaps non-selectable, preserves line breaks in copied selections and `pageTextFromRuns`, and defers touch pointer capture until multi-touch pinch while suppressing accidental taps/pans over active text selections (`test:src/lib/reader-text.test.ts#skips empty runs, strips NUL/replacement chars, and guards a zero-width page`, `test:src/lib/reader-text.test.ts#computes clamped horizontal scaleX factors around target width`, `test:src/lib/reader-text.test.ts#inserts a space at a positional gap, newlines across vertical rows, and keeps punctuation attached`, `test:src/screens/reader/reader-text-layer.test.tsx#renders reader-text-layer spans with scaleX fit and no inline opaque color override`, `test:src/screens/reader/reader-text-layer.test.tsx#keeps ::selection transparent inside .reader-text-layer in styles.css`, `test:src/screens/reader/reader-text-layer.test.tsx#preserves multi-line breaks while collapsing repeated inline whitespace in readContainerSelection`, `test:src/screens/reader/reader-text-layer.test.tsx#does not toggle immersive mode on touch tap while a text selection is active`).
+
+### Not done / Known limitations (8.8.1)
+
+- Actual Android WebView selection handle painting/copy UX is verified structurally via unit/DOM/CSS tests and PDFium integration tests rather than a live touchscreen emulator run in CI.
+  (no test: CI Android instrumentation runs launch/intent smoke tests.)
 
 ## Implemented (this cycle, 8.8.0) - Office + PDF Depth: Native PDF Outlines & Links, Calc PDF Export v2, ODS AutoFilter & Reader Polish
 

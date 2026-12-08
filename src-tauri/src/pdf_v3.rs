@@ -332,6 +332,23 @@ pub async fn pdf_list_text_runs(
     .await
 }
 
+/// Lists reading-order, decoded text runs in display coordinates for the PDF Reader.
+#[tauri::command]
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub async fn pdf_reader_text_runs(
+    path: String,
+    password: Option<String>,
+) -> Result<Vec<pdfcore::content::TextRunInfo>, PdfError> {
+    run_blocking(move || {
+        let path = crate::paths::input_file(&path)?;
+        if password.is_none() {
+            return run_json_decoded(&Job::PdfReaderTextRuns { path: path.into_path_buf() });
+        }
+        pdfcore::reader_text::list_reader_text_runs(path.as_path(), password.as_deref())
+    })
+    .await
+}
+
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]

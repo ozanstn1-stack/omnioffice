@@ -180,6 +180,7 @@ domain! {
         pdf_v3::pdf_list_objects,
         pdf_v3::pdf_edit_objects,
         pdf_v3::pdf_list_text_runs,
+        pdf_v3::pdf_reader_text_runs,
         pdf_v3::pdf_edit_text_runs,
         sign::pdf_archive_validation_data,
         sign::pdf_sign,
@@ -441,5 +442,5 @@ mod tests {
     }
 
     /// The number of entries in the domain lists, Android-only ones included.
-    const TOTAL: usize = 252;
+    const TOTAL: usize = 253;
 }
