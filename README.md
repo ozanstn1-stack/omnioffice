@@ -10,7 +10,7 @@ telemetry, AI is opt-in with your own provider, cloud sync is off until you
 configure it, and the app stays useful without an internet connection. Macros
 and embedded scripts in office files are never executed.
 
-**Version 8.8.1** · Platforms: Windows, Linux (`.deb` and `.AppImage` built by
+**Version 8.9.0** · Platforms: Windows, Linux (`.deb` and `.AppImage` built by
 CI) and Android (arm64-v8a, armeabi-v7a); Tauri also targets macOS and the
 desktop CI builds and tests all three, but only Windows, Linux and Android are
 packaged · UI languages: English, Turkish.
@@ -23,23 +23,26 @@ packaged · UI languages: English, Turkish.
   <img src="docs/screenshots/43-android-tools.png" alt="The Tools hub on Android" width="180">
 </p>
 
-## What's new in 8.8.1
+## What's new in 8.9.0
 
-- **Android & Desktop PDF Reader Text Selection Fix (`crates/pdfcore/src/reader_text.rs`, `pdf_reader_text_runs`, `src/screens/reader/ReaderTextLayer.tsx`, `src/styles.css`):** switches Reader overlay extraction to PDFium in display/reading order (`/Rotate`, `/CropBox`, `cm`/`Tm`), keeps selected text sharp via transparent `::selection` highlights, fits overlay spans horizontally with `scaleX`, preserves copied line breaks, and defers touch pointer capture until pinch.
-- **8.8.0 Highlights:** Office → PDF native `/Outlines` bookmarks & `/URI`/`/Dest` links, Calc PDF Export v2, Calc ODS AutoFilter & vertical merges, and PDF Reader search `<mark>` highlights, Match Case, reading themes, and 90° rotation.
+- **PDF Reader Pro (`src/screens/Reader.tsx`, `src-tauri/src/recent.rs#update_recent_page`):** quick-highlight saves (keeping signatures), two-page spread mode with cover pairing, `lastPage` resume, and lazy-loaded `ReaderPage` keeping the `Reader` chunk under 12 KB gzip.
+- **Calc `LAMBDA` Family & PDF Export v3 (`src/office/calc/functions/lambda.ts`, `crates/officecore/src/layout_calc_hf.rs`):** 8 Excel 365 functions (`289` total) with `_xlpm.` XLSX/ODS round-trip, repeating `print_titles_cols`, conditional-format color scales/data bars, serial date formatting, and `&L&C&R` headers/footers.
+- **Impress Hyperlinks & Speaker Notes Handout PDF (`crates/officecore/src/pptx/links.rs`, `layout_impress_notes.rs`):** external/slide-jump links across PPTX, ODP, and PDF plus A4 handout PDFs (`impress_notes`) with speaker notes.
+- **Writer ODT Multi-Section, Stats/Symbols & Workbench Presets (`crates/officecore/src/odf/text_sections.rs`, `src/components/workbench-split-presets.tsx`):** `SupportLevel::Full` ODT section breaks via master pages, Writer stats & symbol popovers, keyboard/context-menu tab reordering, and one-click split presets.
+- **8.8.x Highlights:** PDFium reading-order Reader selection fix (`pdf_reader_text_runs`), Office → PDF native `/Outlines` & `/URI`/`/Dest` links, Calc PDF v2 & ODS AutoFilter, and Reader `<mark>` search highlights.
 
 Earlier in the 8.0–8.7 series: Calc Pivot v2, Excel 365 regex functions, native ODT fields & Impress Find/Snap (8.7.0), Persistent PDF worker pool, unified Pdfium cache & bounded thumbnail queues (8.6.0), Vector PDF Charts & Writer native chart engine (8.5.0), Workbench tab pinning/split controls & Reader selection bar (8.4.0), Android CI emulator Vulkan fix & direct verification dispatch (8.3.1), APK+EXE release completeness gate & 3-layer storage cleanup (8.3.0), radical hybrid Windows Workbench & Android Bottom-First UI with Bento Studio Home (8.2.0), mobile full-width reader margins (8.1.4), local calendar/date fixes & mobile layout polish (8.1.3), Writer ribbon focus & recents (8.1.2), whole-document Reader AI (8.1.1), Focus Reading + "Ask this document" panel (8.1.0), AcroForm Field Builder & multi-doc AI matrix (8.0.0), worker isolation & fidelity updates (7.38–7.51). Every release, with its details, is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Download
 
-**Downloads (v8.8.1)** — Windows Setup/Portable, Linux .deb/.AppImage, Android
-APK/AAB and SHA-256 manifests: [Release v8.8.1](https://github.com/ozanstn1-stack/omnioffice/releases/tag/v8.8.1)
-· [Setup .exe](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.8.1/OmniOffice-Setup-8.8.1.exe)
-· [Portable .zip](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.8.1/OmniOffice-Portable-8.8.1.zip)
-· [Linux .deb](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.8.1/OmniOffice-Linux-8.8.1-amd64.deb)
-· [Linux .AppImage](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.8.1/OmniOffice-Linux-8.8.1-amd64.AppImage)
-· [APK arm64](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.8.1/OmniOffice-Android-8.8.1-arm64-v8a.apk)
-· [APK armv7](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.8.1/OmniOffice-Android-8.8.1-armeabi-v7a.apk)
+**Downloads (v8.9.0)** — Windows Setup/Portable, Linux .deb/.AppImage, Android
+APK/AAB and SHA-256 manifests: [Release v8.9.0](https://github.com/ozanstn1-stack/omnioffice/releases/tag/v8.9.0)
+· [Setup .exe](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.9.0/OmniOffice-Setup-8.9.0.exe)
+· [Portable .zip](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.9.0/OmniOffice-Portable-8.9.0.zip)
+· [Linux .deb](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.9.0/OmniOffice-Linux-8.9.0-amd64.deb)
+· [Linux .AppImage](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.9.0/OmniOffice-Linux-8.9.0-amd64.AppImage)
+· [APK arm64](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.9.0/OmniOffice-Android-8.9.0-arm64-v8a.apk)
+· [APK armv7](https://github.com/ozanstn1-stack/omnioffice/releases/download/v8.9.0/OmniOffice-Android-8.9.0-armeabi-v7a.apk)
 
 ## Release history
 
@@ -123,7 +126,8 @@ These were exercised on the built application and with automated tests:
 ### Calc (spreadsheet)
 - XLSX, ODS, CSV/TSV import/export · XLS import (read-only) · PDF export
 - Virtualised grid, name box and formula bar, multi-sheet workbooks
-- Formula engine with 281 functions, `LET`, named ranges, inline arrays,
+- Formula engine with 289 functions, `LET`, `LAMBDA` (`MAP`, `REDUCE`, `SCAN`,
+  `MAKEARRAY`, `BYROW`, `BYCOL`, `ISOMITTED`), named ranges, inline arrays,
   dynamic arrays with spill, explicit errors and circular-reference detection
 - Dependency graph with incremental recalculation
 - Formula autocomplete (functions, names, sheets, tables, columns, argument
@@ -769,10 +773,10 @@ Next (architecture prepared, not implemented):
 | Project statistics | Count |
 | --- | --- |
 | Screens | 56 |
-| Tauri commands | 257 |
-| Rust tests | 2003 |
-| TypeScript test files | 289 |
-| TypeScript test cases (approx.) | 2866 |
+| Tauri commands | 258 |
+| Rust tests | 2015 |
+| TypeScript test files | 293 |
+| TypeScript test cases (approx.) | 2880 |
 <!-- stats:end -->
 
 ## License

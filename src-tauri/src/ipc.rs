@@ -6,8 +6,7 @@
 //! routes each call to the domain that owns its name. Command names are the
 //! function names, unchanged: the frontend contract does not move.
 //!
-//! `src/lib/ipc-contract-coverage.test.ts` reads these lists and fails when a
-//! declared command is not registered, or a registered name is not declared.
+//! `src/lib/ipc-contract-coverage.test.ts` checks every declared command is registered.
 
 use std::collections::HashMap;
 
@@ -80,6 +79,7 @@ domain! {
         commands::save_settings,
         recent::load_recent,
         recent::add_recent,
+        recent::update_recent_page,
         recent::clear_recent,
         commands::output_exists,
         commands::ensure_dir,
@@ -442,5 +442,5 @@ mod tests {
     }
 
     /// The number of entries in the domain lists, Android-only ones included.
-    const TOTAL: usize = 253;
+    const TOTAL: usize = 254;
 }

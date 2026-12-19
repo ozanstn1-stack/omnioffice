@@ -47,11 +47,19 @@ pub(crate) struct AutoStyles {
     text_keys: HashMap<String, String>,
     cell_keys: HashMap<String, String>,
     graphic_keys: HashMap<String, String>,
+    pub(super) next_section: usize,
+    sections: Vec<(String, String)>,
 }
 
 impl AutoStyles {
     pub(crate) fn with_prefix(prefix: &'static str) -> Self {
         Self { prefix, ..Self::default() }
+    }
+
+    pub(super) fn section_paragraph(&mut self, master_page: &str) -> String {
+        let name = format!("{}S{}", self.prefix, self.sections.len() + 1);
+        self.sections.push((name.clone(), master_page.to_string()));
+        name
     }
 
     pub(crate) fn paragraph(&mut self, xml: String) -> String {
@@ -98,6 +106,12 @@ impl AutoStyles {
         let mut out = String::new();
         for (name, xml) in &self.paragraphs {
             out.push_str(&format!("<style:style style:name=\"{name}\" style:family=\"paragraph\">{xml}</style:style>"));
+        }
+        for (name, mp) in &self.sections {
+            out.push_str(&format!(
+                "<style:style style:name=\"{name}\" style:family=\"paragraph\" style:master-page-name=\"{}\"><style:paragraph-properties fo:break-before=\"page\"/></style:style>",
+                escape(mp)
+            ));
         }
         for (name, xml) in &self.texts {
             out.push_str(&format!("<style:style style:name=\"{name}\" style:family=\"text\">{xml}</style:style>"));
@@ -151,7 +165,7 @@ pub(crate) struct NoteContext {
 }
 
 impl NoteContext {
-    fn for_document(document: &TextDocument) -> Self {
+    pub(super) fn for_document(document: &TextDocument) -> Self {
         let mut context = NoteContext::default();
         for (index, id) in document.footnote_order().iter().enumerate() {
             if let Some(note) = document.footnotes.iter().find(|note| &note.id == id) {
@@ -562,7 +576,7 @@ fn write_runs_with_bookmarks(
     }
 }
 
-fn write_blocks(
+pub(super) fn write_blocks(
     writer: &mut XmlWriter,
     blocks: &[Block],
     styles: &mut AutoStyles,
@@ -664,8 +678,15 @@ fn write_blocks(
                 }
             }
             Block::SectionBreak { .. } => {
-                let props = ParaProps { page_break_before: true, ..Default::default() };
-                let name = styles.paragraph(paragraph_style_xml(&props, true));
+                let name = if top_level {
+                    styles.next_section += 1;
+                    styles.section_paragraph(&format!("MP_S{}", styles.next_section))
+                } else {
+                    styles.paragraph(paragraph_style_xml(
+                        &ParaProps { page_break_before: true, ..Default::default() },
+                        true,
+                    ))
+                };
                 writer.raw(&format!("<text:p text:style-name=\"{name}\"/>"));
             }
         }
@@ -850,7 +871,7 @@ fn named_styles_xml(document: &TextDocument) -> String {
 }
 
 /// The automatic styles the watermark frame needs, declared in styles.xml.
-fn watermark_styles_xml(watermark: &Watermark) -> String {
+pub(super) fn watermark_styles_xml(watermark: &Watermark) -> String {
     let color = watermark.color.as_deref().and_then(crate::io::normalize_hex).unwrap_or_else(|| "#C0C0C0".into());
     let opacity = watermark.opacity.clamp(0.0, 1.0);
     let weight = if watermark.bold { "bold" } else { "normal" };
@@ -874,7 +895,7 @@ fn watermark_styles_xml(watermark: &Watermark) -> String {
 /// The visible watermark: a run-through frame with a rotated text box, written
 /// into the default master page's header so LibreOffice draws it behind the
 /// page content.
-fn watermark_frame_xml(watermark: &Watermark) -> String {
+pub(super) fn watermark_frame_xml(watermark: &Watermark) -> String {
     format!(
         concat!(
             "<draw:frame draw:name=\"Watermark\" text:anchor-type=\"page\" draw:style-name=\"WatermarkG\" draw:z-index=\"0\" ",
@@ -888,49 +909,7 @@ fn watermark_frame_xml(watermark: &Watermark) -> String {
 }
 
 fn master_styles_xml(document: &TextDocument) -> String {
-    let page = &document.page;
-    let landscape = page.orientation == "landscape";
-    let mut layout = format!(
-        "<style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"{}\" fo:page-height=\"{}\" style:print-orientation=\"{}\" fo:margin-top=\"{}\" fo:margin-bottom=\"{}\" fo:margin-left=\"{}\" fo:margin-right=\"{}\"",
-        cm(if landscape { page.height_pt } else { page.width_pt }),
-        cm(if landscape { page.width_pt } else { page.height_pt }),
-        if landscape { "landscape" } else { "portrait" },
-        cm(page.margin_top_pt),
-        cm(page.margin_bottom_pt),
-        cm(page.margin_left_pt),
-        cm(page.margin_right_pt)
-    );
-    if page.columns > 1 {
-        layout.push_str(&format!("><style:columns fo:column-count=\"{}\" fo:column-gap=\"{}\"/></style:page-layout-properties></style:page-layout>", page.columns, cm(page.column_spacing_pt)));
-    } else {
-        layout.push_str("/></style:page-layout>");
-    }
-    let watermark = document.watermark.as_ref().map(watermark_frame_xml).unwrap_or_default();
-    let mut header_footer = String::new();
-    let mut media = Media::default();
-    let mut styles = AutoStyles::with_prefix("M");
-    let notes = NoteContext::for_document(document);
-    if !document.header.is_empty() || !watermark.is_empty() {
-        let mut writer = XmlWriter::new();
-        write_blocks(&mut writer, &document.header, &mut styles, &mut media, &notes, 0, false);
-        writer.raw(&watermark);
-        header_footer.push_str(&format!("<style:header>{}</style:header>", writer.finish()));
-    }
-    if !document.footer.is_empty() {
-        let mut writer = XmlWriter::new();
-        write_blocks(&mut writer, &document.footer, &mut styles, &mut media, &notes, 0, false);
-        header_footer.push_str(&format!("<style:footer>{}</style:footer>", writer.finish()));
-    }
-    let mut auto_entries = document.watermark.as_ref().map(watermark_styles_xml).unwrap_or_default();
-    auto_entries.push_str(&styles.entries_xml());
-    let automatic = if auto_entries.is_empty() {
-        String::new()
-    } else {
-        format!("<office:automatic-styles>{auto_entries}</office:automatic-styles>")
-    };
-    format!(
-        "{automatic}<office:master-styles>{layout}<style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">{header_footer}</style:master-page></office:master-styles>"
-    )
+    super::text_sections::write_master_styles(document)
 }
 
 pub(crate) use super::text_objects::{manifest_for, meta_xml, settings_xml};

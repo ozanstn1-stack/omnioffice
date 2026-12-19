@@ -40,6 +40,7 @@ describe("Impress object properties (3.3e)", () => {
       sizePt: null,
       bullet: false,
       level: 0,
+      link: null,
     };
     render(<TextFormatTools selection={selection} fallbackSizePt={24} handle={() => handle} colors={["#DC2626"]} />);
 

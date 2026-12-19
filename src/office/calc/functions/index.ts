@@ -12,6 +12,7 @@ import "./arrays";
 import "./datetime";
 import "./distributions";
 import "./financial";
+import "./lambda";
 import "./lookup";
 import "./math";
 import "./reference";

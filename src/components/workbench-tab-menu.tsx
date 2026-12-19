@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Columns2, ListX, Pin, PinOff, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Columns2, ListX, Pin, PinOff, X } from "lucide-react";
 import { useT } from "../lib/i18n";
 import { HOME_TAB_ID, type WorkbenchTab } from "../lib/workbench-store";
 
@@ -8,10 +8,14 @@ export interface WorkbenchTabMenuProps {
   x: number;
   y: number;
   canOpenSplit: boolean;
+  canMoveLeft?: boolean;
+  canMoveRight?: boolean;
   hasClosableRight: boolean;
   hasClosableOthers: boolean;
   onCloseMenu: () => void;
   onTogglePin: (id: string) => void;
+  onMoveLeft?: (id: string) => void;
+  onMoveRight?: (id: string) => void;
   onOpenInSplit: (tab: WorkbenchTab) => void;
   onCloseToRight: (id: string) => void;
   onCloseOthers: (id: string) => void;
@@ -24,10 +28,14 @@ export function WorkbenchTabMenu({
   x,
   y,
   canOpenSplit,
+  canMoveLeft = false,
+  canMoveRight = false,
   hasClosableRight,
   hasClosableOthers,
   onCloseMenu,
   onTogglePin,
+  onMoveLeft,
+  onMoveRight,
   onOpenInSplit,
   onCloseToRight,
   onCloseOthers,
@@ -78,6 +86,32 @@ export function WorkbenchTabMenu({
         >
           {tab.pinned ? <PinOff size={13} aria-hidden /> : <Pin size={13} aria-hidden />}
           <span>{tab.pinned ? t("workbench.unpinTab") : t("workbench.pinTab")}</span>
+        </button>
+      ) : null}
+
+      {tab.id !== HOME_TAB_ID && onMoveLeft ? (
+        <button
+          type="button"
+          role="menuitem"
+          className="workbench-tab-menu-item"
+          disabled={!canMoveLeft}
+          onClick={() => run(() => onMoveLeft(tab.id))}
+        >
+          <ArrowLeft size={13} aria-hidden />
+          <span>{t("workbench.moveTabLeft")}</span>
+        </button>
+      ) : null}
+
+      {tab.id !== HOME_TAB_ID && onMoveRight ? (
+        <button
+          type="button"
+          role="menuitem"
+          className="workbench-tab-menu-item"
+          disabled={!canMoveRight}
+          onClick={() => run(() => onMoveRight(tab.id))}
+        >
+          <ArrowRight size={13} aria-hidden />
+          <span>{t("workbench.moveTabRight")}</span>
         </button>
       ) : null}
 

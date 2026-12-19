@@ -20,7 +20,7 @@ pub(crate) fn writer_format_capabilities(ext: &str) -> Vec<FeatureSupport> {
             feature("macros", SupportLevel::Unsupported, "Macros are detected and never executed; saving writes the macro-free document, so the VBA project is dropped."),
         ],
         "odt" => vec![
-            feature("sections", SupportLevel::Partial, "Section breaks are written as page breaks; per-section page setup is not exported to ODT."),
+            feature("sections", SupportLevel::Full, "Section breaks round-trip via ODF master pages with per-section page setup, columns, headers and footers."),
             feature("footnotes", SupportLevel::Full, "Footnotes and endnotes round-trip as text:note elements with matching citation numbers."),
             feature("trackChanges", SupportLevel::Partial, "Insertions and deletions round-trip via text:tracked-changes; formatting-only revisions are simplified."),
             feature("comments", SupportLevel::Partial, "Comments round-trip as office:annotation ranges with LibreOffice's resolved flag; ODF has no portable reply threading, so replies are stored as reply paragraphs."),

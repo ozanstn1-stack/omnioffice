@@ -1,11 +1,7 @@
 /**
- * Impress editor: slide thumbnails, drag/resize/rotate canvas, properties
- * panel, notes, layouts, themes and transitions, plus a real slideshow.
- *
- * V3 adds masters/layouts (inherited placeholders), real shape groups with
- * nested children, schematic chart previews, per-object animations and a
- * presenter view. The pure helpers below (grouping, animation ordering) are
- * exported so they can be unit tested without rendering the editor.
+ * Impress editor: slide thumbnails, canvas, properties, notes, layouts, themes,
+ * transitions and slideshow. V3 adds masters/layouts, shape groups, charts,
+ * animations and presenter view; pure helpers below are exported for unit tests.
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -1703,6 +1699,7 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
               setPresenterView(presenter);
               goToSlide(slideIndex);
             }}
+            onExportNotes={() => void session.exportPdf({ kindOverride: "impress_notes", suffix: "_notes" })}
           />
         ) : null}
 

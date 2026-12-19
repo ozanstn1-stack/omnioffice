@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState, type RefObject } from "react";
 import { Copy, FileText, PenLine, Sparkles } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import type { Navigate } from "../../lib/nav";
+import { QUICK_HIGHLIGHT_COLORS } from "../../lib/reader-highlight";
 import { useSettings, useToasts } from "../../lib/store";
 import { formatSelectionPrompt, openExcerptInWriter } from "./reader-ai-export";
+import { captureSelectionForHighlight, type CapturedHighlightSelection } from "./reader-highlight-save";
 
 export interface ContainerSelectionInfo {
   text: string;
@@ -50,12 +52,14 @@ export function ReaderSelectionBar({
   path,
   page,
   onAskAi,
+  onQuickHighlight,
   onNavigate,
 }: {
   containerRef: RefObject<HTMLDivElement | null>;
   path: string;
   page: number;
   onAskAi: (prompt: string) => void;
+  onQuickHighlight?: (color: string, captured: CapturedHighlightSelection) => void;
   onNavigate?: Navigate;
 }) {
   const t = useT();
@@ -79,10 +83,12 @@ export function ReaderSelectionBar({
     };
     document.addEventListener("selectionchange", syncSelection);
     document.addEventListener("mouseup", syncSelection);
+    document.addEventListener("touchend", syncSelection);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("selectionchange", syncSelection);
       document.removeEventListener("mouseup", syncSelection);
+      document.removeEventListener("touchend", syncSelection);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [syncSelection]);
@@ -109,6 +115,33 @@ export function ReaderSelectionBar({
         <Copy size={12} aria-hidden />
         <span>{t("common.copy")}</span>
       </button>
+
+      {onQuickHighlight ? (
+        <span className="flex items-center gap-1 px-1" role="group" aria-label={t("reader.highlightLabel")}>
+          {QUICK_HIGHLIGHT_COLORS.map((color) => (
+            <button
+              key={color}
+              type="button"
+              aria-label={t("reader.highlightColor", { color })}
+              title={t("reader.highlightColor", { color })}
+              onClick={() => {
+                const captured = captureSelectionForHighlight(containerRef.current);
+                if (captured) onQuickHighlight(color, captured);
+                clearSelection();
+              }}
+              style={{
+                width: 14,
+                height: 14,
+                borderRadius: "9999px",
+                background: color,
+                border: "1px solid rgba(15, 23, 42, 0.3)",
+                cursor: "pointer",
+                padding: 0,
+              }}
+            />
+          ))}
+        </span>
+      ) : null}
 
       <button
         type="button"

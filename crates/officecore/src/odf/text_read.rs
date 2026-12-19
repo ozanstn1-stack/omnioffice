@@ -372,7 +372,7 @@ pub(super) fn node_text_runs(node: &XmlNode, runs: &mut Vec<Run>, notes: &mut No
             }
         }
         "a" => {
-            let link = node.attr("href").map(str::to_string);
+            let link = node.attr_any_ns("href").map(str::to_string);
             if !node.text.is_empty() {
                 notes.push_run(runs, Run { text: node.text.clone(), link: link.clone(), ..Default::default() });
             }
@@ -462,7 +462,7 @@ pub(super) fn paragraph_props(node: &XmlNode, styles: &ReadStyles) -> ParaProps 
     }
 }
 
-fn read_blocks(
+pub(super) fn read_blocks(
     node: &XmlNode,
     styles: &ReadStyles,
     reader: &ZipReader,
@@ -474,6 +474,11 @@ fn read_blocks(
         match child.local_name() {
             "p" | "h" => {
                 let mut props = paragraph_props(child, styles);
+                let section_mp = if notes.collect_bookmarks {
+                    child.attr_any_ns("style-name").and_then(|n| styles.master_pages.get(n))
+                } else {
+                    None
+                };
                 let mut runs = Vec::new();
                 if !child.text.is_empty() {
                     runs.push(Run { text: child.text.clone(), ..Default::default() });
@@ -514,9 +519,17 @@ fn read_blocks(
                         || run.endnote.is_some()
                         || run.field.is_some()
                 }) || !notes.pending_bookmarks.is_empty();
+                let mut emitted_section = false;
+                if let Some(mp) = section_mp.filter(|m| m.as_str() != "Standard") {
+                    if let Some(sec) = styles.sections.get(mp) {
+                        blocks.push(Block::SectionBreak { section: sec.clone() });
+                        props.page_break_before = false;
+                        emitted_section = true;
+                    }
+                }
                 let has_media = !media_blocks.is_empty();
                 blocks.extend(media_blocks);
-                if !has_media || has_text {
+                if (!has_media || has_text) && (!emitted_section || has_text || has_media) {
                     notes.flush_bookmarks(blocks.len() as u32);
                     blocks.push(Block::Paragraph { props, runs });
                 }
@@ -695,6 +708,9 @@ pub(super) fn collect_styles(root: &XmlNode, styles: &mut ReadStyles) {
         // `style:name` is the real attribute; `name` never exists and used to
         // make every named style resolve to the default.
         let Some(name) = style.attr_any_ns("name") else { continue };
+        if let Some(mp) = style.attr_any_ns("master-page-name") {
+            styles.master_pages.insert(name.to_string(), mp.to_string());
+        }
         let mut props = ParaProps::default();
         let mut properties = Vec::new();
         style.find_all("paragraph-properties", &mut properties);
@@ -923,16 +939,26 @@ pub fn read_odt(bytes: &[u8]) -> OfficeResult<TextRead> {
     }
     let mut warnings = Vec::new();
     let mut read_styles = ReadStyles::default();
-    if let Ok(text) = reader.read_text("styles.xml") {
-        if let Ok(root) = parse_xml(&text) {
-            collect_styles(&root, &mut read_styles);
-        }
+    let mut note_state = NoteReadState::default();
+    let styles_root = reader.read_text("styles.xml").ok().and_then(|s| parse_xml(&wrap_trailing_text(&s)).ok());
+    let mut default_layout = (None, Vec::new(), Vec::new());
+    if let Some(ref sroot) = styles_root {
+        collect_styles(sroot, &mut read_styles);
+        note_state.start_comment_part(sroot);
+        let (dp, dh, df, sections) =
+            super::text_sections::read_master_sections(sroot, &read_styles, &reader, &mut warnings, &mut note_state);
+        read_styles.sections = sections;
+        default_layout = (dp, dh, df);
     }
     let text = reader.read_text("content.xml")?;
     let root = parse_xml(&wrap_trailing_text(&text))?;
     collect_styles(&root, &mut read_styles);
     let mut document = TextDocument::new_blank("Imported document");
-    let mut note_state = NoteReadState::default();
+    if let Some(page) = default_layout.0 {
+        document.page = page;
+    }
+    document.header = default_layout.1;
+    document.footer = default_layout.2;
     note_state.start_comment_part(&root);
     let container = root.child("body").and_then(|body| body.child("text")).unwrap_or(&root);
     note_state.read_tracked_changes(container);
@@ -959,54 +985,11 @@ pub fn read_odt(bytes: &[u8]) -> OfficeResult<TextRead> {
             }
         }
     }
-    // Page setup from the master page.
-    if let Ok(styles) = reader.read_text("styles.xml") {
-        if let Ok(root) = parse_xml(&wrap_trailing_text(&styles)) {
-            note_state.start_comment_part(&root);
-            let mut layouts = Vec::new();
-            root.find_all("page-layout-properties", &mut layouts);
-            if let Some(properties) = layouts.first() {
-                if let Some(value) = properties.attr_any_ns("page-width").and_then(parse_cm) {
-                    document.page.width_pt = value;
-                }
-                if let Some(value) = properties.attr_any_ns("page-height").and_then(parse_cm) {
-                    document.page.height_pt = value;
-                }
-                if let Some(value) = properties.attr_any_ns("margin-top").and_then(parse_cm) {
-                    document.page.margin_top_pt = value;
-                }
-                if let Some(value) = properties.attr_any_ns("margin-bottom").and_then(parse_cm) {
-                    document.page.margin_bottom_pt = value;
-                }
-                if let Some(value) = properties.attr_any_ns("margin-left").and_then(parse_cm) {
-                    document.page.margin_left_pt = value;
-                }
-                if let Some(value) = properties.attr_any_ns("margin-right").and_then(parse_cm) {
-                    document.page.margin_right_pt = value;
-                }
-                document.page.orientation = if document.page.width_pt > document.page.height_pt {
-                    "landscape".into()
-                } else {
-                    "portrait".into()
-                };
-                document.page.size = "custom".into();
-            }
-            // Header / footer content.
-            let mut headers = Vec::new();
-            root.find_all("header", &mut headers);
-            if let Some(header) = headers.first() {
-                document.header = read_blocks(header, &read_styles, &reader, &mut warnings, &mut note_state);
-            }
-            let mut footers = Vec::new();
-            root.find_all("footer", &mut footers);
-            if let Some(footer) = footers.first() {
-                document.footer = read_blocks(footer, &read_styles, &reader, &mut warnings, &mut note_state);
-            }
-            // Foreign packages carry no meta watermark entries; the visible
-            // run-through frame in the master styles is the fallback.
-            if document.watermark.is_none() {
-                document.watermark = watermark_from_frame(&root, &read_styles);
-            }
+    // Foreign packages carry no meta watermark entries; the visible
+    // run-through frame in the master styles is the fallback.
+    if document.watermark.is_none() {
+        if let Some(ref sroot) = styles_root {
+            document.watermark = watermark_from_frame(sroot, &read_styles);
         }
     }
     document.footnotes = note_state.footnotes;

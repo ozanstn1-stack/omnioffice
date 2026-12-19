@@ -6,6 +6,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [8.9.0] - 2026-12-19
+
+### Added
+
+- **PDF Reader Pro:** quick-highlight saves (preserving existing signatures), two-page spread mode with cover-page pairing, recent `lastPage` resume via `update_recent_page`, and storage cleanup card.
+- **Calc Excel 365 `LAMBDA` Family:** `LAMBDA`, `MAP`, `REDUCE`, `SCAN`, `MAKEARRAY`, `BYROW`, `BYCOL`, and `ISOMITTED` (289 functions total) with `_xlpm.` XLSX/ODS round-trip translation.
+- **Calc PDF Export v3:** repeating `print_titles_cols` across horizontal column strips, conditional-formatting fills/color scales/data bars, serial date formats, and `&L`/`&C`/`&R`/`&P`/`&N`/`&A`/`&F`/`&D` header/footer templates.
+- **Impress Hyperlinks & Speaker Notes Handout PDF:** external/slide-jump hyperlinks across PPTX, ODP, and PDF exports plus `impress_notes` A4 handout PDF export with scaled slides and wrapped speaker notes.
+- **Writer Stats/Symbols & Workbench Polish:** clickable Writer document-statistics popover, categorized symbol picker, `Alt+Shift+Arrow` / context-menu partition-safe tab reordering, and one-click split presets (`PDF + AI`, `PDF + Writer`, `Office + Vault`).
+
+### Changed
+
+- **Writer ODT Multi-Section Page Layouts:** top-level `Block::SectionBreak` round-trips via ODF master pages with per-section page setup, columns, headers, and footers (`SupportLevel::Full`).
+
 ## [8.8.1] - 2026-12-08
 
 ### Fixed

@@ -116,6 +116,28 @@ export function registerAppCommands({
       wb.togglePinTab(wb.activeTabId);
     },
   });
+  registerCommand({
+    id: "workbench.moveTabLeft",
+    titleKey: "workbench.moveTabLeftCmd",
+    category: "view",
+    keybinding: "Alt+Shift+ArrowLeft",
+    enabled: () => !compactNav && useWorkbench.getState().activeTabId !== HOME_TAB_ID,
+    execute: () => {
+      const wb = useWorkbench.getState();
+      wb.moveTabBy(wb.activeTabId, -1);
+    },
+  });
+  registerCommand({
+    id: "workbench.moveTabRight",
+    titleKey: "workbench.moveTabRightCmd",
+    category: "view",
+    keybinding: "Alt+Shift+ArrowRight",
+    enabled: () => !compactNav && useWorkbench.getState().activeTabId !== HOME_TAB_ID,
+    execute: () => {
+      const wb = useWorkbench.getState();
+      wb.moveTabBy(wb.activeTabId, 1);
+    },
+  });
 
   const ids = [
     ...enabledRoutes().map((view) => `view.${view.id}`),
@@ -128,6 +150,8 @@ export function registerAppCommands({
     "workbench.prevTab",
     "workbench.swapSplit",
     "workbench.togglePinTab",
+    "workbench.moveTabLeft",
+    "workbench.moveTabRight",
   ];
   return () => ids.forEach((id) => unregisterCommand(id));
 }

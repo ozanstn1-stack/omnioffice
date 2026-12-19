@@ -22,18 +22,18 @@
 #[rustfmt::skip]
 const XLFN: &[&str] = &[
     "ACOT", "ACOTH", "AGGREGATE", "ANCHORARRAY", "ARABIC", "ARRAYTOTEXT", "BAHTTEXT", "BASE", "BETA.DIST", "BETA.INV",
-    "BINOM.DIST", "BINOM.DIST.RANGE", "BINOM.INV", "BITAND", "BITLSHIFT", "BITOR", "BITRSHIFT", "BITXOR",
+    "BINOM.DIST", "BINOM.DIST.RANGE", "BINOM.INV", "BITAND", "BITLSHIFT", "BITOR", "BITRSHIFT", "BITXOR", "BYCOL", "BYROW",
     "CEILING.MATH", "CEILING.PRECISE", "CHISQ.DIST", "CHISQ.DIST.RT", "CHISQ.INV", "CHISQ.INV.RT", "CHISQ.TEST",
     "CHOOSECOLS", "CHOOSEROWS", "COMBINA", "CONCAT", "CONFIDENCE.NORM", "CONFIDENCE.T", "COT", "COTH", "COVARIANCE.P",
     "COVARIANCE.S", "CSC", "CSCH", "DAYS", "DECIMAL", "DROP", "ERF.PRECISE", "ERFC.PRECISE", "EXPAND", "EXPON.DIST",
     "F.DIST", "F.DIST.RT", "F.INV", "F.INV.RT", "F.TEST", "FILTERXML", "FLOOR.MATH", "FLOOR.PRECISE", "FORECAST.ETS",
     "FORECAST.ETS.CONFINT", "FORECAST.ETS.SEASONALITY", "FORECAST.ETS.STAT", "FORECAST.LINEAR", "FORMULATEXT",
     "GAMMA", "GAMMA.DIST", "GAMMA.INV", "GAMMALN.PRECISE", "GAUSS", "HSTACK", "HYPGEOM.DIST", "IFNA", "IFS",
-    "ISFORMULA", "ISOWEEKNUM", "LET", "LOGNORM.DIST", "LOGNORM.INV", "MAXIFS", "MINIFS", "MODE.MULT", "MODE.SNGL",
+    "ISFORMULA", "ISOMITTED", "ISOWEEKNUM", "LAMBDA", "LET", "LOGNORM.DIST", "LOGNORM.INV", "MAKEARRAY", "MAP", "MAXIFS", "MINIFS", "MODE.MULT", "MODE.SNGL",
     "MUNIT", "NEGBINOM.DIST", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV", "NUMBERVALUE", "PDURATION",
     "PERCENTILE.EXC", "PERCENTILE.INC", "PERCENTRANK.EXC", "PERCENTRANK.INC", "PERMUTATIONA", "PHI", "POISSON.DIST",
-    "QUARTILE.EXC", "QUARTILE.INC", "RANDARRAY", "RANK.AVG", "RANK.EQ", "REGEXEXTRACT", "REGEXREPLACE", "REGEXTEST",
-    "RRI", "SEC", "SECH", "SEQUENCE", "SHEET",
+    "QUARTILE.EXC", "QUARTILE.INC", "RANDARRAY", "RANK.AVG", "RANK.EQ", "REDUCE", "REGEXEXTRACT", "REGEXREPLACE", "REGEXTEST",
+    "RRI", "SCAN", "SEC", "SECH", "SEQUENCE", "SHEET",
     "SHEETS", "SINGLE", "SKEW.P", "SORTBY", "STDEV.P", "STDEV.S", "SWITCH", "T.DIST", "T.DIST.2T", "T.DIST.RT",
     "T.INV", "T.INV.2T", "T.TEST", "TAKE", "TEXTAFTER", "TEXTBEFORE", "TEXTJOIN", "TEXTSPLIT", "TOCOL", "TOROW",
     "UNICHAR", "UNICODE", "UNIQUE", "VALUETOTEXT", "VAR.P", "VAR.S", "VSTACK", "WEBSERVICE", "WEIBULL.DIST",
@@ -255,40 +255,33 @@ pub fn excel_error(text: &str) -> &'static str {
 /// One open parenthesis while a formula is rewritten for XLSX.
 #[derive(Default)]
 struct Frame {
-    /// The call is `LET(`: its odd-numbered arguments are names.
     is_let: bool,
-    /// Index of the argument being read.
+    is_lambda: bool,
     argument: usize,
-    /// No token of the current argument has been seen yet.
     at_start: bool,
-    /// Names whose value has been read, so later arguments can use them (upper case).
     names: Vec<String>,
-    /// The name being defined; it is in scope once its value has ended.
     pending: Option<String>,
 }
 
 /// Formula text as an XLSX `<f>` element holds it: no leading `=`, future
-/// functions prefixed with `_xlfn.` and `LET` names with `_xlpm.`.
+/// functions prefixed with `_xlfn.` and `LET`/`LAMBDA` names with `_xlpm.`.
 pub fn to_xlsx(formula: &str) -> String {
     let body = formula.trim().trim_start_matches('=');
     let tokens = tokenize(body);
     let mut out = String::with_capacity(body.len() + 16);
-    let mut frames: Vec<Frame> = Vec::new();
-    let mut opens_let = false;
-    let mut index = 0usize;
+    let (mut frames, mut opens_let, mut opens_lambda, mut index) = (Vec::<Frame>::new(), false, false, 0usize);
     while index < tokens.len() {
         let token = tokens[index];
         match token {
             Token::Word(word) if is_call(&tokens, index) => {
-                // A name that carries a prefix already is not in the tables.
+                let upper = word.to_ascii_uppercase();
                 match xlsx_prefix(word) {
-                    Some(prefix) => {
-                        out.push_str(prefix);
-                        out.push_str(&word.to_ascii_uppercase());
-                    }
+                    Some(prefix) => out.push_str(&format!("{prefix}{upper}")),
+                    None if frames.iter().any(|f| f.names.contains(&upper)) => out.push_str(&format!("_xlpm.{word}")),
                     None => out.push_str(word),
                 }
                 opens_let = word.eq_ignore_ascii_case("LET");
+                opens_lambda = word.eq_ignore_ascii_case("LAMBDA");
                 if let Some(frame) = frames.last_mut() {
                     frame.at_start = false;
                 }
@@ -297,26 +290,28 @@ pub fn to_xlsx(formula: &str) -> String {
             }
             Token::Word(word) => {
                 let name = word.to_ascii_uppercase();
-                let next = tokens[index + 1..].iter().find(|token| **token != Token::Other(' '));
-                let defining = frames
-                    .last()
-                    .is_some_and(|frame| frame.is_let && frame.at_start && frame.argument.is_multiple_of(2))
-                    && next == Some(&Token::Other(','));
-                if defining {
-                    if let Some(frame) = frames.last_mut() {
-                        frame.pending = Some(name);
+                let next = tokens[index + 1..].iter().find(|t| **t != Token::Other(' '));
+                let def_let = frames.last().is_some_and(|f| f.is_let && f.at_start && f.argument.is_multiple_of(2));
+                let def_lam = frames.last().is_some_and(|f| f.is_lambda && f.at_start);
+                if (def_let || def_lam) && next == Some(&Token::Other(',')) {
+                    if let Some(f) = frames.last_mut() {
+                        if def_lam {
+                            f.names.push(name)
+                        } else {
+                            f.pending = Some(name)
+                        }
                     }
                     out.push_str("_xlpm.");
                 } else if tokens.get(index + 1) != Some(&Token::Other('!'))
-                    && index.checked_sub(1).and_then(|before| tokens.get(before)) != Some(&Token::Other('!'))
-                    && frames.iter().any(|frame| frame.names.contains(&name))
+                    && index.checked_sub(1).and_then(|b| tokens.get(b)) != Some(&Token::Other('!'))
+                    && frames.iter().any(|f| f.names.contains(&name))
                 {
                     out.push_str("_xlpm.");
                 }
                 out.push_str(word);
             }
             Token::Other('(') => {
-                frames.push(Frame { is_let: opens_let, at_start: true, ..Default::default() });
+                frames.push(Frame { is_let: opens_let, is_lambda: opens_lambda, at_start: true, ..Default::default() });
                 out.push('(');
             }
             Token::Other(')') => {
@@ -324,22 +319,21 @@ pub fn to_xlsx(formula: &str) -> String {
                 out.push(')');
             }
             Token::Other(',') => {
-                if let Some(frame) = frames.last_mut() {
-                    // The comma after a name's value brings the name into scope.
-                    if frame.argument % 2 == 1 {
-                        frame.names.extend(frame.pending.take());
+                if let Some(f) = frames.last_mut() {
+                    if f.is_let && f.argument % 2 == 1 {
+                        f.names.extend(f.pending.take());
                     }
-                    frame.argument += 1;
-                    frame.at_start = true;
+                    f.argument += 1;
+                    f.at_start = true;
                 }
                 out.push(',');
             }
             other => push_token(&mut out, &other),
         }
-        opens_let = false;
+        (opens_let, opens_lambda) = (false, false);
         if !matches!(token, Token::Other(' ') | Token::Other('(') | Token::Other(',')) {
-            if let Some(frame) = frames.last_mut() {
-                frame.at_start = false;
+            if let Some(f) = frames.last_mut() {
+                f.at_start = false;
             }
         }
         index += 1;

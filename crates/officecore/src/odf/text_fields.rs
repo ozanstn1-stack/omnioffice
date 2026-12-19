@@ -140,13 +140,19 @@ pub(super) fn write_run_content(
 ) {
     let styled = is_styled_run(run);
     let text = run.text.replace('\n', " ");
+    let safe_link = run.link.as_deref().and_then(crate::model::safe_link_target);
+    let open_a = safe_link
+        .as_deref()
+        .map(|url| format!("<text:a xlink:type=\"simple\" xlink:href=\"{}\">", escape(url)))
+        .unwrap_or_default();
+    let close_a = if safe_link.is_some() { "</text:a>" } else { "" };
     if let Some(field) = &run.field {
         let xml = field_xml(field, &text);
         if styled {
             let name = styles.text(run_style_xml(run));
-            writer.raw(&format!("<text:span text:style-name=\"{name}\">{xml}</text:span>"));
+            writer.raw(&format!("{open_a}<text:span text:style-name=\"{name}\">{xml}</text:span>{close_a}"));
         } else {
-            writer.raw(&xml);
+            writer.raw(&format!("{open_a}{xml}{close_a}"));
         }
         let adv = if text.is_empty() { field.cached.chars().count() } else { text.chars().count() } as u32;
         *cursor = cursor.saturating_add(adv);
@@ -162,9 +168,10 @@ pub(super) fn write_run_content(
             if !chunk.is_empty() {
                 let content = escape_text(chunk);
                 if let Some(name) = &style_name {
-                    writer.raw(&format!("<text:span text:style-name=\"{name}\">{content}</text:span>"));
+                    writer
+                        .raw(&format!("{open_a}<text:span text:style-name=\"{name}\">{content}</text:span>{close_a}"));
                 } else {
-                    writer.raw(&content);
+                    writer.raw(&format!("{open_a}{content}{close_a}"));
                 }
             }
             for name in names {

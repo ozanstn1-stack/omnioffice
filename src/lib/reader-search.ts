@@ -3,6 +3,7 @@ import type { TextLayerGeometry } from "./reader-text";
 
 export type ReaderTheme = "paper" | "sepia" | "night";
 export type ReaderRotation = 0 | 90 | 180 | 270;
+export type ReaderLayoutMode = "single" | "spread";
 
 export interface SearchHighlightBox {
   left: number;
@@ -134,4 +135,28 @@ export function rotateReaderView(current: ReaderRotation, delta: 90 | -90): Read
 export function stepMatchIndex(current: number, total: number, delta: 1 | -1): number {
   if (total <= 0) return 0;
   return (((current + delta) % total) + total) % total;
+}
+
+/** Groups 1-based page numbers into single or two-page spread rows. */
+export function computeSpreadRows(pageCount: number, mode: ReaderLayoutMode, coverAlone: boolean): number[][] {
+  if (pageCount <= 0) return [];
+  if (mode === "single" || pageCount === 1) {
+    return Array.from({ length: pageCount }, (_, i) => [i + 1]);
+  }
+  const rows: number[][] = [];
+  let page = 1;
+  if (coverAlone) {
+    rows.push([1]);
+    page = 2;
+  }
+  while (page <= pageCount) {
+    if (page + 1 <= pageCount) {
+      rows.push([page, page + 1]);
+      page += 2;
+    } else {
+      rows.push([page]);
+      page += 1;
+    }
+  }
+  return rows;
 }

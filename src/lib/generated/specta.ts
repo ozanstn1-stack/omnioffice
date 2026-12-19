@@ -382,8 +382,9 @@ export const commands = {
 	jobsRetry: (id: string) => typedError<JobRecord_Serialize, PdfError>(__TAURI_INVOKE("jobs_retry", { id })),
 	loadSettings: () => typedError<Value, PdfError>(__TAURI_INVOKE("load_settings")),
 	saveSettings: (settings: Value) => typedError<null, PdfError>(__TAURI_INVOKE("save_settings", { settings })),
-	loadRecent: () => typedError<RecentRef[], PdfError>(__TAURI_INVOKE("load_recent")),
-	addRecent: (entry: RecentEntry) => typedError<null, PdfError>(__TAURI_INVOKE("add_recent", { entry })),
+	loadRecent: () => typedError<RecentRef_Serialize[], PdfError>(__TAURI_INVOKE("load_recent")),
+	addRecent: (entry: RecentEntry_Deserialize) => typedError<null, PdfError>(__TAURI_INVOKE("add_recent", { entry })),
+	updateRecentPage: (path: string, page: number) => typedError<null, PdfError>(__TAURI_INVOKE("update_recent_page", { path, page })),
 	clearRecent: () => typedError<null, PdfError>(__TAURI_INVOKE("clear_recent")),
 	outputExists: (path: string) => __TAURI_INVOKE<boolean>("output_exists", { path }),
 	/**
@@ -4465,19 +4466,45 @@ export type ProviderCapabilities = {
 };
 
 /**  The stored shape (a real path and its metadata). */
-export type RecentEntry = {
+export type RecentEntry = RecentEntry_Serialize | RecentEntry_Deserialize;
+
+/**  The stored shape (a real path and its metadata). */
+export type RecentEntry_Deserialize = {
 	path: string,
 	fileName: string,
 	tool: string,
 	timestamp: number,
+	lastPage?: number | null,
+};
+
+/**  The stored shape (a real path and its metadata). */
+export type RecentEntry_Serialize = {
+	path: string,
+	fileName: string,
+	tool: string,
+	timestamp: number,
+	lastPage?: number,
 };
 
 /**  What the webview receives: an opaque token and the display name. */
-export type RecentRef = {
+export type RecentRef = RecentRef_Serialize | RecentRef_Deserialize;
+
+/**  What the webview receives: an opaque token and the display name. */
+export type RecentRef_Deserialize = {
 	token: string,
 	fileName: string,
 	tool: string,
 	timestamp: number,
+	lastPage?: number | null,
+};
+
+/**  What the webview receives: an opaque token and the display name. */
+export type RecentRef_Serialize = {
+	token: string,
+	fileName: string,
+	tool: string,
+	timestamp: number,
+	lastPage?: number,
 };
 
 export type Recipe = Recipe_Serialize | Recipe_Deserialize;

@@ -1,6 +1,15 @@
 import { create } from "zustand";
 import type { ScreenId } from "./nav";
 import { fileBaseName } from "./format";
+import {
+  WORKBENCH_PREFS_KEY,
+  clampRatio,
+  clearWorkbenchPrefs,
+  moveTabWithinPartition,
+  readPrefs,
+  writePrefs,
+} from "./workbench-tabs";
+export { WORKBENCH_PREFS_KEY, clearWorkbenchPrefs };
 
 export type UiDensity = "comfortable" | "compact";
 
@@ -14,13 +23,6 @@ export interface WorkbenchTab {
 
 export const HOME_TAB_ID = "tab-home";
 export const MAX_WORKBENCH_TABS = 12;
-export const WORKBENCH_PREFS_KEY = "omnioffice.workbench.prefs.v1";
-
-interface WorkbenchPrefs {
-  splitRatio?: number;
-  railExpanded?: boolean;
-  lastSplitScreen?: ScreenId;
-}
 
 let nextTabSeq = 1;
 
@@ -32,45 +34,6 @@ function tabTitleFromFiles(files: string[]): string | undefined {
   if (files.length === 0) return undefined;
   const first = fileBaseName(files[0]);
   return files.length === 1 ? first : `${first} (+${files.length - 1})`;
-}
-
-function clampRatio(ratio: number): number {
-  return Math.min(0.72, Math.max(0.28, Number(ratio.toFixed(3))));
-}
-
-function readPrefs(): WorkbenchPrefs {
-  if (typeof window === "undefined" || typeof window.localStorage === "undefined") return {};
-  try {
-    const raw = window.localStorage.getItem(WORKBENCH_PREFS_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as WorkbenchPrefs;
-    return {
-      splitRatio: typeof parsed.splitRatio === "number" ? clampRatio(parsed.splitRatio) : undefined,
-      railExpanded: typeof parsed.railExpanded === "boolean" ? parsed.railExpanded : undefined,
-      lastSplitScreen: typeof parsed.lastSplitScreen === "string" ? parsed.lastSplitScreen : undefined,
-    };
-  } catch {
-    return {};
-  }
-}
-
-function writePrefs(patch: WorkbenchPrefs): void {
-  if (typeof window === "undefined" || typeof window.localStorage === "undefined") return;
-  try {
-    const current = readPrefs();
-    window.localStorage.setItem(WORKBENCH_PREFS_KEY, JSON.stringify({ ...current, ...patch }));
-  } catch {
-    // Ignore storage quota or private-mode failures.
-  }
-}
-
-export function clearWorkbenchPrefs(): void {
-  if (typeof window === "undefined" || typeof window.localStorage === "undefined") return;
-  try {
-    window.localStorage.removeItem(WORKBENCH_PREFS_KEY);
-  } catch {
-    // Ignore storage errors.
-  }
 }
 
 /** Publishes the chosen UI density on the document root for CSS rules. */
@@ -94,6 +57,7 @@ interface WorkbenchState {
   closeTabsToRight: (id: string) => WorkbenchTab | null;
   togglePinTab: (id: string) => void;
   reorderTab: (fromId: string, toId: string) => void;
+  moveTabBy: (id: string, delta: -1 | 1) => boolean;
   cycleTab: (delta: 1 | -1) => WorkbenchTab | null;
   openSplit: (screen: ScreenId, files?: string[]) => void;
   closeSplit: () => void;
@@ -230,6 +194,11 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
     next.splice(toIndex, 0, moved);
     set({ tabs: next });
   },
+  moveTabBy: (id, delta) => {
+    const res = moveTabWithinPartition(get().tabs, HOME_TAB_ID, id, delta);
+    if (res.moved) set({ tabs: res.tabs });
+    return res.moved;
+  },
 
   cycleTab: (delta) => {
     const { tabs, activeTabId } = get();
@@ -280,12 +249,11 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
   resetSplitRatio: () => get().setSplitRatio(0.5),
 
   toggleRailExpanded: () =>
-    set((state) => {
-      const next = !state.railExpanded;
+    set((s) => {
+      const next = !s.railExpanded;
       writePrefs({ railExpanded: next });
       return { railExpanded: next };
     }),
-
   setRailExpanded: (railExpanded) => {
     writePrefs({ railExpanded });
     set({ railExpanded });

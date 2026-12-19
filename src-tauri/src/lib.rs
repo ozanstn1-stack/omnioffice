@@ -73,8 +73,7 @@ fn focus_main_window(app: &tauri::AppHandle) {
     }
 }
 
-/// Single instance: a second launch never starts a second app; its arguments
-/// are queued for the frontend (launch.rs) and the running window is focused.
+/// Single instance: forwards second-launch args (launch.rs) and focuses the window.
 #[cfg(desktop)]
 fn single_instance_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_single_instance::init(|app, argv, cwd| {
@@ -403,6 +402,7 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             commands::save_settings,
             recent::load_recent,
             recent::add_recent,
+            recent::update_recent_page,
             recent::clear_recent,
             commands::output_exists,
             commands::ensure_dir,

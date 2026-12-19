@@ -2,6 +2,7 @@ import { create } from "zustand";
 import {
   addRecent as apiAddRecent,
   clearRecent as apiClearRecent,
+  updateRecentPage as apiUpdateRecentPage,
   loadRecent,
   loadSettings,
   ocrLanguages,
@@ -134,11 +135,7 @@ export const useToasts = create<ToastState>((set, get) => ({
   push: (toast) => {
     const id = toastCounter++;
     set({ toasts: [...get().toasts, { ...toast, id }] });
-    if (toast.kind !== "error") {
-      setTimeout(() => get().dismiss(id), 4200);
-    } else {
-      setTimeout(() => get().dismiss(id), 9000);
-    }
+    setTimeout(() => get().dismiss(id), toast.kind === "error" ? 9000 : 4200);
   },
   dismiss: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
 }));
@@ -157,16 +154,21 @@ interface RecentState {
   entries: RecentEntry[];
   refresh: () => Promise<void>;
   add: (entry: RecentAdd) => Promise<void>;
+  setLastPage: (tokenOrPath: string, page: number) => Promise<void>;
   clear: () => Promise<void>;
 }
 
 export const useRecent = create<RecentState>((set) => ({
   entries: [],
-  refresh: async () => set({ entries: withNames(await loadRecent().catch(() => [])) }),
+  refresh: async () => set({ entries: withNames((await loadRecent().catch(() => [])) ?? []) }),
   add: async (entry) => {
     await apiAddRecent(entry).catch(() => undefined);
-    const entries = await loadRecent().catch(() => []);
-    set({ entries: withNames(entries) });
+    set({ entries: withNames((await loadRecent().catch(() => [])) ?? []) });
+  },
+  setLastPage: async (tokenOrPath, page) => {
+    if (page < 1) return;
+    set((s) => ({ entries: (s.entries ?? []).map((e) => (e.token === tokenOrPath ? { ...e, lastPage: page } : e)) }));
+    await apiUpdateRecentPage(tokenOrPath, page).catch(() => undefined);
   },
   clear: async () => {
     await apiClearRecent().catch(() => undefined);
@@ -270,12 +272,7 @@ export const useOverwritePrompt = create<OverwriteState>((set, get) => ({
   },
 }));
 
-/**
- * The user-facing text for any thrown value: the localized message for the
- * error's code when one exists, otherwise the technical detail. Screens that
- * show an error inline (per-file results, launch failures) should use this
- * instead of reaching into `String(error)` themselves.
- */
+/** User-facing text for any thrown value: localized message when available, else technical detail. */
 export function errorMessage(
   error: unknown,
   t: (key: string, params?: Record<string, string | number>) => string,

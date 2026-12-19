@@ -1,81 +1,10 @@
 //! Styling, merge geometry, number formatting, print setup, and link helpers for Calc PDF export.
 
 use crate::address::parse as parse_addr;
-use crate::model::{safe_link_target, BorderStyle, Cell, CellValue, PrintSettings, Sheet};
+use crate::model::{safe_link_target, BorderStyle, Cell, CellValue, Sheet};
 use crate::pdfcanvas::{parse_hex, BuiltPage, Canvas, FontSet, LinkAnnot, Rgb, TextStyle};
 use crate::pdfoutline::LinkTarget;
 use std::collections::{HashMap, HashSet};
-
-pub(crate) struct CalcPageMetrics {
-    pub width: f64,
-    pub height: f64,
-    pub margin_left: f64,
-    pub margin_right: f64,
-    pub margin_top: f64,
-    pub margin_bottom: f64,
-    pub content_top: f64,
-    pub content_bottom: f64,
-}
-
-pub(crate) fn page_metrics(print: &PrintSettings) -> CalcPageMetrics {
-    let default_print = PrintSettings::default();
-    let default_layout = print.paper_size == default_print.paper_size
-        && !print.landscape
-        && (print.margin_left - default_print.margin_left).abs() < 0.01
-        && (print.margin_right - default_print.margin_right).abs() < 0.01
-        && (print.margin_top - default_print.margin_top).abs() < 0.01
-        && (print.margin_bottom - default_print.margin_bottom).abs() < 0.01;
-    let (base_w, base_h) = match print.paper_size {
-        1 => (612.0, 792.0),  // Letter
-        5 => (612.0, 1008.0), // Legal
-        _ => (595.0, 842.0),  // A4
-    };
-    let (width, height) = if default_layout || print.landscape { (base_h, base_w) } else { (base_w, base_h) };
-    let (margin_left, margin_right, margin_top, margin_bottom) = if default_layout {
-        (28.0, 28.0, 28.0, 28.0)
-    } else {
-        (
-            (print.margin_left * 72.0).clamp(24.0, 108.0),
-            (print.margin_right * 72.0).clamp(24.0, 108.0),
-            (print.margin_top * 72.0).clamp(24.0, 108.0),
-            (print.margin_bottom * 72.0).clamp(24.0, 108.0),
-        )
-    };
-    CalcPageMetrics {
-        width,
-        height,
-        margin_left,
-        margin_right,
-        margin_top,
-        margin_bottom,
-        content_top: margin_top + 40.0,
-        content_bottom: (height - margin_bottom - 16.0).max(margin_top + 80.0),
-    }
-}
-
-pub(crate) fn parse_print_area(print: &PrintSettings) -> Option<(u32, u32, u32, u32)> {
-    let raw = print.print_area.as_deref()?.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    let clean = raw.rsplit_once('!').map_or(raw, |(_, range)| range).replace('$', "");
-    let (start_s, end_s) = clean.split_once(':').unwrap_or((clean.as_str(), clean.as_str()));
-    let (r1, c1) = parse_addr(start_s.trim())?;
-    let (r2, c2) = parse_addr(end_s.trim())?;
-    Some((r1.min(r2), c1.min(c2), r1.max(r2), c1.max(c2)))
-}
-
-pub(crate) fn parse_repeat_rows(print: &PrintSettings) -> Option<(u32, u32)> {
-    let raw = print.print_titles_rows.as_deref()?.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    let clean = raw.replace('$', "");
-    let (a, b) = clean.split_once(':').unwrap_or((clean.as_str(), clean.as_str()));
-    let r1 = a.trim().parse::<u32>().ok()?.checked_sub(1)?;
-    let r2 = b.trim().parse::<u32>().ok()?.checked_sub(1)?;
-    Some((r1.min(r2), r1.max(r2)))
-}
 
 fn decimal_places(fmt: &str, default_places: usize) -> usize {
     let first_section = fmt.split(';').next().unwrap_or(fmt);
@@ -130,6 +59,9 @@ pub(crate) fn format_cell_display(value: &CellValue, number_format: &str) -> Str
                     let text = format!("{number:.4}");
                     text.trim_end_matches('0').trim_end_matches('.').to_string()
                 };
+            }
+            if let Some(date_text) = crate::layout_calc_cf::format_excel_serial_date(*number, fmt) {
+                return date_text;
             }
             if fmt.contains('%') {
                 let places = decimal_places(fmt, 0);
@@ -197,15 +129,21 @@ impl MergeLayout {
         sheet: &Sheet,
         row: u32,
         col: u32,
-        strip_end: u32,
+        cols: &[u32],
+        pos: usize,
         col_widths: &[f64],
         base_h: f64,
     ) -> (f64, f64) {
         let Some(&(row_span, col_span)) = self.anchors.get(&(row, col)) else {
             return (col_widths.get(col as usize).copied().unwrap_or(0.0), base_h);
         };
-        let end_col = (col + col_span - 1).min(strip_end);
-        let w: f64 = (col..=end_col).filter_map(|c| col_widths.get(c as usize)).sum();
+        let mut w = 0.0;
+        for (expected, &c) in (col..).zip(cols[pos..].iter()) {
+            if c != expected || c >= col + col_span {
+                break;
+            }
+            w += col_widths.get(c as usize).copied().unwrap_or(0.0);
+        }
         let h: f64 = (row..row + row_span).map(|r| sheet.row_heights.get(&r).copied().unwrap_or(22.0)).sum();
         (w.max(col_widths.get(col as usize).copied().unwrap_or(0.0)), h.max(base_h))
     }
@@ -239,6 +177,7 @@ pub(crate) fn draw_calc_cell(
     canvas: &mut Canvas<'_>,
     fonts: &FontSet,
     cell: Option<&Cell>,
+    cond: Option<&crate::layout_calc_cf::CellCondStyle>,
     x: f64,
     y: f64,
     cell_w: f64,
@@ -248,9 +187,15 @@ pub(crate) fn draw_calc_cell(
     page_idx: usize,
     pending_sheet_links: &mut Vec<(usize, f64, f64, f64, f64, String)>,
 ) {
-    if let Some(cell) = cell {
-        if let Some(fill) = cell.style.fill.as_deref().and_then(parse_hex) {
-            canvas.fill_rect(x, y, cell_w, cell_h, fill, 1.0);
+    if let Some(fill) =
+        cond.and_then(|c| c.fill).or_else(|| cell.and_then(|c| c.style.fill.as_deref().and_then(parse_hex)))
+    {
+        canvas.fill_rect(x, y, cell_w, cell_h, fill, 1.0);
+    }
+    if let Some((ratio, bar)) = cond.and_then(|c| c.data_bar) {
+        let bar_w = ((cell_w - 2.0) * ratio).max(0.0);
+        if bar_w > 0.5 && cell_h > 2.0 {
+            canvas.fill_rect(x + 1.0, y + 1.0, bar_w, cell_h - 2.0, bar, 1.0);
         }
     }
     if show_gridlines {
@@ -279,17 +224,14 @@ pub(crate) fn draw_calc_cell(
         String::new()
     };
     if !shown.is_empty() {
-        let color = cell.style.color.as_deref().and_then(parse_hex).unwrap_or_else(|| {
-            if link_target.is_some() {
-                Rgb(29, 78, 216)
-            } else {
-                Rgb::BLACK
-            }
-        });
+        let color = cond
+            .and_then(|c| c.text_color)
+            .or_else(|| cell.style.color.as_deref().and_then(parse_hex))
+            .unwrap_or_else(|| if link_target.is_some() { Rgb(29, 78, 216) } else { Rgb::BLACK });
         let style = TextStyle {
             size_pt: cell.style.size_pt.unwrap_or(9.0),
-            bold: cell.style.bold,
-            italic: cell.style.italic,
+            bold: cell.style.bold || cond.is_some_and(|c| c.bold),
+            italic: cell.style.italic || cond.is_some_and(|c| c.italic),
             underline: cell.style.underline || link_target.is_some(),
             strike: cell.style.strike,
             color,
@@ -337,8 +279,9 @@ pub(crate) struct CalcRowCtx<'a> {
     pub fonts: &'a FontSet,
     pub sheet: &'a Sheet,
     pub merges: &'a MergeLayout,
+    pub cond_styles: &'a HashMap<(u32, u32), crate::layout_calc_cf::CellCondStyle>,
     pub col_widths: &'a [f64],
-    pub strip: (u32, u32),
+    pub cols: &'a [u32],
     pub strip_width: f64,
     pub left: f64,
     pub content_bottom: f64,
@@ -366,17 +309,31 @@ pub(crate) fn draw_sheet_row(
     canvas.end_struct();
 
     let mut x = ctx.left;
-    for col in ctx.strip.0..=ctx.strip.1 {
+    for (pos, &col) in ctx.cols.iter().enumerate() {
         let w = ctx.col_widths[col as usize];
         if w <= 0.0 {
             continue;
         }
         canvas.begin_struct("TD");
         if !ctx.merges.is_covered(row_idx, col) {
-            let (span_w, raw_h) = ctx.merges.span_rect(ctx.sheet, row_idx, col, ctx.strip.1, ctx.col_widths, row_h);
+            let (span_w, raw_h) = ctx.merges.span_rect(ctx.sheet, row_idx, col, ctx.cols, pos, ctx.col_widths, row_h);
             let span_h = raw_h.min((ctx.content_bottom - y).max(row_h));
             let cell = ctx.sheet.cells.get(&crate::address::format(row_idx, col));
-            draw_calc_cell(canvas, ctx.fonts, cell, x, y, span_w, span_h, row_h, ctx.grid, ctx.page_idx, pending_links);
+            let cond = ctx.cond_styles.get(&(row_idx, col));
+            draw_calc_cell(
+                canvas,
+                ctx.fonts,
+                cell,
+                cond,
+                x,
+                y,
+                span_w,
+                span_h,
+                row_h,
+                ctx.grid,
+                ctx.page_idx,
+                pending_links,
+            );
         }
         canvas.end_struct();
         x += w;

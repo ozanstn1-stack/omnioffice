@@ -5,6 +5,7 @@ import { aiClearData, clearOperations, loadOperations } from "../lib/api";
 import { useT } from "../lib/i18n";
 import { useJobs } from "../lib/jobs";
 import { reportError, useRecent, useSettings, useToasts } from "../lib/store";
+import { clearReaderPrefs } from "../lib/reader-prefs";
 import { clearWorkbenchPrefs } from "../lib/workbench-store";
 
 export function StorageCleanupCard() {
@@ -48,6 +49,7 @@ export function StorageCleanupCard() {
       categories += 1;
 
       clearWorkbenchPrefs();
+      clearReaderPrefs();
       categories += 1;
 
       if (includeRecent) {

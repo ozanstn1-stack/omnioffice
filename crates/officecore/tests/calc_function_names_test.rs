@@ -5,7 +5,7 @@
 //! the plain name; ODF writes the same functions as `COM.MICROSOFT.*` or under
 //! its own name. The editor keeps plain names, so the prefix is added on export
 //! and stripped on import. The lists below are the Calc function catalogue
-//! (`src/office/calc/functions/*.ts`, 281 functions) split by what the file
+//! (`src/office/calc/functions/*.ts`, 289 functions) split by what the file
 //! must say; `every_registered_function_is_classified_once` fails when the
 //! catalogue grows, so a new function cannot ship without being classified.
 //!
@@ -20,16 +20,16 @@ use officecore::{odf, xlsx};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-/// Stored as `_xlfn.NAME` (80 functions, the Excel 2010 to 365 additions).
+/// Stored as `_xlfn.NAME` (88 functions, the Excel 2010 to 365 additions).
 #[rustfmt::skip]
 const PREFIXED: &[&str] = &[
-    "AGGREGATE", "ARRAYTOTEXT", "BINOM.DIST", "BINOM.DIST.RANGE", "BINOM.INV", "CEILING.MATH", "CEILING.PRECISE",
+    "AGGREGATE", "ARRAYTOTEXT", "BINOM.DIST", "BINOM.DIST.RANGE", "BINOM.INV", "BYCOL", "BYROW", "CEILING.MATH", "CEILING.PRECISE",
     "CHOOSECOLS", "CHOOSEROWS", "COMBINA", "CONCAT", "CONFIDENCE.NORM", "CONFIDENCE.T", "COVARIANCE.P",
     "COVARIANCE.S", "DAYS", "DROP", "EXPAND", "EXPON.DIST", "FLOOR.MATH", "FLOOR.PRECISE", "FORECAST.LINEAR",
-    "FORMULATEXT", "GAUSS", "HSTACK", "IFNA", "IFS", "ISFORMULA", "ISOWEEKNUM", "LET", "MAXIFS", "MINIFS",
+    "FORMULATEXT", "GAUSS", "HSTACK", "IFNA", "IFS", "ISFORMULA", "ISOMITTED", "ISOWEEKNUM", "LAMBDA", "LET", "MAKEARRAY", "MAP", "MAXIFS", "MINIFS",
     "MODE.MULT", "MODE.SNGL", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV", "NUMBERVALUE", "PERCENTILE.EXC",
     "PERCENTILE.INC", "PERCENTRANK.EXC", "PERCENTRANK.INC", "PERMUTATIONA", "PHI", "POISSON.DIST", "QUARTILE.EXC",
-    "QUARTILE.INC", "RANK.EQ", "REGEXEXTRACT", "REGEXREPLACE", "REGEXTEST", "SEQUENCE", "SORTBY", "STDEV.P",
+    "QUARTILE.INC", "RANK.EQ", "REDUCE", "REGEXEXTRACT", "REGEXREPLACE", "REGEXTEST", "SCAN", "SEQUENCE", "SORTBY", "STDEV.P",
     "STDEV.S", "SWITCH", "T.DIST", "T.DIST.2T", "T.DIST.RT", "T.INV", "T.INV.2T", "TAKE", "TEXTAFTER", "TEXTBEFORE",
     "TEXTJOIN", "TEXTSPLIT", "TOCOL", "TOROW", "UNICHAR", "UNICODE", "UNIQUE", "VAR.P", "VAR.S", "VSTACK",
     "WRAPCOLS", "WRAPROWS", "XLOOKUP", "XMATCH", "XOR",
@@ -69,7 +69,7 @@ fn registered() -> BTreeSet<&'static str> {
 #[test]
 fn every_registered_function_is_classified_once() {
     let total = PREFIXED.len() + WORKSHEET_NAMESPACE.len() + PLAIN.len();
-    assert_eq!(total, 281, "the catalogue has 281 functions; update the lists and the README count together");
+    assert_eq!(total, 289, "the catalogue has 289 functions; update the lists and the README count together");
     assert_eq!(registered().len(), total, "a function is listed in two groups");
 }
 

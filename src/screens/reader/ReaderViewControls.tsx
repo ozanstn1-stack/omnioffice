@@ -1,7 +1,18 @@
-import { CaseSensitive, ChevronDown, ChevronUp, Contrast, Moon, RotateCw, Sun } from "lucide-react";
+import {
+  BookOpen,
+  CaseSensitive,
+  ChevronDown,
+  ChevronUp,
+  Columns2,
+  Contrast,
+  File,
+  Moon,
+  RotateCw,
+  Sun,
+} from "lucide-react";
 import { IconButton } from "../../components/ui";
 import { useT } from "../../lib/i18n";
-import type { ReaderTheme } from "../../lib/reader-search";
+import type { ReaderLayoutMode, ReaderTheme } from "../../lib/reader-search";
 
 export function ReaderSearchControls({
   matchCase,
@@ -44,16 +55,41 @@ export function ReaderViewControls({
   theme,
   onCycleTheme,
   onRotate,
+  allowSpread = false,
+  layoutMode = "single",
+  onToggleLayoutMode,
+  coverAlone = true,
+  onToggleCoverAlone,
 }: {
   theme: ReaderTheme;
   onCycleTheme: () => void;
   onRotate: () => void;
+  allowSpread?: boolean;
+  layoutMode?: ReaderLayoutMode;
+  onToggleLayoutMode?: () => void;
+  coverAlone?: boolean;
+  onToggleCoverAlone?: () => void;
 }) {
   const t = useT();
   const themeLabel =
     theme === "night" ? t("reader.themeNight") : theme === "sepia" ? t("reader.themeSepia") : t("reader.themePaper");
+  const isSpread = allowSpread && layoutMode === "spread";
   return (
     <>
+      {allowSpread && onToggleLayoutMode ? (
+        <IconButton
+          label={isSpread ? t("reader.layoutSingle") : t("reader.layoutSpread")}
+          onClick={onToggleLayoutMode}
+          aria-pressed={isSpread}
+        >
+          {isSpread ? <File size={15} /> : <Columns2 size={15} />}
+        </IconButton>
+      ) : null}
+      {isSpread && onToggleCoverAlone ? (
+        <IconButton label={t("reader.coverAlone")} onClick={onToggleCoverAlone} aria-pressed={coverAlone}>
+          <BookOpen size={15} style={coverAlone ? { color: "var(--accent)" } : undefined} />
+        </IconButton>
+      ) : null}
       <IconButton label={themeLabel} onClick={onCycleTheme}>
         {theme === "night" ? <Moon size={15} /> : theme === "sepia" ? <Contrast size={15} /> : <Sun size={15} />}
       </IconButton>

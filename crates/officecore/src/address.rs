@@ -54,6 +54,22 @@ pub fn column_name(column: u32) -> String {
     name
 }
 
+/// Parses column letters ("A", "AA") into a zero-based column index.
+pub fn parse_col(col: &str) -> Option<u32> {
+    let trimmed = col.trim().trim_start_matches('$');
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut column = 0u32;
+    for ch in trimmed.chars() {
+        if !ch.is_ascii_alphabetic() {
+            return None;
+        }
+        column = column.checked_mul(26)?.checked_add((ch.to_ascii_uppercase() as u32) - ('A' as u32) + 1)?;
+    }
+    column.checked_sub(1)
+}
+
 /// Parses "A1:B5" into zero-based corners. A single cell yields equal corners.
 pub fn parse_range(range: &str) -> Option<((u32, u32), (u32, u32))> {
     let cleaned = range.replace('$', "");

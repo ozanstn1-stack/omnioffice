@@ -44,6 +44,7 @@ export interface WriterRibbonActions {
   insertChartBlock?: () => void;
   openTableDialog: () => void;
   insertLink: () => void;
+  openSymbols?: () => void;
   insertPageBreak: () => void;
   insertRule: () => void;
   insertSectionBreak: (start: string) => void;
@@ -81,3 +82,21 @@ export interface WriterRibbonActions {
   save: () => void;
   saveAs: () => void;
 }
+
+export const HIGHLIGHT_COLORS = [
+  "#FEF08A",
+  "#BBF7D0",
+  "#BFDBFE",
+  "#FBCFE8",
+  "#FED7AA",
+  "#E9D5FF",
+  "#FECACA",
+  "#A7F3D0",
+];
+
+export const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48].map((size) => ({
+  value: String(size),
+  label: `${size}`,
+}));
+
+export const LINE_SPACINGS = [1, 1.15, 1.5, 2, 2.5, 3].map((value) => ({ value: String(value), label: `${value}` }));

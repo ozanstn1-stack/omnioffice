@@ -12,6 +12,12 @@ import {
   X,
 } from "lucide-react";
 import { IconButton } from "./ui";
+import {
+  SPLIT_CHOICES,
+  WorkbenchSplitPresets,
+  handleWorkbenchTabKeyDown,
+  tabMoveBounds,
+} from "./workbench-split-presets";
 import { WorkbenchTabMenu } from "./workbench-tab-menu";
 import { useT } from "../lib/i18n";
 import { routeEnabled, routeFor } from "../lib/routes";
@@ -19,16 +25,6 @@ import { HOME_TAB_ID, useWorkbench, type WorkbenchTab } from "../lib/workbench-s
 import type { Navigate, ScreenId } from "../lib/nav";
 
 const QUICK_SHORTCUT = "Ctrl K";
-const SPLIT_CHOICES: readonly ScreenId[] = [
-  "ai",
-  "reader",
-  "office",
-  "notes",
-  "compare",
-  "vault",
-  "pdfStudio",
-  "tools",
-];
 
 export function WorkbenchTopBar({
   icons,
@@ -57,6 +53,7 @@ export function WorkbenchTopBar({
   const openSplit = useWorkbench((s) => s.openSplit);
   const togglePinTab = useWorkbench((s) => s.togglePinTab);
   const reorderTab = useWorkbench((s) => s.reorderTab);
+  const moveTabBy = useWorkbench((s) => s.moveTabBy);
   const [dragSourceId, setDragSourceId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [menuState, setMenuState] = useState<{ tabId: string; x: number; y: number } | null>(null);
@@ -129,16 +126,7 @@ export function WorkbenchTopBar({
                   onCloseTab(tab.id);
                 }
               }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  onActivateTab(tab);
-                } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-                  event.preventDefault();
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  setMenuState({ tabId: tab.id, x: Math.round(rect.left), y: Math.round(rect.bottom + 4) });
-                }
-              }}
+              onKeyDown={(event) => handleWorkbenchTabKeyDown(event, tab, onActivateTab, moveTabBy, setMenuState)}
             >
               <span className="workbench-tab-icon" aria-hidden>
                 {icons[tab.screen]}
@@ -193,6 +181,12 @@ export function WorkbenchTopBar({
           <Columns2 size={15} aria-hidden />
           <span>{t("workbench.splitOpen")}</span>
         </button>
+        <WorkbenchSplitPresets
+          onApply={(main, split) => {
+            onNavigate(main);
+            openSplit(split, []);
+          }}
+        />
       </div>
 
       {menuTab ? (
@@ -201,12 +195,15 @@ export function WorkbenchTopBar({
           x={menuState!.x}
           y={menuState!.y}
           canOpenSplit={routeEnabled(menuTab.screen) && menuTab.screen !== "home"}
+          {...tabMoveBounds(tabs, menuIndex, Boolean(menuTab.pinned))}
           hasClosableRight={Boolean(onCloseTabsToRight) && tabs.slice(menuIndex + 1).some((entry) => !entry.pinned)}
           hasClosableOthers={
             Boolean(onCloseOtherTabs) && tabs.some((entry) => entry.id !== menuTab.id && !entry.pinned)
           }
           onCloseMenu={() => setMenuState(null)}
           onTogglePin={togglePinTab}
+          onMoveLeft={(id) => moveTabBy(id, -1)}
+          onMoveRight={(id) => moveTabBy(id, 1)}
           onOpenInSplit={(target) => openSplit(target.screen, target.files)}
           onCloseToRight={(id) => onCloseTabsToRight?.(id)}
           onCloseOthers={(id) => onCloseOtherTabs?.(id)}

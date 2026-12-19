@@ -1,10 +1,6 @@
 /**
- * Writer editor: a page-aware rich text editor on the shared document model.
- *
- * Editing model: each paragraph is a contentEditable surface edited natively
- * (so caret behaviour, IME and clipboard work), then synchronised back into
- * the model runs on input. Structural changes (lists, tables, images, page
- * setup, styles) mutate the model directly, which keeps DOCX/ODT export exact.
+ * Writer editor: page-aware rich text editor on the shared document model. Each paragraph
+ * is a native contentEditable synced to model runs; structural edits mutate the model directly.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -108,6 +104,7 @@ import { RegulationPane } from "./writer/panels/RegulationPane";
 import { CrossReferenceDialog } from "./writer/panels/CrossReferenceDialog";
 import { SectionsDialog, sizeDimensions } from "./writer/panels/SectionsDialog";
 import { WriterRibbon } from "./writer/panels/WriterRibbon";
+import { WriterStatusExtras } from "./writer/panels/WriterStatusExtras";
 import { defaultWriterChart } from "./charts/chart-helpers";
 import { WriterChartModal, type WriterChartDialogState } from "./writer/WriterChartBlock";
 import {
@@ -188,6 +185,8 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
   const [regulationViolations, setRegulationViolations] = useState<LetterViolation[]>([]);
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [fieldOpen, setFieldOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [symbolOpen, setSymbolOpen] = useState(false);
   const [fieldKind, setFieldKind] = useState<FieldRef["kind"]>("ref");
   const [fieldTarget, setFieldTarget] = useState("");
   const [activeRevision, setActiveRevision] = useState<string | null>(null);
@@ -1960,6 +1959,7 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
           updateToc,
           compareWithFile: () => void compareWithFile(),
           toggleHeaderFooter: (target) => setEditingHeader(editingHeader === target ? null : target),
+          openSymbols: () => setSymbolOpen(true),
           insertPageNumbers: () =>
             update((doc) => ({
               ...doc,
@@ -2238,19 +2238,19 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
         />
       </div>
 
-      <div className="editor-status">
-        <span>
-          {stats.words} {t("writer.words")}
-        </span>
-        <span>
-          {stats.characters} {t("writer.characters")}
-        </span>
-        <span>
-          {pageCount} {t("writer.pages")}
-        </span>
-        <span className="spacer" />
-        <span>{Math.round(zoom * 100)}%</span>
-      </div>
+      <WriterStatusExtras
+        document={document}
+        words={stats.words}
+        characters={stats.characters}
+        pageCount={pageCount}
+        zoom={zoom}
+        statsOpen={statsOpen}
+        onToggleStats={() => setStatsOpen((v) => !v)}
+        onCloseStats={() => setStatsOpen(false)}
+        symbolOpen={symbolOpen}
+        onCloseSymbol={() => setSymbolOpen(false)}
+        onPickSymbol={(sym) => exec("insertText", sym)}
+      />
 
       {findOpen ? (
         <FindReplaceDialog

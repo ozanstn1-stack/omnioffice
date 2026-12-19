@@ -189,4 +189,40 @@ describe("WorkbenchShell (v8.2.0 desktop)", () => {
     fireEvent.doubleClick(screen.getByRole("button", { name: /Reset split to 50\/50/i }));
     expect(useWorkbench.getState().splitRatio).toBe(0.5);
   });
+
+  it("reorders tabs from context menu and applies split view presets", async () => {
+    const user = userEvent.setup();
+    const onNavigate = vi.fn();
+    useWorkbench.getState().syncScreen("merge", []);
+    useWorkbench.getState().syncScreen("reader", []);
+    render(
+      <WorkbenchShell
+        icons={icons}
+        screen="reader"
+        version="8.9.0"
+        backgroundJobs={0}
+        isDark={false}
+        readerFocus={false}
+        dragging={false}
+        onNavigate={onNavigate}
+        onActivateTab={vi.fn()}
+        onCloseTab={vi.fn()}
+        onSearch={vi.fn()}
+        onPalette={vi.fn()}
+        onToggleTheme={vi.fn()}
+        renderScreen={(id) => <div data-testid={`split-${id}`}>{id}</div>}
+      >
+        <div>Body</div>
+      </WorkbenchShell>,
+    );
+
+    fireEvent.contextMenu(screen.getByRole("tab", { name: /Read/i }), { clientX: 140, clientY: 28 });
+    await user.click(screen.getByRole("menuitem", { name: /Move tab left/i }));
+    expect(useWorkbench.getState().tabs.map((t) => t.screen)).toEqual(["home", "reader", "merge"]);
+
+    await user.click(screen.getByRole("button", { name: /Split presets/i }));
+    await user.click(screen.getByRole("menuitem", { name: /PDF \+ Writer/i }));
+    expect(onNavigate).toHaveBeenCalledWith("reader");
+    expect(useWorkbench.getState().splitScreen).toBe("office");
+  });
 });
