@@ -146,34 +146,9 @@ fn theme_xml(theme: &Theme) -> String {
 // Export
 // ---------------------------------------------------------------------------
 
-struct RelSet {
-    next: usize,
-    entries: Vec<(String, String, String)>,
-}
+pub(super) use super::links::RelSet;
 
-impl RelSet {
-    fn new() -> Self {
-        Self { next: 1, entries: Vec::new() }
-    }
-
-    fn add(&mut self, kind: &str, target: &str) -> String {
-        let id = format!("rId{}", self.next);
-        self.next += 1;
-        self.entries.push((id.clone(), kind.to_string(), target.to_string()));
-        id
-    }
-
-    fn xml(&self) -> String {
-        let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
-        for (id, kind, target) in &self.entries {
-            out.push_str(&format!("<Relationship Id=\"{id}\" Type=\"{kind}\" Target=\"{}\"/>", escape_attr(target)));
-        }
-        out.push_str("</Relationships>");
-        out
-    }
-}
-
-const REL_SLIDE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide";
+pub(super) const REL_SLIDE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide";
 const REL_LAYOUT: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout";
 const REL_IMAGE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
 const REL_NOTES: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide";
@@ -452,7 +427,7 @@ impl SlideWriter {
         out
     }
 
-    fn text_body(text: &TextFrame, theme: &Theme, deck_lang: Option<&str>) -> String {
+    fn text_body(text: &TextFrame, theme: &Theme, deck_lang: Option<&str>, rels: &mut RelSet) -> String {
         let default_size = text.size_pt.unwrap_or(18.0);
         let mut out =
             String::from("<p:txBody><a:bodyPr wrap=\"square\" rtlCol=\"0\"><a:normAutofit/></a:bodyPr><a:lstStyle/>");
@@ -467,8 +442,6 @@ impl SlideWriter {
                 paragraph.level.min(8),
                 alignment(if paragraph.align.is_empty() { &text.align } else { &paragraph.align })
             ));
-            // Runs describe the paragraph text; when they no longer add up to
-            // it (an edit that kept the old runs) the paragraph text wins.
             let runs_match = paragraph.runs.iter().map(|run| run.text.as_str()).collect::<String>() == paragraph.text;
             if paragraph.runs.is_empty() || !runs_match {
                 let mut attributes = format!(
@@ -495,14 +468,10 @@ impl SlideWriter {
                 }
                 out.push_str(&format!(
                     "<a:r><a:rPr{attributes}<a:latin typeface=\"{}\"/><a:cs typeface=\"{}\"/></a:rPr><a:t>{}</a:t></a:r>",
-                    escape_attr(text.font.as_deref().unwrap_or(theme.body_font)),
-                    escape_attr(theme.body_font),
-                    escape_text(&paragraph.text)
+                    escape_attr(text.font.as_deref().unwrap_or(theme.body_font)), escape_attr(theme.body_font), escape_text(&paragraph.text)
                 ));
             } else {
                 for run in &paragraph.runs {
-                    // Slide-number and date placeholders are real fields with a
-                    // cached value instead of plain text.
                     if let Some(field) = run.field.as_ref().and_then(field_xml) {
                         out.push_str(&field);
                         continue;
@@ -543,7 +512,8 @@ impl SlideWriter {
                             escape_attr(highlight.trim_start_matches('#'))
                         ));
                     }
-                    out.push_str(&format!("<a:r><a:rPr{attributes}<a:latin typeface=\"{}\"/><a:cs typeface=\"{}\"/></a:rPr><a:t>{}</a:t></a:r>", escape_attr(run.font.as_deref().or(text.font.as_deref()).unwrap_or(theme.body_font)), escape_attr(theme.body_font), escape_text(&run.text)));
+                    let hlink = super::links::write_run_hlink(run.link.as_deref(), rels);
+                    out.push_str(&format!("<a:r><a:rPr{attributes}<a:latin typeface=\"{}\"/><a:cs typeface=\"{}\"/>{hlink}</a:rPr><a:t>{}</a:t></a:r>", escape_attr(run.font.as_deref().or(text.font.as_deref()).unwrap_or(theme.body_font)), escape_attr(theme.body_font), escape_text(&run.text)));
                 }
             }
             out.push_str("</a:p>");
@@ -1172,7 +1142,7 @@ fn object_xml(
                 SlideWriter::fill(&stroke, &fill)
             ));
             if let Some(text) = &object.text {
-                body.push_str(&SlideWriter::text_body(text, theme, export.lang.as_deref()));
+                body.push_str(&SlideWriter::text_body(text, theme, export.lang.as_deref(), &mut writer.rels));
             } else {
                 body.push_str("<p:txBody><a:bodyPr/><a:lstStyle/><a:p/></p:txBody>");
             }

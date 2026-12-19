@@ -1,8 +1,9 @@
 //! Calc spreadsheet PDF layout and tagged-PDF table export.
 
-use crate::layout_calc_style::{
-    draw_sheet_row, page_metrics, parse_print_area, parse_repeat_rows, resolve_internal_sheet_links, MergeLayout,
+use crate::layout_calc_hf::{
+    build_col_strips, page_metrics, parse_print_area, parse_repeat_rows, stamp_calc_header_footer,
 };
+use crate::layout_calc_style::{draw_sheet_row, resolve_internal_sheet_links, MergeLayout};
 use crate::model::{Sheet, Workbook};
 use crate::pdfcanvas::{write_pdf_with_outlines, BuiltPage, Canvas, FontSet, Rgb, TextStyle};
 use crate::pdfoutline::OutlineItem;
@@ -92,49 +93,25 @@ fn render_sheet(
 
     let col_widths: Vec<f64> = (0..=max_col).map(|col| column_width_px(sheet, col).min(220.0)).collect();
     let available_width = (m.width - m.margin_left - m.margin_right).max(120.0);
-    let mut strips: Vec<(u32, u32)> = Vec::new();
-    let (mut start, mut width) = (min_col, 0.0);
-    for col in min_col..=max_col {
-        let cw = col_widths[col as usize];
-        if width + cw > available_width && col > start {
-            strips.push((start, col - 1));
-            start = col;
-            width = 0.0;
-        }
-        width += cw;
-    }
-    strips.push((start, max_col));
-
+    let strips = build_col_strips(sheet, min_col, max_col, &col_widths, available_width);
     let merges = MergeLayout::from_sheet(sheet);
+    let cond_styles = crate::layout_calc_cf::evaluate_conditional_styles(sheet);
     let repeat_rows = parse_repeat_rows(&sheet.print);
     let grid = sheet.show_gridlines || sheet.print.print_gridlines;
-    let title_style = TextStyle { size_pt: 13.0, bold: true, ..Default::default() };
-    let small = TextStyle { size_pt: 8.5, color: Rgb(90, 100, 115), ..Default::default() };
     let header_style = TextStyle { size_pt: 8.5, bold: true, color: Rgb(60, 70, 85), ..Default::default() };
 
-    let mut pages = Vec::new();
+    let mut built: Vec<(Canvas<'_>, Vec<u32>)> = Vec::new();
     for strip in strips {
-        let strip_width: f64 = (strip.0..=strip.1).map(|c| col_widths[c as usize]).sum();
+        let strip_width: f64 = strip.iter().map(|&c| col_widths[c as usize]).sum();
         let mut row = min_row;
         loop {
-            let page_idx = base_page_idx + pages.len();
+            let page_idx = base_page_idx + built.len();
             let mut canvas = Canvas::new(m.width, m.height, fonts);
-            canvas.begin_pagination_artifact("Header");
-            canvas.text(m.margin_left, m.margin_top + 12.0, &sheet.name, &title_style);
-            let sub = format!(
-                "{} | columns {}-{}",
-                workbook.title,
-                crate::address::column_name(strip.0),
-                crate::address::column_name(strip.1)
-            );
-            canvas.text(m.margin_left, m.margin_top + 26.0, &sub, &small);
-            canvas.end_artifact();
-
             canvas.begin_struct("Table");
             canvas.begin_struct("TR");
             let mut x = m.margin_left;
             canvas.fill_rect(m.margin_left, m.content_top - 14.0, strip_width, 14.0, Rgb(241, 245, 249), 1.0);
-            for col in strip.0..=strip.1 {
+            for &col in &strip {
                 let cw = col_widths[col as usize];
                 if cw > 0.0 {
                     canvas.begin_struct("TH");
@@ -152,8 +129,9 @@ fn render_sheet(
                 fonts,
                 sheet,
                 merges: &merges,
+                cond_styles: &cond_styles,
                 col_widths: &col_widths,
-                strip,
+                cols: &strip,
                 strip_width,
                 left: m.margin_left,
                 content_bottom: m.content_bottom,
@@ -186,21 +164,20 @@ fn render_sheet(
                 last_row += 1;
             }
             canvas.end_struct();
-
-            canvas.begin_pagination_artifact("Footer");
-            canvas.text(
-                m.width - m.margin_right - 60.0,
-                m.height - m.margin_bottom,
-                &format!("Page {}", pages.len() + 1),
-                &small,
-            );
-            canvas.end_artifact();
-            pages.push(canvas.finish());
+            built.push((canvas, strip.clone()));
             if last_row > max_row || last_row == row {
                 break;
             }
             row = last_row;
         }
     }
-    pages
+    let total = built.len();
+    built
+        .into_iter()
+        .enumerate()
+        .map(|(idx, (mut canvas, strip))| {
+            stamp_calc_header_footer(&mut canvas, fonts, sheet, &workbook.title, &m, &strip, idx + 1, total);
+            canvas.finish()
+        })
+        .collect()
 }

@@ -800,9 +800,8 @@ pub fn export_pdf(kind: &str, model: Value, path: &Path) -> Result<SaveDocument,
         }
         "calc" => layout::workbook_to_pdf(&workbook_from_value(model)?, 20),
         "impress" => layout::deck_to_pdf(&deck_from_value(model)?),
-        other => {
-            return Err(payload(OfficeError::invalid(format!("Cannot export {other} to PDF."))));
-        }
+        "impress_notes" => layout::deck_to_pdf_with_notes(&deck_from_value(model)?, true),
+        other => return Err(payload(OfficeError::invalid(format!("Cannot export {other} to PDF.")))),
     };
     officecore::io::write_atomic(path, &bytes).map_err(payload)?;
     Ok(SaveDocument { path: path.to_string_lossy().to_string(), warnings })

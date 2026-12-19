@@ -148,7 +148,12 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // `reader-search.ts`), match-case / prev-next / theme / rotation controls (`ReaderViewControls`),
 // and lazy `ReaderSidePanel` add ~3.5 KB across lazy chunks (total measured 581.4 KB gzip;
 // `entry` stays under 62 KB and `Reader` stays under 12 KB).
-const TOTAL_BUDGET_KB = 583;
+// Raised to 594 in 8.9.0: lazy `ReaderPage`, `SymbolPickerPopover`,
+// `WriterStatsPopover`, `ReaderViewControls` + Quick Highlight + spread view,
+// Calc `LAMBDA` family, Impress hyperlinks/notes export, and Workbench tab
+// reordering + split presets add ~10.3 KB across lazy chunks (total measured
+// 591.7 KB gzip; `entry` 60.4 / 62 KB, and all route caps hold).
+const TOTAL_BUDGET_KB = 594;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);

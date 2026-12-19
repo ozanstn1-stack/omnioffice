@@ -576,11 +576,11 @@ export const inspectDocument = (path: string, password?: string) =>
 // ---------------------------------------------------------------------------
 
 // Settings are stored as opaque JSON on the Rust side.
-export const loadSettings = () =>
-  call((c) => c.loadSettings()).then((settings) => settings as unknown as Partial<Settings>);
+export const loadSettings = () => call((c) => c.loadSettings()).then((s) => s as unknown as Partial<Settings>);
 export const saveSettings = (settings: Settings) => call((c) => c.saveSettings(asJson(settings)));
 export const loadRecent = () => call((c) => c.loadRecent());
 export const addRecent = (entry: RecentAdd) => call((c) => c.addRecent(entry));
+export const updateRecentPage = (path: string, page: number) => call((c) => c.updateRecentPage(path, page));
 export const clearRecent = () => call((c) => c.clearRecent());
 
 /** Vault scan: tracked so a failed or interrupted scan can be retried from Jobs (typed, #316). */

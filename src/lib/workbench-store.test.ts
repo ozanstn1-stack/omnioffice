@@ -177,4 +177,26 @@ describe("workbench store (v8.2.0)", () => {
     useWorkbench.getState().resetSplitRatio();
     expect(useWorkbench.getState().splitRatio).toBe(0.5);
   });
+
+  it("moves tabs left and right with keyboard helper strictly within pinned/unpinned partitions", () => {
+    useWorkbench.getState().syncScreen("merge", []);
+    useWorkbench.getState().syncScreen("reader", []);
+    useWorkbench.getState().syncScreen("split", []);
+    const findId = (screen: ScreenId) => useWorkbench.getState().tabs.find((t) => t.screen === screen)!.id;
+    const mergeId = findId("merge");
+    const readerId = findId("reader");
+    const splitId = findId("split");
+
+    expect(useWorkbench.getState().moveTabBy(HOME_TAB_ID, 1)).toBe(false);
+    useWorkbench.getState().togglePinTab(mergeId);
+    // Pinned merge cannot move left past Home or right into unpinned reader.
+    expect(useWorkbench.getState().moveTabBy(mergeId, -1)).toBe(false);
+    expect(useWorkbench.getState().moveTabBy(mergeId, 1)).toBe(false);
+    // Unpinned reader cannot move left into pinned merge.
+    expect(useWorkbench.getState().moveTabBy(readerId, -1)).toBe(false);
+    // Unpinned split moves left past reader and stops at partition edge.
+    expect(useWorkbench.getState().moveTabBy(splitId, -1)).toBe(true);
+    expect(useWorkbench.getState().tabs.map((t) => t.screen)).toEqual(["home", "merge", "split", "reader"]);
+    expect(useWorkbench.getState().moveTabBy(splitId, -1)).toBe(false);
+  });
 });

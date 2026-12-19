@@ -1,4 +1,4 @@
-import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BadgeCheck,
   BookOpen,
@@ -33,7 +33,6 @@ import { Screen } from "../components/layout";
 import { useT } from "../lib/i18n";
 import { useTool } from "../lib/useTool";
 import {
-  pagePreview,
   pageText,
   pdfReaderTextRuns,
   redactCertificateVerify,
@@ -43,26 +42,26 @@ import {
 } from "../lib/api";
 import { clampSpeechRate, pageTextFromRuns, speechSupported } from "../lib/reader-text";
 import type { SpeechWindow } from "../lib/reader-text";
-
-const ReaderTextLayer = lazy(() =>
-  import("./reader/ReaderTextLayer").then((module) => ({ default: module.ReaderTextLayer })),
-);
+import { readReaderPrefs, writeReaderPrefs } from "../lib/reader-prefs";
 import {
   nextReaderTheme,
   readerPageFilter,
   rotateReaderView,
   stepMatchIndex,
+  type ReaderLayoutMode,
   type ReaderRotation,
   type ReaderTheme,
 } from "../lib/reader-search";
-import { clamp, previewPixelRatio, previewRasterWidth, uid } from "../lib/format";
+import { computeReaderLayoutRows, copyText, useReaderPageMemory } from "./reader/reader-pro-helpers";
+import type { CapturedHighlightSelection } from "./reader/reader-highlight-save";
+import { clamp, uid } from "../lib/format";
 import { computeVirtualPageRange, pageOffsetTop } from "../lib/virtual-pages";
 import { reportError, useJobProgress, useToasts } from "../lib/store";
-import { TileRequestQueue, forgetOtherDocuments, tileDocId, tileGrid, type TileRequest } from "../lib/tiles";
-import { sharedPreviewQueue } from "../lib/thumb-cache";
-import type { PageGeometry, SearchResponse, TextMatch, Thumbnail } from "../lib/types";
+import { TileRequestQueue, forgetOtherDocuments, tileDocId } from "../lib/tiles";
+import type { SearchResponse, TextMatch, Thumbnail } from "../lib/types";
 import { setWindowFullscreen, showShortcutHint, useImmersiveReader, useReaderImmersive } from "./reader/immersive";
 import type { ReaderSideTab } from "./reader/ReaderSidePanel";
+const ReaderPage = lazy(() => import("./reader/ReaderPage").then((module) => ({ default: module.ReaderPage })));
 
 const ReaderSidePanel = lazy(() =>
   import("./reader/ReaderSidePanel").then((module) => ({ default: module.ReaderSidePanel })),
@@ -77,7 +76,6 @@ const LazyReaderSelectionBar = lazy(() => import("./reader/ReaderSelectionBar"))
 const LazyReaderQuickActions = lazy(() => import("./reader/ReaderQuickActions"));
 import {
   MAX_PREVIEW_CACHE_ENTRIES,
-  ReaderTiles,
   clampReaderZoom,
   doubleTapZoom,
   pinchZoomValue,
@@ -130,215 +128,6 @@ interface ReaderFocal {
   screenY: number;
   width: number;
 }
-
-/** Copies text to the clipboard with a fallback for restricted webviews. */
-async function copyText(value: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(value);
-    return true;
-  } catch {
-    try {
-      const area = document.createElement("textarea");
-      area.value = value;
-      area.style.position = "fixed";
-      area.style.opacity = "0";
-      document.body.appendChild(area);
-      area.select();
-      const ok = document.execCommand("copy");
-      area.remove();
-      return ok;
-    } catch {
-      return false;
-    }
-  }
-}
-
-const ReaderPage = memo(function ReaderPage({
-  docId,
-  path,
-  page,
-  geometry,
-  width,
-  password,
-  cache,
-  tileCache,
-  tileQueue,
-  register,
-  highlight,
-  runs,
-  showTextLayer,
-  themeFilter,
-  rotation,
-  searchQuery,
-  matchCase,
-  activeMatchOnPage,
-}: {
-  docId: string;
-  path: string;
-  page: number;
-  geometry: PageGeometry;
-  /** CSS width the page is laid out at; the raster is requested in physical px. */
-  width: number;
-  password?: string;
-  cache: Map<number, CachedPreview>;
-  tileCache: Map<string, string>;
-  tileQueue: TileRequestQueue<Thumbnail>;
-  register: (page: number, element: HTMLDivElement | null) => void;
-  highlight?: string;
-  /** PDF text runs for this page, for the selectable overlay. */
-  runs?: readonly TextRunInfo[];
-  showTextLayer?: boolean;
-  themeFilter?: string;
-  rotation?: ReaderRotation;
-  searchQuery?: string;
-  matchCase?: boolean;
-  activeMatchOnPage?: number | null;
-}) {
-  const t = useT();
-  const rot = rotation ?? 0;
-  const sideways = rot === 90 || rot === 270;
-  const ratio = geometry.display_height_pt / Math.max(1, geometry.display_width_pt);
-  const stageWidth = sideways ? Math.min(width, Math.round(width / Math.max(0.25, ratio))) : width;
-  const stageHeight = Math.round(stageWidth * ratio);
-  const frameHeight = sideways ? stageWidth : stageHeight;
-  // Render at the display's pixel density: requesting CSS pixels made zoomed
-  // pages visibly blurry on Android (the bitmap was upscaled by the browser).
-  const requestedWidth = previewRasterWidth(stageWidth);
-  // Past the preview's raster cap the bitmap is upscaled; sharp tiles then
-  // cover the part of the page on screen (null at normal zoom).
-  const pixelRatio = previewPixelRatio();
-  const grid = useMemo(
-    () => tileGrid(geometry.display_width_pt, geometry.display_height_pt, stageWidth, pixelRatio),
-    [geometry.display_height_pt, geometry.display_width_pt, pixelRatio, stageWidth],
-  );
-  // Keep the sharpest known bitmap across cache hits and state updates.
-  const [fetched, setFetched] = useState<CachedPreview | null>(null);
-  const [failed, setFailed] = useState(false);
-  const elementRef = useRef<HTMLDivElement | null>(null);
-  const requested = useRef(false);
-
-  // Derive the shown bitmap during render instead of syncing in an effect.
-  const cached = cache.get(page) ?? null;
-  const shown: CachedPreview | null = fetched && (!cached || fetched.width >= cached.width) ? fetched : cached;
-  const covered = (shown?.width ?? 0) >= requestedWidth;
-
-  useEffect(() => {
-    // A bitmap that already covers this zoom needs no render.
-    if (covered) return;
-    const element = elementRef.current;
-    if (!element) return;
-    requested.current = false;
-    let cancelled = false;
-    let activeRequest: TileRequest<Thumbnail> | null = null;
-    // Lazy rendering near viewport; shrink prefetch margin at high zoom.
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting) || requested.current) return;
-        requested.current = true;
-        activeRequest = sharedPreviewQueue.request(`${docId}|p:${page}:${requestedWidth}`, () =>
-          pagePreview(path, page, requestedWidth, password, "jpeg", 95),
-        );
-        void activeRequest.promise.then(
-          (preview) => {
-            if (cancelled) return;
-            rememberPreview(cache, page, { width: requestedWidth, src: preview.dataUrl });
-            setFetched({ width: requestedWidth, src: preview.dataUrl });
-            setFailed(false);
-          },
-          () => {
-            // Keep any existing lower-res bitmap on screen.
-            if (!cancelled) setFailed(true);
-          },
-        );
-      },
-      { rootMargin: requestedWidth > 1600 ? "200px 0px" : "900px 0px" },
-    );
-    observer.observe(element);
-    return () => {
-      cancelled = true;
-      activeRequest?.cancel();
-      observer.disconnect();
-      requested.current = false;
-    };
-  }, [cache, covered, docId, page, password, path, requestedWidth]);
-
-  const src = shown?.src ?? null;
-  const sidewaysMargin = sideways ? Math.round((frameHeight - stageHeight) / 2) : undefined;
-
-  return (
-    <div
-      ref={(node) => {
-        elementRef.current = node;
-        register(page, node);
-      }}
-      data-page={page}
-      data-rotation={rot}
-      data-reader-stage="true"
-      className="card overflow-hidden shrink-0"
-      style={{
-        width: stageWidth,
-        minHeight: stageHeight,
-        background: "white",
-        position: "relative",
-        filter: themeFilter,
-        transform: rot ? `rotate(${rot}deg)` : undefined,
-        transformOrigin: "center center",
-        marginTop: sidewaysMargin,
-        marginBottom: sidewaysMargin,
-      }}
-    >
-      {src ? (
-        <img
-          src={src}
-          alt={t("common.pageAlt", { page })}
-          width={stageWidth}
-          style={{ display: "block", width: "100%", height: "auto", userSelect: "none", WebkitUserSelect: "none" }}
-          draggable={false}
-        />
-      ) : failed ? (
-        <div className="flex items-center justify-center text-sm muted" style={{ height: stageHeight }}>
-          —
-        </div>
-      ) : (
-        <div className="flex items-center justify-center" style={{ height: stageHeight }}>
-          <Spinner size={22} />
-        </div>
-      )}
-      {grid ? (
-        <ReaderTiles
-          docId={docId}
-          path={path}
-          page={page}
-          password={password}
-          grid={grid}
-          cssWidth={stageWidth}
-          cache={tileCache}
-          queue={tileQueue}
-        />
-      ) : null}
-      {showTextLayer && runs && runs.length > 0 ? (
-        <Suspense fallback={null}>
-          <ReaderTextLayer
-            runs={runs}
-            geometry={geometry}
-            width={stageWidth}
-            searchQuery={searchQuery}
-            matchCase={matchCase}
-            activeMatchOnPage={activeMatchOnPage}
-          />
-        </Suspense>
-      ) : null}
-      {highlight ? (
-        <div
-          className="px-3 py-1.5 text-[12px] muted border-t"
-          style={{ borderColor: "var(--border)", background: "var(--surface)" }}
-        >
-          {highlight}
-        </div>
-      ) : null}
-    </div>
-  );
-});
 
 /** Reading area narrower than this (a phone) uses slim margins. */
 const COMPACT_READER_PX = 640;
@@ -402,7 +191,10 @@ export function Reader({
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const [searchJobId, setSearchJobId] = useState<string | null>(null);
   const [copiedPage, setCopiedPage] = useState<number | null>(null);
-  const [readerTheme, setReaderTheme] = useState<ReaderTheme>("paper");
+  const [initialPrefs] = useState(() => readReaderPrefs());
+  const [readerTheme, setReaderTheme] = useState<ReaderTheme>(initialPrefs.theme ?? "paper");
+  const [layoutMode, setLayoutMode] = useState<ReaderLayoutMode>(initialPrefs.layoutMode ?? "single");
+  const [coverAlone, setCoverAlone] = useState<boolean>(initialPrefs.coverAlone ?? true);
   const [viewRotation, setViewRotation] = useState<ReaderRotation>(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchProgress = useJobProgress(searchJobId ?? "");
@@ -545,6 +337,8 @@ export function Reader({
     else pageRefs.current.delete(page);
   }, []);
 
+  const allowSpread = containerWidth >= 900 && !compact;
+  const effectiveLayoutMode: ReaderLayoutMode = allowSpread ? layoutMode : "single";
   const scrollToPage = useCallback(
     (page: number) => {
       const element = pageRefs.current.get(page);
@@ -555,30 +349,45 @@ export function Reader({
         return;
       }
       const container = scrollRef.current;
-      const idx = geometries.findIndex((g) => g.page === page);
-      if (container && idx >= 0) {
-        const sideways = viewRotation === 90 || viewRotation === 270;
-        const heights = geometries.map((g) => {
-          const r = g.display_height_pt / Math.max(1, g.display_width_pt);
-          return sideways
-            ? Math.min(renderWidth, Math.round(renderWidth / Math.max(0.25, r)))
-            : Math.round(renderWidth * r);
-        });
-        const targetTop = pageOffsetTop(heights, 20, idx) + 20;
+      const sideways = viewRotation === 90 || viewRotation === 270;
+      const { rows, rowHeights } = computeReaderLayoutRows(
+        geometries,
+        renderWidth,
+        sideways,
+        effectiveLayoutMode,
+        coverAlone,
+      );
+      const rowIdx = rows.findIndex((row) => row.includes(page));
+      if (container && rowIdx >= 0) {
+        const targetTop = pageOffsetTop(rowHeights, 20, rowIdx) + 20;
         container.scrollTo({ top: targetTop, behavior: "smooth" });
         setScrollMetrics({ top: targetTop, height: container.clientHeight || 900 });
         currentPageRef.current = page;
         setCurrentPage(page);
       }
     },
-    [geometries, renderWidth, viewRotation],
+    [coverAlone, effectiveLayoutMode, geometries, renderWidth, viewRotation],
   );
+
+  const notifyResumed = useCallback(
+    (page: number) => {
+      pushToast({ kind: "info", title: t("reader.resumedPage", { page }) });
+    },
+    [pushToast, t],
+  );
+  useReaderPageMemory({
+    docId,
+    path: session.primary?.path,
+    pageCount,
+    currentPage,
+    initialPage,
+    scrollToPage,
+    onResumed: notifyResumed,
+  });
 
   useEffect(() => {
     if (initialPage && initialPage >= 1 && geometries.length > 0) {
-      const timer = setTimeout(() => {
-        scrollToPage(initialPage);
-      }, 100);
+      const timer = setTimeout(() => scrollToPage(initialPage), 100);
       return () => clearTimeout(timer);
     }
     return undefined;
@@ -987,6 +796,41 @@ export function Reader({
     setSideTab("ai");
     setSideOpen(true);
   };
+  const cycleTheme = () =>
+    setReaderTheme((current) => {
+      const next = nextReaderTheme(current);
+      writeReaderPrefs({ theme: next });
+      return next;
+    });
+  const toggleLayoutMode = () =>
+    setLayoutMode((current) => {
+      const next: ReaderLayoutMode = current === "single" ? "spread" : "single";
+      writeReaderPrefs({ layoutMode: next });
+      return next;
+    });
+  const toggleCoverAlone = () =>
+    setCoverAlone((current) => {
+      const next = !current;
+      writeReaderPrefs({ coverAlone: next });
+      return next;
+    });
+  const handleQuickHighlight = (color: string, captured: CapturedHighlightSelection) => {
+    const primary = session.primary;
+    if (!primary) return;
+    void import("./reader/reader-highlight-save")
+      .then((mod) =>
+        mod.saveQuickHighlight({
+          path: primary.path,
+          displayName: primary.name,
+          password: session.password || undefined,
+          geometries,
+          captured,
+          color,
+        }),
+      )
+      .then(({ savedName }) => pushToast({ kind: "success", title: t("reader.highlightSaved", { name: savedName }) }))
+      .catch(() => pushToast({ kind: "error", title: t("reader.highlightFailed") }));
+  };
 
   // Reading keyboard shortcuts.
   useEffect(() => {
@@ -1194,8 +1038,13 @@ export function Reader({
             <Suspense fallback={null}>
               <ReaderViewToolbar
                 theme={readerTheme}
-                onCycleTheme={() => setReaderTheme((current) => nextReaderTheme(current))}
+                onCycleTheme={cycleTheme}
                 onRotate={() => setViewRotation((current) => rotateReaderView(current, 90))}
+                allowSpread={allowSpread}
+                layoutMode={effectiveLayoutMode}
+                onToggleLayoutMode={toggleLayoutMode}
+                coverAlone={coverAlone}
+                onToggleCoverAlone={toggleCoverAlone}
               />
             </Suspense>
             <IconButton
@@ -1326,24 +1175,25 @@ export function Reader({
             {(() => {
               const sideways = viewRotation === 90 || viewRotation === 270;
               const pageThemeFilter = readerPageFilter(readerTheme);
-              const heights = geometries.map((g) => {
-                const r = g.display_height_pt / Math.max(1, g.display_width_pt);
-                return sideways
-                  ? Math.min(renderWidth, Math.round(renderWidth / Math.max(0.25, r)))
-                  : Math.round(renderWidth * r);
-              });
-              const range = computeVirtualPageRange(heights, 20, scrollMetrics.top, scrollMetrics.height, 3);
-              return (
-                <>
-                  {range.topSpacerPx > 0 ? <div aria-hidden="true" style={{ height: range.topSpacerPx }} /> : null}
-                  {geometries.slice(range.startIndex, range.endIndex + 1).map((geometry) => (
+              const { rows, rowHeights, cardWidth } = computeReaderLayoutRows(
+                geometries,
+                renderWidth,
+                sideways,
+                effectiveLayoutMode,
+                coverAlone,
+              );
+              const range = computeVirtualPageRange(rowHeights, 20, scrollMetrics.top, scrollMetrics.height, 3);
+              const renderPage = (pageNum: number) => {
+                const geometry = geometries[pageNum - 1];
+                if (!geometry) return null;
+                return (
+                  <Suspense key={`${docId}-${geometry.page}`} fallback={null}>
                     <ReaderPage
-                      key={`${docId}-${geometry.page}`}
                       docId={docId}
                       path={session.primary!.path}
                       page={geometry.page}
                       geometry={geometry}
-                      width={renderWidth}
+                      width={cardWidth}
                       password={session.password || undefined}
                       cache={imageCacheMap}
                       tileCache={tileCacheMap}
@@ -1364,7 +1214,25 @@ export function Reader({
                           : undefined
                       }
                     />
-                  ))}
+                  </Suspense>
+                );
+              };
+              return (
+                <>
+                  {range.topSpacerPx > 0 ? <div aria-hidden="true" style={{ height: range.topSpacerPx }} /> : null}
+                  {rows.slice(range.startIndex, range.endIndex + 1).map((row) =>
+                    row.length > 1 ? (
+                      <div
+                        key={`spread-${row[0]}`}
+                        className="flex items-start justify-center gap-5"
+                        data-spread-row="true"
+                      >
+                        {row.map(renderPage)}
+                      </div>
+                    ) : (
+                      renderPage(row[0]!)
+                    ),
+                  )}
                   {range.bottomSpacerPx > 0 ? (
                     <div aria-hidden="true" style={{ height: range.bottomSpacerPx }} />
                   ) : null}
@@ -1387,6 +1255,7 @@ export function Reader({
             page={currentPage}
             onNavigate={onNavigate}
             onAskAi={askSelectionInAi}
+            onQuickHighlight={handleQuickHighlight}
           />
         </Suspense>
       </div>

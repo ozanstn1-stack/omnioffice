@@ -19,6 +19,7 @@ export interface RunFormat {
   underline?: boolean;
   color?: string | null;
   sizePt?: number | null;
+  link?: string | null;
 }
 
 /** The formatting a paragraph contributes when it has no runs of its own. */
@@ -61,6 +62,7 @@ function patchRun(run: Run, format: RunFormat): Run {
   if (format.underline !== undefined) next.underline = format.underline;
   if (format.color !== undefined) next.color = format.color;
   if (format.sizePt !== undefined) next.sizePt = format.sizePt;
+  if (format.link !== undefined) next.link = format.link;
   return next;
 }
 

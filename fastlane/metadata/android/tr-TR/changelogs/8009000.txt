@@ -1,0 +1,6 @@
+8.9.0:
+- PDF Okuyucu Pro: hızlı vurgulama (imzaları koruyarak), çift sayfa görünümü ve son sayfadan devam etme (`lastPage`).
+- Calc: Excel 365 LAMBDA ailesi (289 işlev), PDF v3 (sütun başlıkları, koşullu biçimlendirme, üst/alt bilgi).
+- Impress: PPTX/ODP/PDF bağlantıları ve konuşmacı notlu el ilanı PDF aktarımı.
+- Writer: ODT çoklu bölüm tam desteği, belge istatistikleri ve sembol seçici.
+- Çalışma Alanı: klavye/menü ile sekme sıralama ve bölünmüş ekran hazır ayarları.

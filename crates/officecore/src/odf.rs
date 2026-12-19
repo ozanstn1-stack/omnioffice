@@ -35,7 +35,8 @@ use sheets_read::{ods_annotation, ods_href, read_ods_chart};
 mod text_fields;
 mod text_objects;
 mod text_read;
-use text_read::{collect_styles, node_text_runs, paragraph_props, wrap_trailing_text, NoteReadState};
+mod text_sections;
+use text_read::{collect_styles, node_text_runs, paragraph_props, read_blocks, wrap_trailing_text, NoteReadState};
 mod text_write;
 pub use sheets_read::{read_ods, read_ods_file};
 pub use sheets_write::{write_ods, write_ods_file};
@@ -68,10 +69,9 @@ pub(super) struct ReadStyles {
     texts: HashMap<String, Run>,
     graphics: HashMap<String, GraphicStyle>,
     lists: HashMap<String, String>,
+    master_pages: HashMap<String, String>,
+    sections: HashMap<String, SectionProps>,
 }
-
-/// Overlays the attributes of one `style:text-properties` element onto `run`.
-/// Attributes that are absent leave the inherited value alone.
 
 // ---------------------------------------------------------------------------
 // ODS

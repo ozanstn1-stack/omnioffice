@@ -45,16 +45,15 @@ import { RibbonGroup, ToolButton, ToolColor, ToolSelect } from "../../office-ui"
 import { StyleGallery } from "../StyleGallery";
 import type { WriterAiTask } from "../WriterAiDialog";
 
-export const HIGHLIGHT_COLORS = [
-  "#FEF08A",
-  "#BBF7D0",
-  "#BFDBFE",
-  "#FBCFE8",
-  "#FED7AA",
-  "#E9D5FF",
-  "#FECACA",
-  "#A7F3D0",
-];
+import {
+  FONT_SIZES,
+  HIGHLIGHT_COLORS,
+  LINE_SPACINGS,
+  type WriterRibbonActions,
+  type WriterRibbonState,
+} from "./writer-ribbon-types";
+export { HIGHLIGHT_COLORS };
+export type { WriterRibbonActions, WriterRibbonState };
 
 export const AI_RIBBON: Array<{ task: WriterAiTask; icon: typeof Wand2 }> = [
   { task: "rewrite", icon: Wand2 },
@@ -64,16 +63,6 @@ export const AI_RIBBON: Array<{ task: WriterAiTask; icon: typeof Wand2 }> = [
   { task: "translate", icon: Languages },
   { task: "tone", icon: Sparkles },
 ];
-
-import type { WriterRibbonActions, WriterRibbonState } from "./writer-ribbon-types";
-export type { WriterRibbonActions, WriterRibbonState };
-
-const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48].map((size) => ({
-  value: String(size),
-  label: `${size}`,
-}));
-
-const LINE_SPACINGS = [1, 1.15, 1.5, 2, 2.5, 3].map((value) => ({ value: String(value), label: `${value}` }));
 
 export function WriterHomeTab({ state, actions }: { state: WriterRibbonState; actions: WriterRibbonActions }) {
   const t = useT();
@@ -259,6 +248,11 @@ export function WriterInsertTab({
         />
         <ToolButton icon={<TableIcon size={16} />} label={t("writer.table")} onClick={actions.openTableDialog} />
         <ToolButton icon={<Link2 size={16} />} label={t("writer.link")} onClick={actions.insertLink} />
+        <ToolButton
+          icon={<Sparkles size={16} />}
+          label={t("writer.insertSymbol")}
+          onClick={() => actions.openSymbols?.()}
+        />
       </RibbonGroup>
       <RibbonGroup label={t("writer.pages")}>
         <ToolButton

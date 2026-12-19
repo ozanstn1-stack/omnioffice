@@ -6,6 +6,7 @@
 //! boxes, pictures, shapes, groups, charts, tables, placeholders, animations,
 //! notes and slide size, warning whenever something cannot be represented.
 
+mod links;
 mod reader;
 mod writer;
 

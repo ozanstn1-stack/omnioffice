@@ -2,6 +2,7 @@ import { Bold, IndentDecrease, IndentIncrease, Italic, List, Underline } from "l
 import { ToolButton, ToolNumber } from "../office-ui";
 import { useT } from "../../lib/i18n";
 import type { SlideObject } from "../../lib/office-types";
+import { ImpressLinkButton } from "./ImpressLinkButton";
 import type { TextEditHandle, TextSelectionInfo } from "./TextFrameEditor";
 
 /** Axis labels; symbols, not translated. */
@@ -94,6 +95,7 @@ export function TextFormatTools({
           active={Boolean(selection?.bullet)}
           onClick={() => handle()?.toggleBullet()}
         />
+        <ImpressLinkButton currentLink={selection?.link} onApply={(link) => handle()?.applyFormat({ link })} />
       </div>
       <div className="row">
         <ToolButton

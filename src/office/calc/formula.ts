@@ -53,6 +53,17 @@ import {
   type Scalar,
 } from "./scalars";
 import { registerBuiltinFunctions } from "./functions";
+import {
+  OMITTED_SENTINEL,
+  dispatchSpecialCall,
+  invokeLambda,
+  isLambda,
+  isOmitted,
+  unwrapPublicValue,
+  type EvalOps,
+  type EvalState,
+  type EvalValue,
+} from "./lambda-eval";
 import { resolveStructuredReference, tableByName } from "./structured";
 import type { SpreadsheetTable } from "../../lib/office-types";
 
@@ -384,6 +395,8 @@ export type Node =
   | { type: "unary"; op: string; operand: Node }
   | { type: "binary"; op: string; left: Node; right: Node }
   | { type: "percent"; operand: Node }
+  | { type: "omitted" }
+  | { type: "invoke"; callee: Node; args: Node[] }
   | { type: "call"; name: string; args: Node[] };
 
 class Parser {
@@ -463,11 +476,43 @@ class Parser {
     return this.parsePostfix();
   }
 
+  private parseArgList(): Node[] {
+    this.next(); // consume "("
+    const args: Node[] = [];
+    if (this.peek()?.type !== "rparen") {
+      const nextFirst = this.peek();
+      if (nextFirst?.type === "comma" || nextFirst?.type === "semicolon") {
+        args.push({ type: "omitted" });
+      } else {
+        args.push(this.parseComparison());
+      }
+      while (this.peek()?.type === "comma" || this.peek()?.type === "semicolon") {
+        this.next();
+        const next = this.peek();
+        if (next?.type === "comma" || next?.type === "semicolon" || next?.type === "rparen") {
+          args.push({ type: "omitted" });
+          continue;
+        }
+        args.push(this.parseComparison());
+      }
+    }
+    if (this.peek()?.type === "rparen") this.next();
+    return args;
+  }
+
   private parsePostfix(): Node {
     let node = this.parsePrimary();
-    while (this.peek()?.type === "op" && this.peek()!.value === "%") {
-      this.next();
-      node = { type: "percent", operand: node };
+    while (this.peek()) {
+      if (this.peek()?.type === "op" && this.peek()!.value === "%") {
+        this.next();
+        node = { type: "percent", operand: node };
+        continue;
+      }
+      if (this.peek()?.type === "lparen") {
+        node = { type: "invoke", callee: node, args: this.parseArgList() };
+        continue;
+      }
+      break;
     }
     return node;
   }
@@ -494,29 +539,10 @@ class Parser {
         return { type: "name", name: token.value };
       case "lbrace":
         return this.parseArrayLiteral();
-      case "ident": {
-        if (this.peek()?.type === "lparen") {
-          this.next();
-          const args: Node[] = [];
-          if (this.peek()?.type !== "rparen") {
-            args.push(this.parseComparison());
-            while (this.peek()?.type === "comma" || this.peek()?.type === "semicolon") {
-              this.next();
-              // `UNIQUE(A1:A9,,TRUE)` skips an optional argument; an empty slot
-              // is an empty string, not a syntax error.
-              const next = this.peek();
-              if (next?.type === "comma" || next?.type === "semicolon" || next?.type === "rparen") {
-                args.push({ type: "string", value: "" });
-                continue;
-              }
-              args.push(this.parseComparison());
-            }
-          }
-          if (this.peek()?.type === "rparen") this.next();
-          return { type: "call", name: token.value, args };
-        }
-        return { type: "name", name: token.value };
-      }
+      case "ident":
+        return this.peek()?.type === "lparen"
+          ? { type: "call", name: token.value, args: this.parseArgList() }
+          : { type: "name", name: token.value };
       case "lparen": {
         const inner = this.parseComparison();
         if (this.peek()?.type === "rparen") this.next();
@@ -593,15 +619,9 @@ export interface FormulaContext {
   hiddenRow?: (sheet: string | null, row: number) => "filtered" | "hidden" | null;
 }
 
-interface EvalState {
-  context: FormulaContext;
-  /** LET bindings for the current expression. */
-  bindings: Map<string, Scalar | CellMatrix>;
-  /** Names currently being resolved, to stop a self-referential name. */
-  resolving: Set<string>;
-}
-
-function asScalar(value: Scalar | CellMatrix): Scalar {
+function asScalar(value: EvalValue): Scalar {
+  if (isLambda(value)) return ERR.calc();
+  if (isOmitted(value)) return "";
   return Array.isArray(value) ? (value[0]?.[0] ?? "") : value;
 }
 
@@ -616,7 +636,7 @@ function firstErrorIn(matrix: CellMatrix): FormulaError | null {
 }
 
 /** Resolves a defined name by evaluating its definition in the same context. */
-function resolveName(name: string, state: EvalState): Scalar | CellMatrix {
+function resolveName(name: string, state: EvalState): EvalValue {
   const key = name.toUpperCase();
   const bound = state.bindings.get(key);
   if (bound !== undefined) return bound;
@@ -626,7 +646,7 @@ function resolveName(name: string, state: EvalState): Scalar | CellMatrix {
   const definition = typeof entry === "string" ? entry : entry.definition;
   if (!definition || definition.trim() === "") return ERR.name();
   state.resolving.add(key);
-  let result: Scalar | CellMatrix;
+  let result: EvalValue;
   try {
     result = evaluateWithState(definition.startsWith("=") ? definition.slice(1) : definition, state);
   } catch {
@@ -763,7 +783,7 @@ function contextArguments(nodes: Node[], state: EvalState): ContextArgument[] {
     let value: Scalar | CellMatrix | undefined;
     return {
       reference: () => (reference === undefined ? (reference = referenceOf(node, state)) : reference),
-      value: () => (value === undefined ? (value = evaluateNode(node, state)) : value),
+      value: () => (value === undefined ? (value = unwrapPublicValue(evaluateNode(node, state))) : value),
     };
   });
 }
@@ -781,7 +801,6 @@ function functionHost(state: EvalState): FunctionHost {
   };
 }
 
-/** Runs a context function; the result is a location, a value or an error. */
 function callContextFunction(
   node: Extract<Node, { type: "call" }>,
   contextFn: ContextImplementation,
@@ -794,7 +813,6 @@ function callContextFunction(
   }
 }
 
-/** Hard ceiling on an inline literal, so `{1,1,1,...}` cannot exhaust memory. */
 const MAX_LITERAL_CELLS = 20_000;
 
 function evaluateArrayLiteral(node: Extract<Node, { type: "array" }>, state: EvalState): CellMatrix | Scalar {
@@ -809,7 +827,9 @@ function evaluateArrayLiteral(node: Extract<Node, { type: "array" }>, state: Eva
   });
 }
 
-function evaluateNode(node: Node, state: EvalState): Scalar | CellMatrix {
+const EVAL_OPS: EvalOps = { evaluateNode, asScalar };
+
+function evaluateNode(node: Node, state: EvalState): EvalValue {
   switch (node.type) {
     case "number":
       return node.value;
@@ -817,12 +837,12 @@ function evaluateNode(node: Node, state: EvalState): Scalar | CellMatrix {
       return node.value;
     case "bool":
       return node.value;
+    case "omitted":
+      return "";
     case "error":
       return new FormulaError(node.value);
     case "name": {
       const key = node.name.toUpperCase();
-      // Not a function, cell or defined name: a bracketed name is a structured
-      // table reference and must resolve against the sheet's tables.
       if (node.name.includes("[") && !state.bindings.has(key) && state.context.names?.[key] === undefined) {
         return evaluateStructuredReference(node.name, state);
       }
@@ -831,9 +851,6 @@ function evaluateNode(node: Node, state: EvalState): Scalar | CellMatrix {
     case "ref": {
       const sheet = resolveSheetName(node.sheet ?? null, state.context);
       if (sheet === undefined) return ERR.ref();
-      // A token that looks like a reference but is not a valid A1 address
-      // (`A0`, `AAAA1`) must fail loudly; returning an empty value here used to
-      // make `=A0+1` silently evaluate to 1.
       if (!parseAddress(node.address)) return ERR.ref();
       return state.context.getValue(sheet, node.address);
     }
@@ -843,23 +860,19 @@ function evaluateNode(node: Node, state: EvalState): Scalar | CellMatrix {
       return evaluateArrayLiteral(node, state);
     case "unary": {
       const operand = evaluateNode(node.operand, state);
-      // Array-aware: `--(A1:A3>1)` and `-(range)` must map over every cell,
-      // not collapse to the top-left one. This is the standard idiom for
-      // coercing a boolean mask into numbers for SUMPRODUCT.
       if (Array.isArray(operand)) {
         return operand.map((row) =>
           row.map((cell) => {
             if (isError(cell)) return cell;
             const number = toNumber(cell);
-            if (isError(number)) return number;
-            return node.op === "-" ? -number : number;
+            return isError(number) ? number : node.op === "-" ? -number : number;
           }),
         );
       }
-      if (isError(operand)) return operand;
-      const number = toNumber(operand);
-      if (isError(number)) return number;
-      return node.op === "-" ? -number : number;
+      const scalar = asScalar(operand);
+      if (isError(scalar)) return scalar;
+      const number = toNumber(scalar);
+      return isError(number) ? number : node.op === "-" ? -number : number;
     }
     case "percent": {
       const operand = asScalar(evaluateNode(node.operand, state));
@@ -869,6 +882,12 @@ function evaluateNode(node: Node, state: EvalState): Scalar | CellMatrix {
     }
     case "binary":
       return evaluateBinary(node, state);
+    case "invoke": {
+      const callee = evaluateNode(node.callee, state);
+      if (!isLambda(callee)) return isError(callee) ? callee : ERR.value();
+      const args = node.args.map((arg) => (arg.type === "omitted" ? OMITTED_SENTINEL : evaluateNode(arg, state)));
+      return invokeLambda(callee, args, state, EVAL_OPS);
+    }
     case "call":
       return evaluateCall(node, state);
     default:
@@ -961,86 +980,60 @@ function evaluateBinary(node: Extract<Node, { type: "binary" }>, state: EvalStat
       Array.isArray(right) ? right : [[asScalar(right)]],
     );
   }
-  const scalarLeft = asScalar(left);
-  const scalarRight = asScalar(right);
-  return applyBinary(node.op, scalarLeft, scalarRight);
+  return applyBinary(node.op, asScalar(left), asScalar(right));
 }
 
-/**
- * `LET(name1, value1, ..., result)` binds names lazily.
- *
- * It is the one function the evaluator cannot treat as eager: each value
- * expression has to see the names bound before it, and the trailing result
- * expression has to see all of them.
- */
-function evaluateLet(node: Extract<Node, { type: "call" }>, state: EvalState): Scalar | CellMatrix {
-  const args = node.args;
-  if (args.length < 3 || args.length % 2 === 0) return ERR.value();
-  const bindings = new Map(state.bindings);
-  for (let index = 0; index + 2 < args.length; index += 2) {
-    const nameNode = args[index];
-    if (nameNode.type !== "name") return ERR.name();
-    const value = evaluateNode(args[index + 1], { ...state, bindings });
-    bindings.set(nameNode.name.toUpperCase(), value);
+function evaluateCall(node: Extract<Node, { type: "call" }>, state: EvalState): EvalValue {
+  const special = dispatchSpecialCall(node, state, EVAL_OPS);
+  if (special !== undefined) return special;
+  const bound = state.bindings.get(node.name);
+  if (isLambda(bound)) {
+    const args = node.args.map((arg) => (arg.type === "omitted" ? OMITTED_SENTINEL : evaluateNode(arg, state)));
+    return invokeLambda(bound, args, state, EVAL_OPS);
   }
-  return evaluateNode(args[args.length - 1], { ...state, bindings });
-}
-
-function evaluateCall(node: Extract<Node, { type: "call" }>, state: EvalState): Scalar | CellMatrix {
-  if (node.name === "LET") return evaluateLet(node, state);
   const spec = lookupFunction(node.name);
   if (!spec) return ERR.name();
   if (node.args.length < spec.min || node.args.length > spec.max) return ERR.value();
   if (spec.contextFn) {
     const result = callContextFunction(node, spec.contextFn, state);
     if (!isCellReference(result)) return result;
-    // A location is read where a value is needed: one cell is a scalar, a
-    // range a matrix, like the equivalent `A1` / `A1:B2` reference.
     const values = readCells(result, state);
     return Array.isArray(values) && values.length === 1 && values[0].length === 1 ? values[0][0] : values;
   }
   const args: FunctionArgs = [];
   for (const argument of node.args) {
-    const value = evaluateNode(argument, state);
-    const head = asScalar(value);
-    if (!spec.acceptsErrors && isError(head) && !(spec.ignoresRangeErrors && Array.isArray(value))) {
-      // A failed range (runaway size, unknown sheet, circular reference) must
-      // surface instead of being silently skipped by numeric aggregates. The
-      // counting family reads an error in the first cell of a range like any
-      // other cell of it.
+    const evaluated = unwrapPublicValue(evaluateNode(argument, state));
+    const head = asScalar(evaluated);
+    if (!spec.acceptsErrors && isError(head) && !(spec.ignoresRangeErrors && Array.isArray(evaluated))) {
       return head;
     }
-    if (!spec.acceptsErrors && !spec.ignoresRangeErrors && Array.isArray(value)) {
-      // Excel's rule: an error *inside* a range poisons SUM/AVERAGE/... but is
-      // skipped by the counting family, which opts out via `ignoresRangeErrors`.
-      const inner = firstErrorIn(value);
+    if (!spec.acceptsErrors && !spec.ignoresRangeErrors && Array.isArray(evaluated)) {
+      const inner = firstErrorIn(evaluated);
       if (inner) return inner;
     }
-    args.push(Array.isArray(value) ? value : [[value]]);
+    args.push(Array.isArray(evaluated) ? evaluated : [[evaluated]]);
   }
   try {
     return spec.fn(args);
   } catch {
-    // A function must never take the whole workbook down with a JS exception.
     return ERR.value();
   }
 }
 
-function evaluateWithState(source: string, state: EvalState): Scalar | CellMatrix {
+function evaluateWithState(source: string, state: EvalState): EvalValue {
   const tokens = tokenize(source);
   if (tokens.length === 0) return "";
   const parser = new Parser(tokens);
   const node = parser.parse();
-  // Trailing junk means the formula was malformed; do not silently drop it.
   if (parser.peek() !== undefined) return ERR.value();
   return evaluateNode(node, state);
 }
 
 /** Parses and evaluates a formula body (no leading `=`). */
 export function evaluateSource(source: string, context: FormulaContext): Scalar | CellMatrix {
-  const state: EvalState = { context, bindings: new Map(), resolving: new Set() };
+  const state: EvalState = { context, bindings: new Map(), resolving: new Set(), depth: 0 };
   try {
-    return evaluateWithState(source, state);
+    return unwrapPublicValue(evaluateWithState(source, state));
   } catch {
     return ERR.value();
   }

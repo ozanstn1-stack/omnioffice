@@ -1,7 +1,4 @@
-/**
- * Shared save/open/export/version-history logic for the office editors.
- * Keeps the editors focused on editing while this hook deals with files.
- */
+/** Shared save/open/export/version-history hook for the office editors. */
 import { useCallback, useEffect, useState } from "react";
 import { call } from "../lib/typed-call";
 import { appCacheDir, join } from "@tauri-apps/api/path";
@@ -343,62 +340,63 @@ export function useOfficeSession(tab: OfficeTab) {
   /** Always asks for a destination, even when the tab already has a path. */
   const saveAs = useCallback(async (): Promise<string | null> => save(undefined, { forceDestination: true }), [save]);
 
-  const exportPdf = useCallback(async (): Promise<string | null> => {
-    let path: string | undefined;
-    let outputToken: string | null = null;
-    let androidTarget: AndroidTarget | null = null;
-    if (isAndroid()) {
-      androidTarget = await pickAndroidSaveTarget(`${tab.title}.pdf`, "application/pdf");
-      if (!androidTarget) return null;
-      path = await scratchPath("pdf");
-    } else {
-      const picked = await pickSaveToken(`${tab.title}.pdf`, ["pdf"]).catch(() => null);
-      if (!picked) return null;
-      outputToken = picked.token;
-      path = picked.path ?? `${tab.title}.pdf`;
-    }
-    setBusy(true);
-    try {
-      // PDF is a rendering target, not a document container: the backend's pdf
-      // report describes how features render (e.g. slide animations do not
-      // apply), never container loss, because the export writes a side file and
-      // never replaces the model. Only the actual rows it returns gate here,
-      // and a container-loss `format` row would be ignored (gatingLossItems).
-      const report = await loadCompatibility("pdf");
-      if (report && gatingLossItems("pdf", report).length > 0) {
-        const choice = await useDataLossPrompt.getState().ask("pdf", report);
-        if (choice === "cancel") return null;
-        if (choice === "oswk") {
-          return save(undefined, {
-            forceDestination: true,
-            extension: "oswk",
-            defaultPath: replaceExtension(path, "oswk"),
-          });
-        }
-      }
-      const result = await api.exportPdf(tab.kind, tab.model, outputToken ?? path);
+  const exportPdf = useCallback(
+    async (options?: { kindOverride?: OfficeKind | "impress_notes"; suffix?: string }): Promise<string | null> => {
+      const defaultFile = `${tab.title}${options?.suffix ?? ""}.pdf`;
+      const exportKind = options?.kindOverride ?? tab.kind;
+      let path: string | undefined,
+        outputToken: string | null = null,
+        androidTarget: AndroidTarget | null = null;
       if (isAndroid()) {
-        const failures = await publishOutputs([result.path], androidTarget ? { file: androidTarget } : undefined);
-        if (failures.length) {
-          useToasts.getState().push({ kind: "error", title: t("errors.title"), detail: failures[0].error });
-        } else {
-          useToasts.getState().push({
-            kind: "success",
-            title: t("office.pdfExported"),
-            detail: androidTarget?.name ?? fileBaseName(result.path),
-          });
-        }
+        androidTarget = await pickAndroidSaveTarget(defaultFile, "application/pdf");
+        if (!androidTarget) return null;
+        path = await scratchPath("pdf");
       } else {
-        useToasts.getState().push({ kind: "success", title: t("office.pdfExported"), detail: result.path });
+        const picked = await pickSaveToken(defaultFile, ["pdf"]).catch(() => null);
+        if (!picked) return null;
+        outputToken = picked.token;
+        path = picked.path ?? defaultFile;
       }
-      return result.path;
-    } catch (error) {
-      reportError(error, t);
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  }, [loadCompatibility, save, t, tab]);
+      setBusy(true);
+      try {
+        // PDF is a side-file rendering target, not a container replacement: only actual rows gate here.
+        const report = await loadCompatibility("pdf");
+        if (report && gatingLossItems("pdf", report).length > 0) {
+          const choice = await useDataLossPrompt.getState().ask("pdf", report);
+          if (choice === "cancel") return null;
+          if (choice === "oswk") {
+            return save(undefined, {
+              forceDestination: true,
+              extension: "oswk",
+              defaultPath: replaceExtension(path, "oswk"),
+            });
+          }
+        }
+        const result = await api.exportPdf(exportKind, tab.model, outputToken ?? path);
+        if (isAndroid()) {
+          const failures = await publishOutputs([result.path], androidTarget ? { file: androidTarget } : undefined);
+          if (failures.length) {
+            useToasts.getState().push({ kind: "error", title: t("errors.title"), detail: failures[0].error });
+          } else {
+            useToasts.getState().push({
+              kind: "success",
+              title: t("office.pdfExported"),
+              detail: androidTarget?.name ?? fileBaseName(result.path),
+            });
+          }
+        } else {
+          useToasts.getState().push({ kind: "success", title: t("office.pdfExported"), detail: result.path });
+        }
+        return result.path;
+      } catch (error) {
+        reportError(error, t);
+        return null;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [loadCompatibility, save, t, tab],
+  );
 
   /**
    * Print. Desktop WebViews implement window.print(); the Android WebView

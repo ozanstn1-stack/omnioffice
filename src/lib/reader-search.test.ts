@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TextRunInfo } from "./api";
 import {
+  computeSpreadRows,
   nextReaderTheme,
   readerPageFilter,
   rotateReaderView,
@@ -72,5 +73,13 @@ describe("reader search highlights and reading view helpers", () => {
     expect(stepMatchIndex(2, 3, 1)).toBe(0);
     expect(stepMatchIndex(0, 3, -1)).toBe(2);
     expect(stepMatchIndex(0, 0, 1)).toBe(0);
+  });
+
+  it("groups pages into single or two-page spread rows with optional cover page", () => {
+    expect(computeSpreadRows(0, "spread", true)).toEqual([]);
+    expect(computeSpreadRows(1, "spread", true)).toEqual([[1]]);
+    expect(computeSpreadRows(4, "single", true)).toEqual([[1], [2], [3], [4]]);
+    expect(computeSpreadRows(5, "spread", true)).toEqual([[1], [2, 3], [4, 5]]);
+    expect(computeSpreadRows(5, "spread", false)).toEqual([[1, 2], [3, 4], [5]]);
   });
 });

@@ -1464,447 +1464,41 @@ pub fn document_to_pdf(document: &TextDocument) -> Vec<u8> {
 use crate::layout_calc::truncate_to_width;
 pub use crate::layout_calc::workbook_to_pdf;
 
-// ---------------------------------------------------------------------------
-// Impress rendering
-// ---------------------------------------------------------------------------
-
-pub fn deck_to_pdf(deck: &Deck) -> Vec<u8> {
-    let fonts = FontSet::new();
-    let width = deck.size.width_pt.max(200.0);
-    let height = deck.size.height_pt.max(150.0);
-    let mut pages = Vec::new();
-    let mut outlines = Vec::new();
-    for (index, slide) in deck.slides.iter().enumerate() {
-        if slide.hidden {
-            continue;
-        }
-        let mut canvas = Canvas::new(width, height, &fonts);
-        let background =
-            slide.background.as_deref().and_then(parse_hex).unwrap_or_else(|| theme_background(deck, slide));
-        canvas.fill_rect(0.0, 0.0, width, height, background, 1.0);
-        let context = SlideRenderContext { slide_number: index as u32 + 1, footer: deck.footer.as_ref() };
-        let slide_roles: Vec<&str> = slide.objects.iter().filter_map(|object| object.placeholder.as_deref()).collect();
-        let mut inherited = deck.inherited_objects(slide);
-        inherited.retain(|object| match object.placeholder.as_deref() {
-            Some(role) => !slide_roles.contains(&role),
-            None => true,
-        });
-        let mut master: Vec<&SlideObject> =
-            inherited.iter().filter(|object| object.id.starts_with("master:")).collect();
-        let mut layout: Vec<&SlideObject> =
-            inherited.iter().filter(|object| object.id.starts_with("layout:")).collect();
-        master.sort_by_key(|object| object.z);
-        layout.sort_by_key(|object| object.z);
-        let mut objects: Vec<&SlideObject> = master;
-        objects.extend(layout);
-        let mut own: Vec<&SlideObject> = slide.objects.iter().collect();
-        own.sort_by_key(|object| object.z);
-        objects.extend(own);
-        let title = crate::pdfoutline::slide_outline_title(&objects, pages.len());
-        outlines.push(OutlineItem { title, page_index: pages.len(), y_pt: 0.0, depth: 0 });
-        for object in objects {
-            draw_slide_object(&mut canvas, object, height, &fonts, &context);
-        }
-        pages.push(canvas.finish());
-    }
-    if pages.is_empty() {
-        let mut canvas = Canvas::new(width, height, &fonts);
-        canvas.text(40.0, 60.0, "Empty presentation", &TextStyle { size_pt: 18.0, ..Default::default() });
-        pages.push(canvas.finish());
-    }
-    write_pdf_with_outlines(&pages, &fonts, &deck.title, "tr-TR", &outlines)
-}
-
-fn theme_background(deck: &Deck, slide: &Slide) -> Rgb {
-    let _ = slide;
-    match deck.theme.as_str() {
-        "dark" => Rgb(15, 23, 42),
-        "business" => Rgb(248, 250, 252),
-        "modern" => Rgb(255, 255, 255),
-        "education" => Rgb(254, 252, 232),
-        _ => Rgb(255, 255, 255),
-    }
-}
-
-/// Per-slide values the master/layout placeholders resolve to.
-struct SlideRenderContext<'a> {
-    /// The slide's position in the deck (hidden slides included), 1-based.
-    slide_number: u32,
-    footer: Option<&'a SlideFooter>,
-}
-
-/// The text a footer, date or slide-number placeholder shows, or `None` when
-/// the deck has no enabled footer (the placeholder then keeps whatever the
-/// master wrote, which is usually empty).
-fn placeholder_text(placeholder: &str, context: &SlideRenderContext<'_>) -> Option<String> {
-    let footer = context.footer.filter(|footer| footer.enabled)?;
-    match placeholder {
-        "slideNumber" => Some(context.slide_number.to_string()),
-        "footer" if footer.show_text => Some(footer.text.clone()),
-        "date" if footer.show_date => Some(footer.date_text.clone()),
-        _ => None,
-    }
-}
-
-/// A placeholder frame with its text replaced by the resolved value.
-fn frame_with_value(frame: &TextFrame, value: &str) -> TextFrame {
-    let mut resolved = frame.clone();
-    match resolved.paragraphs.first_mut() {
-        Some(first) => {
-            first.text = value.to_string();
-            first.runs.clear();
-            for extra in resolved.paragraphs.iter_mut().skip(1) {
-                extra.text.clear();
-                extra.runs.clear();
-            }
-        }
-        None => resolved.paragraphs.push(TextParagraph { text: value.to_string(), ..Default::default() }),
-    }
-    resolved
-}
-
-fn draw_slide_object(
+pub(crate) fn draw_slide_table(
     canvas: &mut Canvas<'_>,
     object: &SlideObject,
-    slide_height: f64,
+    table: &TableData,
     fonts: &FontSet,
-    context: &SlideRenderContext<'_>,
+    tagged: bool,
 ) {
-    let style = object.style.clone().unwrap_or_default();
-    let fill = style.fill.as_deref().and_then(parse_hex);
-    let stroke = style.stroke.as_deref().and_then(parse_hex).map(|color| (color, style.stroke_width_pt.max(0.5)));
-    let opacity = if style.opacity > 0.0 { style.opacity } else { 1.0 };
-    let is_footer_artifact = matches!(object.placeholder.as_deref(), Some("footer" | "date" | "slideNumber"));
-    canvas.save();
-    if object.rotation.abs() > 0.01 {
-        let cx = object.x + object.w / 2.0;
-        let cy = object.y + object.h / 2.0;
-        let radians = object.rotation.to_radians();
-        let (sin, cos) = radians.sin_cos();
-        let (px, py) = (cx, slide_height - cy);
-        canvas.page.ops.push_str(&format!(
-            "q\n{:.5} {:.5} {:.5} {:.5} {:.2} {:.2} cm\n",
-            cos,
-            sin,
-            -sin,
-            cos,
-            px - cos * px + sin * py,
-            py - sin * px - cos * py
-        ));
-    }
-    if is_footer_artifact {
-        canvas.begin_pagination_artifact("Footer");
-    }
-    match object.kind.as_str() {
-        "ellipse" => canvas.ellipse(object.x, object.y, object.w, object.h, fill, stroke),
-        "line" | "arrow" => {
-            let line = object.line.clone().unwrap_or_default();
-            let color = fill.or(stroke.map(|(color, _)| color)).unwrap_or(Rgb(30, 41, 59));
-            let width = if style.stroke_width_pt > 0.0 { style.stroke_width_pt } else { 2.0 };
-            let x2 = object.x + line.x2;
-            let y2 = object.y + line.y2;
-            canvas.line(object.x, object.y, x2, y2, color, width, &line.dash);
-            if line.end_arrow {
-                draw_arrow_head(canvas, object.x, object.y, x2, y2, color, width);
-            }
-            if line.begin_arrow {
-                draw_arrow_head(canvas, x2, y2, object.x, object.y, color, width);
-            }
-        }
-        "rect" => {
-            if style.corner_radius_pt > 0.5 {
-                canvas.rounded_rect(object.x, object.y, object.w, object.h, style.corner_radius_pt, fill, stroke);
-            } else if fill.is_some() || stroke.is_some() {
-                if let Some(color) = fill {
-                    canvas.fill_rect(object.x, object.y, object.w, object.h, color, opacity);
-                }
-                if let Some((color, width)) = stroke {
-                    canvas.stroke_rect(object.x, object.y, object.w, object.h, color, width);
-                }
-            }
-        }
-        "image" => {
-            if let Some(image) = &object.image {
-                let bytes = image.bytes();
-                if !bytes.is_empty() {
-                    let alt = if image.alt.trim().is_empty() { None } else { Some(image.alt.as_str()) };
-                    if !is_footer_artifact {
-                        canvas.begin_marked("Figure", alt);
-                    }
-                    let crop = image
-                        .crop
-                        .as_ref()
-                        .filter(|crop| crop.left > 0.0 || crop.top > 0.0 || crop.right > 0.0 || crop.bottom > 0.0);
-                    match crop {
-                        Some(crop) => {
-                            // The object rectangle shows only the visible part;
-                            // the full picture is scaled up and shifted so that
-                            // part lands exactly on the rectangle, then clipped.
-                            let visible_w = (1.0 - crop.left - crop.right).max(0.02);
-                            let visible_h = (1.0 - crop.top - crop.bottom).max(0.02);
-                            let full_w = object.w / visible_w;
-                            let full_h = object.h / visible_h;
-                            canvas.clip_rect(object.x, object.y, object.w, object.h);
-                            canvas.image(
-                                object.x - crop.left * full_w,
-                                object.y - crop.top * full_h,
-                                full_w,
-                                full_h,
-                                &bytes,
-                                &image.mime,
-                            );
-                            canvas.restore();
-                        }
-                        None => {
-                            canvas.image(object.x, object.y, object.w, object.h, &bytes, &image.mime);
-                        }
-                    }
-                    if !is_footer_artifact {
-                        canvas.end_marked();
-                    }
-                }
-            }
-        }
-        "table" => {
-            if let Some(table) = &object.table {
-                draw_slide_table(canvas, object, table, fonts, !is_footer_artifact);
-            }
-        }
-        "chart" => {
-            if let Some(chart) = &object.chart {
-                if !is_footer_artifact {
-                    let alt = if chart.title.trim().is_empty() { Some("Chart") } else { Some(chart.title.as_str()) };
-                    canvas.begin_marked("Figure", alt);
-                }
-                draw_slide_chart(canvas, object, chart, fonts);
-                if !is_footer_artifact {
-                    canvas.end_marked();
-                }
-            }
-        }
-        _ => {}
-    }
-    let text_tag = match object.placeholder.as_deref() {
-        Some("title") => "H1",
-        Some("subtitle") => "H2",
-        _ => "P",
-    };
-    let resolved = object.placeholder.as_deref().and_then(|role| placeholder_text(role, context));
-    if let Some(frame) = &object.text {
-        let has_text = resolved.is_some()
-            || frame
-                .paragraphs
-                .iter()
-                .any(|p| !p.text.trim().is_empty() || p.runs.iter().any(|r| !r.text.trim().is_empty()));
-        if !is_footer_artifact && has_text {
-            canvas.begin_marked(text_tag, None);
-        }
-        match &resolved {
-            Some(value) => {
-                let frame = frame_with_value(frame, value);
-                draw_text_frame(canvas, object, &frame, fonts);
-            }
-            None => draw_text_frame(canvas, object, frame, fonts),
-        }
-        if !is_footer_artifact && has_text {
-            canvas.end_marked();
-        }
-    } else if let Some(value) = &resolved {
-        let frame = TextFrame {
-            paragraphs: vec![TextParagraph { text: value.clone(), ..Default::default() }],
-            ..Default::default()
-        };
-        if !is_footer_artifact && !value.trim().is_empty() {
-            canvas.begin_marked(text_tag, None);
-        }
-        draw_text_frame(canvas, object, &frame, fonts);
-        if !is_footer_artifact && !value.trim().is_empty() {
-            canvas.end_marked();
-        }
-    }
-    if is_footer_artifact {
-        canvas.end_artifact();
-    }
-    if object.rotation.abs() > 0.01 {
-        canvas.page.ops.push_str("Q\n");
-    }
-    canvas.restore();
-}
-
-fn draw_arrow_head(canvas: &mut Canvas<'_>, x1: f64, y1: f64, x2: f64, y2: f64, color: Rgb, width: f64) {
-    let angle = (y2 - y1).atan2(x2 - x1);
-    let size = (width * 4.0).max(6.0);
-    let left = (x2 - angle.cos() * size + angle.sin() * size * 0.5, y2 - angle.sin() * size - angle.cos() * size * 0.5);
-    let right =
-        (x2 - angle.cos() * size - angle.sin() * size * 0.5, y2 - angle.sin() * size + angle.cos() * size * 0.5);
-    canvas.polygon(&[(x2, y2), left, right], Some(color), None);
-}
-
-/// One laid-out line of a text frame: its words with their own styles, the
-/// line height and the left indent of the paragraph it belongs to.
-struct SlideLine {
-    words: Vec<(String, TextStyle)>,
-    height: f64,
-    indent: f64,
-}
-
-/// The paragraph-level style, before per-run overrides.
-fn slide_paragraph_style(paragraph: &TextParagraph, frame: &TextFrame) -> TextStyle {
-    let size = paragraph.size_pt.or(frame.size_pt).unwrap_or(16.0);
-    let color = paragraph
-        .color
-        .as_deref()
-        .and_then(parse_hex)
-        .or_else(|| frame.color.as_deref().and_then(parse_hex))
-        .unwrap_or(Rgb::BLACK);
-    TextStyle {
-        size_pt: size,
-        bold: paragraph.bold,
-        italic: paragraph.italic,
-        underline: paragraph.underline,
-        color,
-        ..Default::default()
-    }
-}
-
-/// One run's style: the run's own values where set, the paragraph's otherwise.
-fn slide_run_style(run: &Run, paragraph: &TextParagraph, frame: &TextFrame) -> TextStyle {
-    let mut style = slide_paragraph_style(paragraph, frame);
-    style.bold = style.bold || run.bold;
-    style.italic = style.italic || run.italic;
-    style.underline = style.underline || run.underline;
-    style.strike = run.strike;
-    style.highlight = run.highlight.as_deref().and_then(parse_hex);
-    if let Some(size) = run.size_pt {
-        style.size_pt = size;
-    }
-    if let Some(color) = run.color.as_deref().and_then(parse_hex) {
-        style.color = color;
-    }
-    style
-}
-
-fn slide_line_width(fonts: &FontSet, words: &[(String, TextStyle)]) -> f64 {
-    let mut width = 0.0;
-    for (index, (word, style)) in words.iter().enumerate() {
-        if index > 0 {
-            width += fonts.pick(style.bold).advance_pt(" ", style.size_pt);
-        }
-        width += fonts.pick(style.bold).advance_pt(word, style.size_pt);
-    }
-    width
-}
-
-fn slide_line_height(fonts: &FontSet, words: &[(String, TextStyle)], fallback: f64) -> f64 {
-    words.iter().map(|(_, style)| fonts.pick(style.bold).line_height_pt(style.size_pt, 1.2)).fold(fallback, f64::max)
-}
-
-fn draw_text_frame(canvas: &mut Canvas<'_>, object: &SlideObject, frame: &TextFrame, fonts: &FontSet) {
-    let padding = 6.0;
-    let align = if frame.align.is_empty() { "left" } else { frame.align.as_str() };
-    let valign = if frame.valign.is_empty() { "top" } else { frame.valign.as_str() };
-    let mut lines: Vec<SlideLine> = Vec::new();
-    for paragraph in &frame.paragraphs {
-        // A list level indents the paragraph; bullets keep their marker.
-        let indent = paragraph.level as f64 * 18.0;
-        let base = slide_paragraph_style(paragraph, frame);
-        let fallback_height = fonts.pick(base.bold).line_height_pt(base.size_pt, 1.2);
-        let available = (object.w - padding * 2.0 - indent).max(20.0);
-        let bullet = if paragraph.bullet && !paragraph.text.starts_with('•') { "• " } else { "" };
-        let mut words: Vec<(String, TextStyle)> = Vec::new();
-        if !bullet.is_empty() {
-            words.push((bullet.to_string(), base.clone()));
-        }
-        if paragraph.runs.is_empty() {
-            for word in paragraph.text.split_whitespace() {
-                words.push((word.to_string(), base.clone()));
-            }
-        } else {
-            for run in &paragraph.runs {
-                let style = slide_run_style(run, paragraph, frame);
-                for word in run.text.split_whitespace() {
-                    words.push((word.to_string(), style.clone()));
-                }
-            }
-        }
-        let mut current: Vec<(String, TextStyle)> = Vec::new();
-        let mut current_width = 0.0;
-        for (word, style) in words {
-            let word_width = fonts.pick(style.bold).advance_pt(&word, style.size_pt)
-                + fonts.pick(style.bold).advance_pt(" ", style.size_pt);
-            if current_width + word_width > available && !current.is_empty() {
-                let height = slide_line_height(fonts, &current, fallback_height);
-                lines.push(SlideLine { words: std::mem::take(&mut current), height, indent });
-                current_width = 0.0;
-            }
-            current_width += word_width;
-            current.push((word, style));
-        }
-        let height = slide_line_height(fonts, &current, fallback_height);
-        lines.push(SlideLine { words: current, height, indent });
-    }
-    let total_height: f64 = lines.iter().map(|line| line.height).sum();
-    let start_y = match valign {
-        "middle" => object.y + (object.h - total_height) / 2.0,
-        "bottom" => object.y + object.h - total_height - padding,
-        _ => object.y + padding,
-    };
-    let mut y = start_y;
-    for line in lines {
-        if line.words.is_empty() {
-            y += line.height;
-            continue;
-        }
-        let width = slide_line_width(fonts, &line.words);
-        let available = (object.w - padding * 2.0 - line.indent).max(20.0);
-        let x = match align {
-            "center" => object.x + padding + line.indent + (available - width) / 2.0,
-            "right" => object.x + padding + line.indent + available - width,
-            _ => object.x + padding + line.indent,
-        };
-        let mut cursor = x;
-        for (index, (word, style)) in line.words.iter().enumerate() {
-            if index > 0 {
-                cursor += fonts.pick(style.bold).advance_pt(" ", style.size_pt);
-            }
-            canvas.text(cursor, y + style.size_pt, word, style);
-            cursor += fonts.pick(style.bold).advance_pt(word, style.size_pt);
-        }
-        y += line.height;
-    }
-}
-
-fn draw_slide_table(canvas: &mut Canvas<'_>, object: &SlideObject, table: &TableData, fonts: &FontSet, tagged: bool) {
     let rows = table.rows.len().max(1);
-    let columns = table.rows.iter().map(|row| row.cells.len()).max().unwrap_or(1).max(1);
-    let cell_width = object.w / columns as f64;
-    let cell_height = object.h / rows as f64;
+    let cols = table.rows.iter().map(|r| r.cells.len()).max().unwrap_or(1).max(1);
+    let (cw, ch) = (object.w / cols as f64, object.h / rows as f64);
     if tagged && !table.rows.is_empty() {
         canvas.begin_struct("Table");
     }
-    for (row_index, row) in table.rows.iter().enumerate() {
+    for (ri, row) in table.rows.iter().enumerate() {
         if tagged {
             canvas.begin_struct("TR");
         }
-        let cell_tag = if row.header { "TH" } else { "TD" };
-        for (column_index, cell) in row.cells.iter().enumerate() {
+        let tag = if row.header { "TH" } else { "TD" };
+        for (ci, cell) in row.cells.iter().enumerate() {
             if tagged {
-                canvas.begin_struct(cell_tag);
+                canvas.begin_struct(tag);
             }
-            let x = object.x + cell_width * column_index as f64;
-            let y = object.y + cell_height * row_index as f64;
-            if let Some(background) = cell.background.as_deref().and_then(parse_hex) {
-                canvas.fill_rect(x, y, cell_width, cell_height, background, 1.0);
+            let (x, y) = (object.x + cw * ci as f64, object.y + ch * ri as f64);
+            if let Some(bg) = cell.background.as_deref().and_then(parse_hex) {
+                canvas.fill_rect(x, y, cw, ch, bg, 1.0);
             }
-            canvas.stroke_rect(x, y, cell_width, cell_height, Rgb(148, 163, 184), 0.7);
+            canvas.stroke_rect(x, y, cw, ch, Rgb(148, 163, 184), 0.7);
             let text = cell.blocks.iter().map(Block::plain_text).collect::<Vec<_>>().join(" ");
             let style = TextStyle { size_pt: 12.0, ..Default::default() };
-            let truncated = truncate_to_width(fonts, &text, &style, cell_width - 10.0);
+            let truncated = truncate_to_width(fonts, &text, &style, cw - 10.0);
             if !truncated.is_empty() {
                 if tagged {
                     canvas.begin_marked("P", None);
                 }
-                canvas.text(x + 5.0, y + cell_height / 2.0 + 4.0, &truncated, &style);
+                canvas.text(x + 5.0, y + ch / 2.0 + 4.0, &truncated, &style);
                 if tagged {
                     canvas.end_marked();
                 }
@@ -1922,14 +1516,12 @@ fn draw_slide_table(canvas: &mut Canvas<'_>, object: &SlideObject, table: &Table
     }
 }
 
-fn draw_slide_chart(canvas: &mut Canvas<'_>, object: &SlideObject, chart: &ChartData, _fonts: &FontSet) {
-    let rect = crate::pdfchart::ChartRect { x: object.x, y: object.y, w: object.w, h: object.h };
-    crate::pdfchart::draw_chart(canvas, _fonts, rect, chart, None);
-}
+pub use crate::layout_impress::{deck_to_pdf, deck_to_pdf_with_notes};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout_impress::{placeholder_text, SlideRenderContext};
 
     fn sample_document() -> TextDocument {
         let mut document = TextDocument::new_blank("Layout");

@@ -5,102 +5,104 @@ import en from "../../lib/i18n/en.json";
 
 const tMap = en as Record<string, string>;
 
-const invoke = vi.fn(async (command: string, payload?: { query?: string; matchCase?: boolean; page?: number }) => {
-  switch (command) {
-    case "app_info":
-      return { version: "8.8.0", name: "OmniOffice" };
-    case "engine_status":
-      return { pdfium: true, qpdf: true, tesseract: true };
-    case "load_settings":
-      return { theme: "dark", language: "en" };
-    case "load_recent":
-    case "office_startup_files":
-    case "office_take_launch_files":
-      return [];
-    case "file_sizes":
-      return [2048];
-    case "pdf_info":
-      return {
-        path: "C:/a.pdf",
-        fileName: "a.pdf",
-        fileSizeBytes: 2048,
-        pageCount: 2,
-        pdfVersion: "1.7",
-        encrypted: false,
-        hasTextLayer: true,
-        metadata: {},
-        pageGeometries: [
-          { page: 1, width_pt: 500, height_pt: 700, display_width_pt: 500, display_height_pt: 700, rotation: 0 },
-          { page: 2, width_pt: 500, height_pt: 700, display_width_pt: 500, display_height_pt: 700, rotation: 0 },
-        ],
-        imageCount: 0,
-        title: "",
-        author: "",
-        producer: "",
-        outline: [],
-      };
-    case "page_preview":
-      return { dataUrl: "data:image/png;base64,iVBORw0KGgo=", width: 500, height: 700 };
-    case "page_text":
-      return "Alpha on page 1 and alpha again";
-    case "pdf_list_text_runs":
-    case "pdf_reader_text_runs":
-      return [
-        {
-          page: 1,
-          index: 0,
-          text: "Alpha on page 1 and alpha again",
-          font: "F1",
-          fontSizePt: 12,
-          x: 40,
-          y: 620,
-          widthPt: 220,
-          renderMode: 0,
-          editable: true,
-          note: null,
-        },
-        {
-          page: 2,
-          index: 0,
-          text: "alpha page two",
-          font: "F1",
-          fontSizePt: 12,
-          x: 40,
-          y: 620,
-          widthPt: 110,
-          renderMode: 0,
-          editable: true,
-          note: null,
-        },
-      ];
-    case "search_document": {
-      const caseSensitive = Boolean(payload?.matchCase);
-      const q = payload?.query ?? "";
-      if (q === "Alpha" && caseSensitive) {
+const invoke = vi.fn(
+  async (command: string, payload?: { query?: string; matchCase?: boolean; page?: number }): Promise<unknown> => {
+    switch (command) {
+      case "app_info":
+        return { version: "8.8.0", name: "OmniOffice" };
+      case "engine_status":
+        return { pdfium: true, qpdf: true, tesseract: true };
+      case "load_settings":
+        return { theme: "dark", language: "en" };
+      case "load_recent":
+      case "office_startup_files":
+      case "office_take_launch_files":
+        return [];
+      case "file_sizes":
+        return [2048];
+      case "pdf_info":
+        return {
+          path: "C:/a.pdf",
+          fileName: "a.pdf",
+          fileSizeBytes: 2048,
+          pageCount: 2,
+          pdfVersion: "1.7",
+          encrypted: false,
+          hasTextLayer: true,
+          metadata: {},
+          pageGeometries: [
+            { page: 1, width_pt: 500, height_pt: 700, display_width_pt: 500, display_height_pt: 700, rotation: 0 },
+            { page: 2, width_pt: 500, height_pt: 700, display_width_pt: 500, display_height_pt: 700, rotation: 0 },
+          ],
+          imageCount: 0,
+          title: "",
+          author: "",
+          producer: "",
+          outline: [],
+        };
+      case "page_preview":
+        return { dataUrl: "data:image/png;base64,iVBORw0KGgo=", width: 500, height: 700 };
+      case "page_text":
+        return "Alpha on page 1 and alpha again";
+      case "pdf_list_text_runs":
+      case "pdf_reader_text_runs":
+        return [
+          {
+            page: 1,
+            index: 0,
+            text: "Alpha on page 1 and alpha again",
+            font: "F1",
+            fontSizePt: 12,
+            x: 40,
+            y: 620,
+            widthPt: 220,
+            renderMode: 0,
+            editable: true,
+            note: null,
+          },
+          {
+            page: 2,
+            index: 0,
+            text: "alpha page two",
+            font: "F1",
+            fontSizePt: 12,
+            x: 40,
+            y: 620,
+            widthPt: 110,
+            renderMode: 0,
+            editable: true,
+            note: null,
+          },
+        ];
+      case "search_document": {
+        const caseSensitive = Boolean(payload?.matchCase);
+        const q = payload?.query ?? "";
+        if (q === "Alpha" && caseSensitive) {
+          return {
+            query: q,
+            totalMatches: 1,
+            pagesWithMatches: 1,
+            truncated: false,
+            matches: [{ page: 1, snippet: "Alpha on page 1" }],
+          };
+        }
         return {
           query: q,
-          totalMatches: 1,
-          pagesWithMatches: 1,
+          totalMatches: 3,
+          pagesWithMatches: 2,
           truncated: false,
-          matches: [{ page: 1, snippet: "Alpha on page 1" }],
+          matches: [
+            { page: 1, snippet: "Alpha on page 1" },
+            { page: 1, snippet: "and alpha again" },
+            { page: 2, snippet: "alpha page two" },
+          ],
         };
       }
-      return {
-        query: q,
-        totalMatches: 3,
-        pagesWithMatches: 2,
-        truncated: false,
-        matches: [
-          { page: 1, snippet: "Alpha on page 1" },
-          { page: 1, snippet: "and alpha again" },
-          { page: 2, snippet: "alpha page two" },
-        ],
-      };
+      default:
+        return null;
     }
-    default:
-      return null;
-  }
-});
+  },
+);
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...(args as [string])) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
@@ -185,5 +187,76 @@ describe("Reader search highlights, navigation, themes, and rotation", () => {
     expect(pageCard().style.transform).toContain("rotate(90deg)");
     await user.click(rotateBtn);
     await waitFor(() => expect(pageCard().dataset.rotation).toBe("180"));
+  });
+
+  it("toggles two-page spread mode and cover-page pairing on wide screens", async () => {
+    window.localStorage.clear();
+    const origClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1100 });
+    try {
+      const user = userEvent.setup();
+      render(<Reader initialFiles={["C:/a.pdf"]} dragging={false} />);
+
+      const spreadBtn = await screen.findByRole("button", { name: tMap["reader.layoutSpread"] });
+      await user.click(spreadBtn);
+      await waitFor(() => expect(document.querySelector('[data-spread-row="true"]')).toBeNull());
+      const coverBtn = await screen.findByRole("button", { name: tMap["reader.coverAlone"] });
+      await user.click(coverBtn);
+      await waitFor(() => expect(document.querySelector('[data-spread-row="true"]')).not.toBeNull());
+      expect(window.localStorage.getItem("omnioffice.reader.prefs.v1")).toContain('"layoutMode":"spread"');
+    } finally {
+      if (origClientWidth) Object.defineProperty(HTMLElement.prototype, "clientWidth", origClientWidth);
+      else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      window.localStorage.clear();
+    }
+  });
+
+  it("saves quick highlight into a suggested copy while keeping signatures", async () => {
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "suggest_output") return { path: "C:/a_highlighted.pdf", token: "tok_out" };
+      if (command === "annotate_pdf") return { path: "C:/a_highlighted.pdf", pages: 2, bytesWritten: 4096 };
+      return null;
+    });
+    const { saveQuickHighlight } = await import("./reader-highlight-save");
+    const saved = await saveQuickHighlight({
+      path: "C:/a.pdf",
+      displayName: "a.pdf",
+      geometries: [
+        { page: 1, width_pt: 500, height_pt: 700, display_width_pt: 500, display_height_pt: 700, rotation: 0 },
+      ],
+      captured: {
+        page: 1,
+        pageRect: { left: 0, top: 0, width: 500, height: 700 },
+        clientRects: [{ left: 50, top: 100, width: 120, height: 14 }],
+      },
+      color: "#FDE047",
+    });
+    expect(saved.savedName).toBe("a_highlighted.pdf");
+    expect(saved.annotations).toHaveLength(1);
+    expect(invoke).toHaveBeenCalledWith(
+      "annotate_pdf",
+      expect.objectContaining({
+        request: expect.objectContaining({
+          keepSignatures: true,
+          output: { path: "tok_out", overwrite: "unique_name" },
+        }),
+      }),
+    );
+  });
+
+  it("resumes from recent lastPage when reopening a document", async () => {
+    const baseImpl = invoke.getMockImplementation();
+    const { useRecent } = await import("../../lib/store");
+    useRecent.setState({
+      entries: [{ token: "C:/a.pdf", fileName: "a.pdf", tool: "reader", timestamp: 1700000000, lastPage: 2 }],
+    });
+    try {
+      render(<Reader initialFiles={["C:/a.pdf"]} dragging={false} />);
+      await waitFor(() => expect(document.querySelector('[data-page="2"]')).not.toBeNull());
+      expect(await screen.findByText("2 / 2")).toBeInTheDocument();
+    } finally {
+      useRecent.setState({ entries: [] });
+      if (baseImpl) invoke.mockImplementation(baseImpl);
+    }
   });
 });

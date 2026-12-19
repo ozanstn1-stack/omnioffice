@@ -32,6 +32,7 @@ commands.allow = [
   "save_settings",
   "load_recent",
   "add_recent",
+  "update_recent_page",
   "clear_recent",
   "output_exists",
   "ensure_dir",

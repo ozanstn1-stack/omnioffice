@@ -282,7 +282,7 @@ fn read_shape(
             }
             let text_body = node.find_descendant("txBody");
             if let Some(text_body) = text_body {
-                let paragraphs = read_paragraphs(text_body);
+                let paragraphs = read_paragraphs(text_body, rels);
                 if paragraphs.iter().any(|paragraph| !paragraph.text.trim().is_empty()) {
                     object.text = Some(TextFrame { paragraphs, ..Default::default() });
                 }
@@ -514,7 +514,7 @@ fn run_toggle_value(properties: Option<&XmlNode>, attribute: &str, element: &str
     })
 }
 
-fn read_paragraphs(text_body: &XmlNode) -> Vec<TextParagraph> {
+fn read_paragraphs(text_body: &XmlNode, rels: &HashMap<String, String>) -> Vec<TextParagraph> {
     let mut paragraphs = Vec::new();
     for paragraph in text_body.children_named("p") {
         let properties = paragraph.child("pPr");
@@ -523,62 +523,55 @@ fn read_paragraphs(text_body: &XmlNode) -> Vec<TextParagraph> {
         let align = properties
             .and_then(|node| node.attr("algn"))
             .map(|value| match value {
-                "ctr" => "center".to_string(),
-                "r" => "right".to_string(),
-                "just" => "justify".to_string(),
-                _ => "left".to_string(),
+                "ctr" => "center".into(),
+                "r" => "right".into(),
+                "just" => "justify".into(),
+                _ => "left".into(),
             })
             .unwrap_or_default();
         let bullet = properties
             .map(|node| node.find_descendant("buChar").is_some() || node.find_descendant("buAutoNum").is_some())
             .unwrap_or(false);
-        let mut text = String::new();
-        let mut runs = Vec::new();
-        let mut bold = false;
-        let mut italic = false;
-        let mut underline = false;
-        let mut size: Option<f64> = None;
-        let mut color: Option<String> = None;
+        let (mut text, mut runs, mut bold, mut italic, mut underline) =
+            (String::new(), Vec::new(), false, false, false);
+        let (mut size, mut color): (Option<f64>, Option<String>) = (None, None);
         for child in &paragraph.children {
             if child.local_name() != "r" && child.local_name() != "fld" {
                 continue;
             }
             let run_properties = child.child("rPr");
-            let run_bold = run_properties.and_then(|node| node.attr("b")).map(|value| value == "1").unwrap_or(false);
-            let run_italic = run_properties.and_then(|node| node.attr("i")).map(|value| value == "1").unwrap_or(false);
+            let run_bold = run_properties.and_then(|n| n.attr("b")).map(|v| v == "1").unwrap_or(false);
+            let run_italic = run_properties.and_then(|n| n.attr("i")).map(|v| v == "1").unwrap_or(false);
             let run_underline = run_toggle_value(run_properties, "u", "u", "sng")
-                .map(|value| !value.eq_ignore_ascii_case("none"))
+                .map(|v| !v.eq_ignore_ascii_case("none"))
                 .unwrap_or(false);
             let run_strike = run_toggle_value(run_properties, "strike", "strike", "sngStrike")
-                .map(|value| !value.eq_ignore_ascii_case("noStrike"))
+                .map(|v| !v.eq_ignore_ascii_case("noStrike"))
                 .unwrap_or(false);
-            let run_baseline = run_properties
-                .and_then(|node| node.attr("baseline"))
-                .and_then(|value| value.parse::<f64>().ok())
-                .unwrap_or(0.0);
-            let run_size = run_properties
-                .and_then(|node| node.attr("sz"))
-                .and_then(|value| value.parse::<f64>().ok())
-                .map(|value| value / 100.0);
-            // A run fill is a direct child; looking only there keeps the
-            // highlight color from being mistaken for the text color.
+            let run_baseline =
+                run_properties.and_then(|n| n.attr("baseline")).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+            let run_size =
+                run_properties.and_then(|n| n.attr("sz")).and_then(|v| v.parse::<f64>().ok()).map(|v| v / 100.0);
             let run_color = run_properties
-                .and_then(|node| node.child("solidFill"))
-                .and_then(|fill| fill.find_descendant("srgbClr"))
-                .and_then(|color| color.attr("val"))
-                .map(|value| format!("#{value}"));
+                .and_then(|n| n.child("solidFill"))
+                .and_then(|f| f.find_descendant("srgbClr"))
+                .and_then(|c| c.attr("val"))
+                .map(|v| format!("#{v}"));
             let run_highlight = run_properties
-                .and_then(|node| node.child("highlight"))
-                .and_then(|highlight| highlight.find_descendant("srgbClr"))
-                .and_then(|color| color.attr("val"))
-                .map(|value| format!("#{value}"));
+                .and_then(|n| n.child("highlight"))
+                .and_then(|h| h.find_descendant("srgbClr"))
+                .and_then(|c| c.attr("val"))
+                .map(|v| format!("#{v}"));
             let run_font = run_properties
-                .and_then(|node| node.child("latin"))
-                .and_then(|latin| latin.attr("typeface"))
+                .and_then(|n| n.child("latin"))
+                .and_then(|l| l.attr("typeface"))
                 .map(str::trim)
-                .filter(|face| !face.is_empty())
+                .filter(|f| !f.is_empty())
                 .map(str::to_string);
-            let run_lang = run_properties.and_then(|node| node.attr("lang")).and_then(known_lang);
+            let run_lang = run_properties.and_then(|n| n.attr("lang")).and_then(known_lang);
+            let run_link = run_properties
+                .and_then(|n| n.child("hlinkClick"))
+                .and_then(|h| super::links::resolve_read_link(h, rels));
             bold |= run_bold;
             italic |= run_italic;
             underline |= run_underline;
@@ -606,6 +599,7 @@ fn read_paragraphs(text_body: &XmlNode) -> Vec<TextParagraph> {
                 superscript: run_baseline > 0.0,
                 subscript: run_baseline < 0.0,
                 lang: run_lang,
+                link: run_link,
                 ..Default::default()
             });
         }
@@ -814,7 +808,7 @@ fn scan_footer_shape(shape: &XmlNode, footer: &mut SlideFooter) -> bool {
             let text = shape
                 .find_descendant("txBody")
                 .map(|body| {
-                    read_paragraphs(body).iter().map(|paragraph| paragraph.text.clone()).collect::<Vec<_>>().join("\n")
+                    read_paragraphs(body, &HashMap::new()).iter().map(|p| p.text.clone()).collect::<Vec<_>>().join("\n")
                 })
                 .unwrap_or_default();
             let text = text.trim();
@@ -1080,7 +1074,7 @@ pub fn read_pptx(bytes: &[u8]) -> OfficeResult<DeckRead> {
                             .flat_map(|tree| tree.children.iter())
                             .filter_map(|shape| shape.find_descendant("txBody"))
                             .map(|body| {
-                                read_paragraphs(body)
+                                read_paragraphs(body, &HashMap::new())
                                     .iter()
                                     .map(|paragraph| paragraph.text.clone())
                                     .collect::<Vec<_>>()

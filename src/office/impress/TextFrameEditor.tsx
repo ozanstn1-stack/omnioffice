@@ -1,10 +1,6 @@
 /**
- * The contentEditable editing surface for one Impress text frame.
- *
- * Mirroring the Writer, the browser owns the focused paragraph's DOM while the
- * model is synchronised on every input. Each paragraph is its own
- * contentEditable so Enter can split and Backspace can merge without the
- * browser restructuring siblings; structural edits commit one undo step.
+ * ContentEditable surface for one Impress text frame (one editable per paragraph so
+ * Enter/Backspace stay isolated and structural edits commit one undo step).
  */
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import type { TextFrame, TextParagraph } from "../../lib/office-types";
@@ -37,6 +33,7 @@ export interface TextSelectionInfo {
   sizePt: number | null;
   bullet: boolean;
   level: number;
+  link: string | null;
 }
 
 /** Commands the properties toolbar sends to the active editing surface. */
@@ -183,6 +180,7 @@ export const TextFrameEditor = forwardRef<TextEditHandle, TextFrameEditorProps>(
       sizePt: format.sizePt,
       bullet: paragraph.bullet,
       level: paragraph.level,
+      link: format.link ?? null,
     });
   };
 
