@@ -95,6 +95,7 @@ pub mod textbox;
 pub mod textfont;
 pub mod textimg;
 pub mod timestamp;
+pub mod trust;
 pub mod ttfsubset;
 pub mod watermark;
 

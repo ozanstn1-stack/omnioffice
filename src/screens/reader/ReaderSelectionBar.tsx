@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type RefObject } from "react";
-import { Copy, FileText, PenLine, Sparkles } from "lucide-react";
+import { Copy, FileText, PenLine, Sparkles, StickyNote, Strikethrough, Underline } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import type { Navigate } from "../../lib/nav";
-import { QUICK_HIGHLIGHT_COLORS } from "../../lib/reader-highlight";
+import { QUICK_HIGHLIGHT_COLORS, type QuickAnnotateKind } from "../../lib/reader-highlight";
 import { useSettings, useToasts } from "../../lib/store";
 import { formatSelectionPrompt, openExcerptInWriter } from "./reader-ai-export";
 import { captureSelectionForHighlight, type CapturedHighlightSelection } from "./reader-highlight-save";
@@ -59,12 +59,19 @@ export function ReaderSelectionBar({
   path: string;
   page: number;
   onAskAi: (prompt: string) => void;
-  onQuickHighlight?: (color: string, captured: CapturedHighlightSelection) => void;
+  onQuickHighlight?: (
+    color: string,
+    captured: CapturedHighlightSelection,
+    kind?: QuickAnnotateKind,
+    text?: string,
+  ) => void;
   onNavigate?: Navigate;
 }) {
   const t = useT();
   const language = useSettings((s) => s.settings.language);
   const [selectionInfo, setSelectionInfo] = useState<ContainerSelectionInfo | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteDraft, setNoteDraft] = useState("");
 
   const syncSelection = useCallback(() => {
     setSelectionInfo(readContainerSelection(containerRef.current));
@@ -72,6 +79,8 @@ export function ReaderSelectionBar({
 
   const clearSelection = useCallback(() => {
     setSelectionInfo(null);
+    setNoteOpen(false);
+    setNoteDraft("");
     if (typeof window !== "undefined" && typeof window.getSelection === "function") {
       window.getSelection()?.removeAllRanges();
     }
@@ -95,13 +104,21 @@ export function ReaderSelectionBar({
 
   if (!selectionInfo) return null;
 
+  const fireAnnotate = (color: string, kind: QuickAnnotateKind, text?: string) => {
+    const captured = captureSelectionForHighlight(containerRef.current);
+    if (captured && onQuickHighlight) onQuickHighlight(color, captured, kind, text);
+    clearSelection();
+  };
+
   return (
     <div
       role="toolbar"
       aria-label={t("reader.selectionToolbar")}
       className="reader-selection-bar fade-in"
       style={{ top: selectionInfo.top, left: selectionInfo.left }}
-      onMouseDown={(event) => event.preventDefault()}
+      onMouseDown={(event) => {
+        if ((event.target as HTMLElement).tagName !== "INPUT") event.preventDefault();
+      }}
     >
       <button
         type="button"
@@ -124,11 +141,7 @@ export function ReaderSelectionBar({
               type="button"
               aria-label={t("reader.highlightColor", { color })}
               title={t("reader.highlightColor", { color })}
-              onClick={() => {
-                const captured = captureSelectionForHighlight(containerRef.current);
-                if (captured) onQuickHighlight(color, captured);
-                clearSelection();
-              }}
+              onClick={() => fireAnnotate(color, "highlight")}
               style={{
                 width: 14,
                 height: 14,
@@ -140,6 +153,59 @@ export function ReaderSelectionBar({
               }}
             />
           ))}
+          <button
+            type="button"
+            className="reader-selection-btn"
+            aria-label={t("reader.quickUnderline")}
+            title={t("reader.quickUnderline")}
+            onClick={() => fireAnnotate("#2563EB", "underline")}
+          >
+            <Underline size={12} aria-hidden />
+          </button>
+          <button
+            type="button"
+            className="reader-selection-btn"
+            aria-label={t("reader.quickStrike")}
+            title={t("reader.quickStrike")}
+            onClick={() => fireAnnotate("#DC2626", "strike")}
+          >
+            <Strikethrough size={12} aria-hidden />
+          </button>
+          <button
+            type="button"
+            className="reader-selection-btn"
+            aria-label={t("reader.quickNote")}
+            title={t("reader.quickNote")}
+            onClick={() => setNoteOpen((prev) => !prev)}
+          >
+            <StickyNote size={12} aria-hidden />
+          </button>
+        </span>
+      ) : null}
+
+      {noteOpen && onQuickHighlight ? (
+        <span className="flex items-center gap-1 px-1">
+          <input
+            type="text"
+            className="input input-sm"
+            style={{ width: 140, height: 22, fontSize: 11 }}
+            placeholder={t("reader.notePlaceholder")}
+            value={noteDraft}
+            onChange={(e) => setNoteDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && noteDraft.trim()) {
+                fireAnnotate("#F59E0B", "note", noteDraft.trim());
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="reader-selection-btn"
+            disabled={!noteDraft.trim()}
+            onClick={() => fireAnnotate("#F59E0B", "note", noteDraft.trim())}
+          >
+            {t("common.save")}
+          </button>
         </span>
       ) : null}
 

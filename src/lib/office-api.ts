@@ -38,8 +38,11 @@ export const saveDocument = (kind: OfficeKind, model: unknown, path: string) =>
 export const saveUnit = (kind: OfficeKind, title: string, model: unknown, path: string) =>
   call((c) => c.officeSaveUnit(kind, title, model as specta.Value, path));
 
-export const exportPdf = (kind: OfficeKind | "impress_notes", model: unknown, path: string) =>
-  call((c) => c.officeExportPdf(kind, model as specta.Value, path));
+export const exportPdf = (
+  kind: OfficeKind | "impress_notes" | "impress_handout_2" | "impress_handout_4" | "impress_handout_6",
+  model: unknown,
+  path: string,
+) => call((c) => c.officeExportPdf(kind, model as specta.Value, path));
 
 /** Exports straight to PDF/A ("2b" by default); the report says whether the file validates. */
 export const exportPdfa = (kind: OfficeKind, model: unknown, path: string, level = "2b") =>

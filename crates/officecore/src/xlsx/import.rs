@@ -308,6 +308,7 @@ fn apply_worksheet_part(
     apply_sheet_filter(&root, sheet);
     apply_validations(&root, sheet, warnings);
     apply_conditional(&root, sheet, styles, warnings);
+    sparkline::apply_sparklines(&root, sheet);
     apply_hyperlinks(zip, part, &root, sheet, warnings);
     apply_comments(zip, part, sheet, warnings);
     apply_tables(zip, part, &root, sheet, table_number, warnings);

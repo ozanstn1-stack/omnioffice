@@ -7,6 +7,7 @@
 //! macros/embedded scripts are never executed or imported.
 
 mod chart;
+mod comments_ext;
 mod package;
 mod reader;
 mod writer;

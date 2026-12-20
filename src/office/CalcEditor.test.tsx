@@ -444,7 +444,7 @@ describe("Calc data tools", () => {
     selectRange("A1:A3");
     await user.click(screen.getByRole("button", { name: "Data" }));
     await user.click(screen.getByRole("button", { name: "Text to columns" }));
-    const dialog = screen.getByRole("dialog", { name: "Text to columns" });
+    const dialog = await screen.findByRole("dialog", { name: "Text to columns" });
     expect(within(dialog).getByRole("radio", { name: "Comma" })).toBeChecked();
     const preview = within(dialog).getByRole("table", { name: "Preview" });
     expect(
@@ -481,7 +481,7 @@ describe("Calc data tools", () => {
     selectRange("A1");
     await user.click(screen.getByRole("button", { name: "Data" }));
     await user.click(screen.getByRole("button", { name: "Text to columns" }));
-    const dialog = screen.getByRole("dialog", { name: "Text to columns" });
+    const dialog = await screen.findByRole("dialog", { name: "Text to columns" });
     // The comma does not split this text at all.
     expect(within(dialog).getByRole("button", { name: "Split" })).toBeDisabled();
     await user.click(within(dialog).getByRole("radio", { name: "Semicolon" }));
@@ -512,7 +512,7 @@ describe("Calc data tools", () => {
 
     selectRange("A1");
     await user.click(screen.getByRole("button", { name: "Text to columns" }));
-    const dialog = screen.getByRole("dialog", { name: "Text to columns" });
+    const dialog = await screen.findByRole("dialog", { name: "Text to columns" });
     await user.type(within(dialog).getByRole("textbox", { name: "Custom delimiter" }), "|");
     expect(within(dialog).getByRole("radio", { name: "Other" })).toBeChecked();
     await user.click(within(dialog).getByRole("button", { name: "Split" }));
@@ -544,7 +544,7 @@ describe("Calc data tools", () => {
     selectRange("A1:B5");
     await user.click(screen.getByRole("button", { name: "Data" }));
     await user.click(screen.getByRole("button", { name: "Remove duplicates" }));
-    const dialog = screen.getByRole("dialog", { name: "Remove duplicates" });
+    const dialog = await screen.findByRole("dialog", { name: "Remove duplicates" });
     expect(within(dialog).getByRole("checkbox", { name: "Column A" })).toBeChecked();
     expect(within(dialog).getByRole("checkbox", { name: "Column B" })).toBeChecked();
     await user.click(within(dialog).getByRole("checkbox", { name: "My data has headers" }));
@@ -582,14 +582,14 @@ describe("Calc data tools", () => {
     selectRange("A1:B3");
     await user.click(screen.getByRole("button", { name: "Data" }));
     await user.click(screen.getByRole("button", { name: "Remove duplicates" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove duplicates" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove duplicates" }));
 
     let sheet = workbookOf().sheets[0];
     expect(["A1", "B1", "A2", "B2"].map((address) => cellText(sheet.cells[address]))).toEqual(["x", "1", "x", "2"]);
     expect(sheet.cells.A3).toBeUndefined();
 
     await user.click(screen.getByRole("button", { name: "Remove duplicates" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove duplicates" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove duplicates" }));
     expect(useToasts.getState().toasts.at(-1)?.title).toBe("No duplicate rows found.");
     sheet = workbookOf().sheets[0];
     expect(cellText(sheet.cells.A2)).toBe("x");

@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-react";
 import { useT } from "../../../lib/i18n";
 import type { NamedRange } from "../../../lib/office-types";
 import { Dialog } from "../../office-ui";
-import { parseAddress } from "../formula";
+import { isValidDefinedName } from "../defined-name";
 
 /**
  * Workbook- and sheet-scoped name manager.
@@ -149,12 +149,4 @@ export function NameManagerDialog({
   );
 }
 
-/**
- * Excel's rule for a legal name: it must start with a letter or underscore,
- * may contain letters, digits, dots and underscores, and must not look like a
- * cell reference (otherwise the formula parser reads `A1` as a cell).
- */
-export function isValidDefinedName(name: string): boolean {
-  if (!/^[A-Za-z_][A-Za-z0-9_.]*$/.test(name)) return false;
-  return parseAddress(name) === null;
-}
+export { isValidDefinedName };

@@ -43,6 +43,7 @@ mod layout_impress;
 mod layout_impress_notes;
 mod layout_writer_blocks;
 mod layout_writer_chart;
+mod layout_writer_wrap;
 pub mod legacy;
 pub mod mailmerge;
 pub mod model;

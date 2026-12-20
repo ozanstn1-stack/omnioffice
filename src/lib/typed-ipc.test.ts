@@ -110,7 +110,7 @@ describe("typed bindings: the ai group", () => {
   const generated = read("src/lib/generated/specta.ts");
 
   it("generates a typed wrapper for every AI command", () => {
-    expect(aiCommands.length).toBe(31);
+    expect(aiCommands.length).toBe(32);
     for (const name of aiCommands) {
       expect(generated, name).toMatch(new RegExp(`__TAURI_INVOKE(?:<[^>]*>)?\\("${name}"`));
     }
@@ -188,7 +188,7 @@ describe("typed bindings: the pdf group", () => {
   const generated = read("src/lib/generated/specta.ts");
 
   it("generates a typed wrapper for every PDF command", () => {
-    expect(pdfCommands.length).toBe(80);
+    expect(pdfCommands.length).toBe(83);
     for (const name of pdfCommands) {
       expect(generated, name).toMatch(new RegExp(`__TAURI_INVOKE(?:<[^>]*>)?\\("${name}"`));
     }

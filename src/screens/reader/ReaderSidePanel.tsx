@@ -4,16 +4,22 @@
  * narrow windows, phones and in focus mode it opens as an overlay on demand.
  */
 import { lazy, Suspense, useState, type ComponentProps } from "react";
-import { BookOpen, Sparkles, X } from "lucide-react";
-import { IconButton, Spinner } from "../../components/ui";
+import { BookmarkPlus, BookOpen, MessageSquareText, Sparkles, X } from "lucide-react";
+import { Button, IconButton, Spinner } from "../../components/ui";
 import { InfoStrip } from "../../components/files";
 import { useT } from "../../lib/i18n";
-import { clamp } from "../../lib/format";
+import { clamp, fileBaseName, uid } from "../../lib/format";
 import type { Navigate } from "../../lib/nav";
+import { suggestOutput } from "../../lib/file-tokens";
+import { useToasts } from "../../lib/store";
+import { call } from "../../lib/typed-call";
 import type { SearchResponse } from "../../lib/types";
 
 // The AI chat and selection bar are their own chunks: the Reader route has a 12 KB gzip budget.
 const ReaderAiPanel = lazy(() => import("./ReaderAiPanel").then((module) => ({ default: module.ReaderAiPanel })));
+const ReaderAnnotationsTab = lazy(() =>
+  import("./ReaderAnnotationsTab").then((module) => ({ default: module.ReaderAnnotationsTab })),
+);
 const LazyReaderQuickActions = lazy(() => import("./ReaderQuickActions"));
 const LazyReaderSelectionBar = lazy(() => import("./ReaderSelectionBar"));
 const LazyReaderSearchControls = lazy(() =>
@@ -60,7 +66,7 @@ export function ReaderQuickActions({ path, onNavigate }: { path: string; onNavig
   );
 }
 
-export type ReaderSideTab = "info" | "ai";
+export type ReaderSideTab = "info" | "annotations" | "ai";
 
 export function ReaderSidePanel({
   tab,
@@ -105,9 +111,41 @@ export function ReaderSidePanel({
   draftPrompt?: { id: number; text: string } | null;
 }) {
   const t = useT();
+  const [bookmarking, setBookmarking] = useState(false);
   // Mounted on first use, then kept mounted so the conversation survives.
   const [aiUsed, setAiUsed] = useState(tab === "ai");
   if (tab === "ai" && !aiUsed) setAiUsed(true);
+
+  const bookmarkCurrentPage = async () => {
+    if (bookmarking) return;
+    setBookmarking(true);
+    try {
+      const existing = info?.outline ?? [];
+      const title = t("reader.bookmarkTitle", { page: currentPage });
+      const entries = [
+        ...existing.map((e) => ({ title: e.title, page: e.page, depth: e.depth })),
+        { title, page: currentPage, depth: 0 },
+      ];
+      const suggestion = await suggestOutput(path, "_bookmarked");
+      const result = await call((c) =>
+        c.pdfSetOutline({
+          input: path,
+          output: { path: suggestion.token || suggestion.path, overwrite: "unique_name" },
+          entries,
+          jobId: uid("bookmark"),
+        }),
+      );
+      useToasts.getState().push({
+        kind: "success",
+        title: t("reader.bookmarkSaved", { name: fileBaseName(result.path || suggestion.path) }),
+      });
+    } catch {
+      useToasts.getState().push({ kind: "error", title: t("reader.bookmarkFailed") });
+    } finally {
+      setBookmarking(false);
+    }
+  };
+
   return (
     <aside
       className={`shrink-0 border-l overflow-y-auto flex-col gap-3 p-3 ${
@@ -120,7 +158,7 @@ export function ReaderSidePanel({
       style={{
         borderColor: "var(--border)",
         background: "var(--bg-soft)",
-        width: tab === "ai" ? "min(360px, 100%)" : "min(300px, 100%)",
+        width: tab === "ai" ? "min(360px, 100%)" : "min(310px, 100%)",
       }}
     >
       <div className="flex items-center gap-1" role="tablist">
@@ -132,6 +170,16 @@ export function ReaderSidePanel({
           onClick={() => onTab("info")}
         >
           <BookOpen size={13} /> {t("reader.panelInfo")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "annotations"}
+          title={t("reader.panelNotes")}
+          className={`btn btn-sm flex-1${tab === "annotations" ? " btn-primary" : ""}`}
+          onClick={() => onTab("annotations")}
+        >
+          <MessageSquareText size={13} /> {t("reader.panelNotes")}
         </button>
         <button
           type="button"
@@ -164,7 +212,12 @@ export function ReaderSidePanel({
           </Suspense>
         </div>
       ) : null}
-      {tab === "ai" ? null : (
+      {tab === "annotations" ? (
+        <Suspense fallback={<Spinner size={14} />}>
+          <ReaderAnnotationsTab path={path} password={password} onJumpToPage={scrollToPage} onNavigate={onNavigate} />
+        </Suspense>
+      ) : null}
+      {tab === "info" ? (
         <>
           <p className="group-label">{t("reader.jumpTo")}</p>
           <div className="flex items-center gap-2">
@@ -182,7 +235,18 @@ export function ReaderSidePanel({
             <span className="text-xs muted shrink-0">/ {pageCount}</span>
           </div>
 
-          <p className="group-label mt-2">{t("reader.bookmarks")}</p>
+          <div className="flex items-center justify-between gap-2 mt-2">
+            <p className="group-label">{t("reader.bookmarks")}</p>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<BookmarkPlus size={12} />}
+              disabled={bookmarking || pageCount === 0}
+              onClick={() => void bookmarkCurrentPage()}
+            >
+              {t("reader.bookmarkHere")}
+            </Button>
+          </div>
           {info?.outline?.length ? (
             <div className="flex flex-col gap-0.5 max-h-[260px] overflow-y-auto">
               {info.outline.map((entry, index) => (
@@ -246,7 +310,7 @@ export function ReaderSidePanel({
             ) : null}
           </div>
         </>
-      )}
+      ) : null}
     </aside>
   );
 }

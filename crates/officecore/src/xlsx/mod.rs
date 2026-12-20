@@ -36,6 +36,7 @@ mod reader;
 mod shared_write;
 mod sheet_read;
 mod sheet_write;
+mod sparkline;
 mod spill_write;
 mod styles_read;
 mod styles_write;

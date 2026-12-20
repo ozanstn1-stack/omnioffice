@@ -470,6 +470,11 @@ pub(super) fn sheet_xml(
         writer.raw("</tableParts>");
     }
 
+    let ext = sparkline::sparklines_ext_xml(sheet);
+    if !ext.is_empty() {
+        writer.raw(&ext);
+    }
+
     writer.raw("</worksheet>");
     SheetPart { xml: writer.finish(), rels, comments }
 }

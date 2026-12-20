@@ -94,6 +94,7 @@ pub struct VaultConfig {
     pub include_office: bool,
     #[cfg_attr(feature = "bindings", specta(type = specta_typescript::Number))]
     pub max_file_mb: u64,
+    pub ocr_scanned_pdfs: bool,
     pub updated_at: String,
 }
 
@@ -104,6 +105,7 @@ impl Default for VaultConfig {
             include_pdf: true,
             include_office: true,
             max_file_mb: DEFAULT_MAX_FILE_MB,
+            ocr_scanned_pdfs: false,
             updated_at: String::new(),
         }
     }
@@ -780,7 +782,7 @@ fn strip_html_tags(text: &str) -> String {
     out
 }
 
-fn pdf_extract(path: &Path, warnings: &mut WarningSink) -> ExtractedDocument {
+fn pdf_extract(path: &Path, ocr_enabled: bool, warnings: &mut WarningSink) -> ExtractedDocument {
     let mut extracted = metadata_only(path);
     if !pdfcore::render::is_available() {
         warnings.push(format!(
@@ -833,11 +835,22 @@ fn pdf_extract(path: &Path, warnings: &mut WarningSink) -> ExtractedDocument {
             text_chars += page_chars + 1;
         }
     }
+    if text.trim().is_empty() && ocr_enabled {
+        let mut ocr_warnings = Vec::new();
+        for (page, page_text) in crate::vault_ocr::extract_scanned_pdf(path, true, &mut ocr_warnings) {
+            push_location(&mut extracted.locations, format!("page {page}"), &page_text, path, warnings);
+            text.push_str(&page_text);
+            text.push('\n');
+        }
+        for warning in ocr_warnings {
+            warnings.push(warning);
+        }
+    }
     extracted.text = text;
     extracted
 }
 
-fn extract_path(path: &Path, extension: &str, warnings: &mut WarningSink) -> ExtractedDocument {
+fn extract_path(path: &Path, extension: &str, ocr_enabled: bool, warnings: &mut WarningSink) -> ExtractedDocument {
     match extension {
         "docx" | "docm" | "dotx" => match docx::read_docx_file(path) {
             Ok(read) => writer_extract(&read.document, &read.warnings, path, warnings),
@@ -932,7 +945,7 @@ fn extract_path(path: &Path, extension: &str, warnings: &mut WarningSink) -> Ext
                 metadata_only(path)
             }
         },
-        "pdf" => pdf_extract(path, warnings),
+        "pdf" => pdf_extract(path, ocr_enabled, warnings),
         _ => metadata_only(path),
     }
 }
@@ -1161,7 +1174,7 @@ pub fn scan_folders_with(
                 }
             }
             let extension = officecore::io::extension_of(path);
-            let mut extracted = extract_path(path, &extension, &mut warnings);
+            let mut extracted = extract_path(path, &extension, config.ocr_scanned_pdfs, &mut warnings);
             if extracted.title.trim().is_empty() {
                 extracted.title = officecore::io::file_stem(path);
             }
@@ -2209,6 +2222,9 @@ pub(crate) fn hybrid_search_at(
 // Tauri commands
 // ---------------------------------------------------------------------------
 
+pub(crate) fn vault_config_dir(app: &AppHandle) -> Result<PathBuf, PdfError> {
+    config_dir(app)
+}
 fn config_dir(app: &AppHandle) -> Result<PathBuf, PdfError> {
     app.path()
         .app_config_dir()
@@ -2325,6 +2341,9 @@ pub async fn vault_search(app: AppHandle, request: VaultSearchRequest) -> Result
 }
 
 /// The embedding model and whether the configured provider supports embeddings.
+pub(crate) fn hybrid_search_settings(app: &AppHandle) -> (String, bool, Option<aicore::DeepSeekClient>) {
+    hybrid_settings(app)
+}
 fn hybrid_settings(app: &AppHandle) -> (String, bool, Option<aicore::DeepSeekClient>) {
     match crate::ai::build_config(app) {
         Ok(config) => {
@@ -2496,7 +2515,7 @@ mod tests {
     }
 
     fn test_config(folders: Vec<String>) -> VaultConfig {
-        VaultConfig { folders, include_pdf: false, include_office: true, max_file_mb: 8, updated_at: String::new() }
+        VaultConfig { folders, include_pdf: false, include_office: true, max_file_mb: 8, ..VaultConfig::default() }
     }
 
     #[test]
@@ -2654,7 +2673,7 @@ mod tests {
             include_pdf: false,
             include_office: true,
             max_file_mb: 10,
-            updated_at: String::new(),
+            ..VaultConfig::default()
         };
         let saved = save_config(&base, &config).expect("save config");
         assert!(!saved.updated_at.is_empty(), "updatedAt is stamped");

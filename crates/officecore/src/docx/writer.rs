@@ -1205,46 +1205,6 @@ fn write_notes(state: &mut DocxState, document: &TextDocument, endnotes: bool) -
     Some(writer.finish())
 }
 
-/// The `word/comments.xml` part, when the document has comments.
-fn write_comments(state: &mut DocxState, document: &TextDocument) -> Option<String> {
-    if state.comment_ids.is_empty() || document.comments.is_empty() {
-        return None;
-    }
-    let mut writer = XmlWriter::new();
-    writer.declaration();
-    writer.raw(&format!("<w:comments {NS_DECL}>"));
-    for comment in &document.comments {
-        let Some(number) = state.comment_ids.get(&comment.id).copied() else { continue };
-        let date = if comment.created.is_empty() { "1970-01-01T00:00:00Z" } else { comment.created.as_str() };
-        writer.raw(&format!(
-            "<w:comment w:id=\"{number}\" w:author=\"{}\" w:date=\"{}\" w:initials=\"{}\">",
-            crate::xml::escape_attr(&comment.author),
-            crate::xml::escape_attr(date),
-            crate::xml::escape_attr(&initials(&comment.author))
-        ));
-        writer.raw("<w:p><w:pPr><w:pStyle w:val=\"CommentText\"/></w:pPr><w:r><w:annotationRef/></w:r>");
-        writer.raw(&format!(
-            "<w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
-            crate::xml::escape_text(&comment.text)
-        ));
-        for reply in &comment.replies {
-            writer.raw("<w:p><w:pPr><w:pStyle w:val=\"CommentText\"/></w:pPr>");
-            writer.raw(&format!(
-                "<w:r><w:t xml:space=\"preserve\">Re: {}: {}</w:t></w:r></w:p>",
-                crate::xml::escape_text(&reply.author),
-                crate::xml::escape_text(&reply.text)
-            ));
-        }
-        writer.raw("</w:comment>");
-    }
-    writer.raw("</w:comments>");
-    Some(writer.finish())
-}
-
-fn initials(author: &str) -> String {
-    author.split_whitespace().filter_map(|word| word.chars().next()).take(3).collect::<String>().to_uppercase()
-}
-
 pub fn write_docx(document: &TextDocument) -> OfficeResult<Vec<u8>> {
     let mut state = DocxState::new();
     let (list_starts, list_num_ids) = plan_list_numbering(document);
@@ -1330,7 +1290,9 @@ pub fn write_docx(document: &TextDocument) -> OfficeResult<Vec<u8>> {
     // note and comment has been assigned its number.
     let footnotes_xml = write_notes(&mut state, document, false);
     let endnotes_xml = write_notes(&mut state, document, true);
-    let comments_xml = write_comments(&mut state, document);
+    let comments_pair = comments_ext::write_comments_threaded(&state.comment_ids, document);
+    let comments_xml = comments_pair.as_ref().map(|(c, _)| c.clone());
+    let comments_ext_xml = comments_pair.as_ref().map(|(_, e)| e.clone());
 
     if let Some(xml) = &footnotes_xml {
         state.rels.add(
@@ -1348,13 +1310,17 @@ pub fn write_docx(document: &TextDocument) -> OfficeResult<Vec<u8>> {
         );
         let _ = xml;
     }
-    if let Some(xml) = &comments_xml {
+    if comments_xml.is_some() {
         state.rels.add(
             "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments",
             "comments.xml",
             false,
         );
-        let _ = xml;
+        state.rels.add(
+            "http://schemas.microsoft.com/office/2011/relationships/commentsExtended",
+            "commentsExtended.xml",
+            false,
+        );
     }
 
     // document.xml.rels: styles/numbering/settings first (rId1..3), then the rest.
@@ -1413,6 +1379,9 @@ pub fn write_docx(document: &TextDocument) -> OfficeResult<Vec<u8>> {
     }
     if let Some(xml) = comments_xml {
         zip.add_text("word/comments.xml", &xml);
+    }
+    if let Some(xml) = comments_ext_xml {
+        zip.add_text("word/commentsExtended.xml", &xml);
     }
     for part in &state.charts.parts {
         zip.add_text(&part.chart_path, &part.chart_xml);

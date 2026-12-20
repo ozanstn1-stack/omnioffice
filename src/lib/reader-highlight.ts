@@ -40,6 +40,8 @@ function mergeLineRects(rects: ClientRectLike[]): ClientRectLike[] {
  * Converts DOM selection client rects into PDF display-space highlight
  * annotations (origin at top-left of the visible page, measured in PDF points).
  */
+export type QuickAnnotateKind = "highlight" | "underline" | "strike" | "note";
+
 export function selectionRectsToPdfAnnotations({
   page,
   pageRect,
@@ -47,6 +49,8 @@ export function selectionRectsToPdfAnnotations({
   geometry,
   color,
   opacity = 0.35,
+  kind = "highlight",
+  text = "",
 }: {
   page: number;
   pageRect: ClientRectLike;
@@ -54,6 +58,8 @@ export function selectionRectsToPdfAnnotations({
   geometry: { display_width_pt: number; display_height_pt: number };
   color: string;
   opacity?: number;
+  kind?: QuickAnnotateKind;
+  text?: string;
 }): Annotation[] {
   if (pageRect.width < 1 || pageRect.height < 1 || geometry.display_width_pt < 1 || geometry.display_height_pt < 1) {
     return [];
@@ -74,20 +80,43 @@ export function selectionRectsToPdfAnnotations({
   }
   const scaleX = geometry.display_width_pt / pageRect.width;
   const scaleY = geometry.display_height_pt / pageRect.height;
-  return mergeLineRects(clipped).map((rect) => ({
-    kind: "highlight",
+  const rects = mergeLineRects(clipped);
+  if (kind === "note" && rects.length > 0) {
+    const first = rects[0];
+    return [
+      {
+        kind: "note",
+        page,
+        x: Number(((first.left - pageRect.left) * scaleX).toFixed(2)),
+        y: Number(((first.top - pageRect.top) * scaleY).toFixed(2)),
+        w: 22,
+        h: 22,
+        text,
+        font_size_pt: 12,
+        bold: false,
+        color,
+        opacity: 1,
+        image_path: null,
+        line_width_pt: 1,
+        x2: null,
+        y2: null,
+      },
+    ];
+  }
+  return rects.map((rect) => ({
+    kind,
     page,
     x: Number(((rect.left - pageRect.left) * scaleX).toFixed(2)),
     y: Number(((rect.top - pageRect.top) * scaleY).toFixed(2)),
     w: Number((rect.width * scaleX).toFixed(2)),
     h: Number((rect.height * scaleY).toFixed(2)),
-    text: "",
+    text,
     font_size_pt: 12,
     bold: false,
     color,
-    opacity,
+    opacity: kind === "highlight" ? opacity : 0.9,
     image_path: null,
-    line_width_pt: 1,
+    line_width_pt: 1.5,
     x2: null,
     y2: null,
   }));

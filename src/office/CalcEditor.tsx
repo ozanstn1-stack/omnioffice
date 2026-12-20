@@ -39,7 +39,6 @@ import {
 import { addressInRange } from "./calc/addresses";
 import { AI_EDIT_MAX_CHARS, useAiStatus } from "./ai/editor-ai";
 import { columnValueLines, headerContext, lastRowOfColumn, summaryCellText } from "./calc/ai-calc";
-import { SuggestFormulaDialog, SummarizeColumnDialog } from "./calc/CalcAiDialogs";
 import {
   findCircularReferences,
   invalidReferences,
@@ -94,22 +93,17 @@ import { edgeVisible, stepVisible } from "./calc/visibility";
 import { uniqueColumnName, uniqueTableName } from "./calc/table-names";
 import { CalcRibbon } from "./calc/ui/CalcRibbon";
 import { CfDecor } from "./calc/ui/CfDecor";
+import { CalcAnalyticsDialogs, renderCellSparkline } from "./calc/ui/CalcAnalyticsHost";
 import { cellTextStyle } from "./calc/ui/cell-style";
-import { ChartDialog } from "./calc/ui/ChartInsertDialog";
 import { ChartLayer } from "./calc/ui/ChartLayer";
 import { applyChartPatch } from "./calc/chart-drag";
-import { RemoveDuplicatesDialog, TextToColumnsDialog } from "./calc/ui/DataToolsDialogs";
-import { FilterDialog } from "./calc/ui/FilterDialog";
 import { FormulaAssistPopup } from "./calc/ui/FormulaAssistPopup";
 import { HeaderMenu, type HeaderMenuItem } from "./calc/ui/HeaderMenu";
-import { isValidDefinedName, NameManagerDialog } from "./calc/ui/NameManagerDialog";
+import { isValidDefinedName } from "./calc/defined-name";
 import { applyPivotEdit, type PivotEditDraft } from "./calc/pivot-core";
 import { PivotBox } from "./calc/ui/PivotPanel";
-import { PrintLayoutDialog } from "./calc/ui/PrintLayoutDialog";
-import { SortDialog } from "./calc/ui/SortDialog";
 import { SheetTabs } from "./calc/ui/SheetTabs";
 import { FindReplacePanel } from "./calc/ui/FindReplacePanel";
-import { InsertTableDialog, TablesPanel } from "./calc/ui/TablesUi";
 import { useFindReplace } from "./calc/ui/useFindReplace";
 import { useCalcUndoRedo } from "./calc/ui/useCalcUndoRedo";
 import { DEFAULT_COL_WIDTH, HEADER_HEIGHT, HEADER_WIDTH, ROW_HEIGHT } from "./calc/grid-metrics";
@@ -118,7 +112,6 @@ import { useListDropdown } from "./calc/ui/useListDropdown";
 import { useFormulaDraft } from "./calc/ui/useFormulaDraft";
 import { usePasteSpecial, type InternalClipboard } from "./calc/ui/usePasteSpecial";
 import { useVisibilityActions, type Axis } from "./calc/ui/useVisibilityActions";
-import { ValidationDialog } from "./calc/ui/ValidationDialog";
 import { useCellAnnotations } from "./calc/ui/useCellAnnotations";
 import { VisibleNotes } from "./calc/ui/NoteViews";
 import { FormulaBar } from "./calc/ui/FormulaBar";
@@ -134,6 +127,19 @@ const PivotDialog = lazy(() => import("./calc/ui/PivotDialog").then((m) => ({ de
 const ConditionalDialog = lazy(() =>
   import("./calc/ui/ConditionalDialog").then((m) => ({ default: m.ConditionalDialog })),
 );
+const loadCalcDialogs = () => import("./calc/ui/CalcDialogsBundle");
+const SuggestFormulaDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.SuggestFormulaDialog })));
+const SummarizeColumnDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.SummarizeColumnDialog })));
+const ChartDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.ChartDialog })));
+const RemoveDuplicatesDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.RemoveDuplicatesDialog })));
+const TextToColumnsDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.TextToColumnsDialog })));
+const FilterDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.FilterDialog })));
+const NameManagerDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.NameManagerDialog })));
+const PrintLayoutDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.PrintLayoutDialog })));
+const SortDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.SortDialog })));
+const InsertTableDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.InsertTableDialog })));
+const TablesPanel = lazy(() => loadCalcDialogs().then((m) => ({ default: m.TablesPanel })));
+const ValidationDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.ValidationDialog })));
 
 export { scalarToCellValue, computeWorkbookValues, applyCellEdit, shiftFormulaRows, isBlankCell };
 export { clampGridZoom, pinchGridZoom, shiftFormulaColumns, isValidDefinedName };
@@ -172,6 +178,8 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
   const [pivotEditor, setPivotEditor] = useState<"new" | PivotTable | null>(null);
   const [conditionalDialog, setConditionalDialog] = useState(false);
   const [validationDialog, setValidationDialog] = useState(false);
+  const [goalSeekOpen, setGoalSeekOpen] = useState(false);
+  const [sparklineOpen, setSparklineOpen] = useState(false);
   const [nameDialog, setNameDialog] = useState(false);
   const [printDialog, setPrintDialog] = useState(false);
   const [textToColumnsDialog, setTextToColumnsDialog] = useState(false);
@@ -1805,6 +1813,8 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
           clearTrace: () => setTrace(null),
           openConditional: () => setConditionalDialog(true),
           openValidation: () => setValidationDialog(true),
+          openGoalSeek: () => setGoalSeekOpen(true),
+          openSparkline: () => setSparklineOpen(true),
           sort: (ascending) => sortByColumn(selection.focus.col, ascending),
           openSort: openSortDialog,
           pasteSpecial: () => void pasteSpecial.open(),
@@ -1832,13 +1842,11 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
           print: () => void session.print(),
         }}
       />
-
       {!android ? formulaBar : null}
 
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
-
       {trace || selectedError ? (
         <div
           className="calc-audit-banner"
@@ -2059,6 +2067,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
                           />
                         ) : null}
                         <CfDecor format={format} t={t} />
+                        {renderCellSparkline(sheet, address, computed, width, rowLayout.heightOf(row))}
                         {errorTip ? <span className="cell-error-flag" /> : null}
                         {cell?.comment ? <span className="cell-comment-dot" /> : null}
                       </div>
@@ -2251,12 +2260,10 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
           {sheet.rowCount} × {sheet.colCount}
         </span>
       </div>
-
       {android ? formulaBar : null}
 
-      {chartDialog ? <ChartDialog onPick={addChart} onClose={() => setChartDialog(false)} /> : null}
-
       <Suspense fallback={null}>
+        {chartDialog ? <ChartDialog onPick={addChart} onClose={() => setChartDialog(false)} /> : null}
         {pivotEditor ? (
           <PivotDialog
             workbook={workbook}
@@ -2275,143 +2282,164 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
             onDelete={deleteConditional}
           />
         ) : null}
-      </Suspense>
-
-      {validationDialog ? (
-        <ValidationDialog onClose={() => setValidationDialog(false)} onApply={addValidation} />
-      ) : null}
-
-      {textToColumnsDialog ? (
-        <TextToColumnsDialog
-          texts={textToColumnsTexts()}
-          startColumn={selectionBounds.start.col}
-          holdsData={holdsData}
-          onClose={() => setTextToColumnsDialog(false)}
-          onApply={applyTextToColumns}
-        />
-      ) : null}
-
-      {duplicatesDialog ? (
-        <RemoveDuplicatesDialog
-          columns={duplicateColumns()}
-          onClose={() => setDuplicatesDialog(false)}
-          onApply={removeDuplicates}
-        />
-      ) : null}
-
-      {aiDialog?.kind === "summarize" ? (
-        <SummarizeColumnDialog
-          docId={tab.id}
-          status={aiStatus}
-          column={columnLabel(aiDialog.col)}
-          lines={aiDialog.lines}
-          onInsert={(summary) =>
-            acceptAiCell(
-              summaryCellText(summary),
-              t("ai.edit.insertedBelow", { cell: formatAddress(aiDialog.row, aiDialog.col) }),
-            )
-          }
-          onClose={() => setAiDialog(null)}
-        />
-      ) : null}
-
-      {aiDialog?.kind === "formula" ? (
-        <SuggestFormulaDialog
-          docId={tab.id}
-          status={aiStatus}
-          cell={formatAddress(aiDialog.row, aiDialog.col)}
-          headers={aiDialog.headers}
-          selection={aiDialog.selection}
-          onAccept={(formula) => acceptAiCell(formula)}
-          onClose={() => setAiDialog(null)}
-        />
-      ) : null}
-
-      {nameDialog ? (
-        <NameManagerDialog
-          names={workbook.names ?? []}
-          currentSheet={sheet.name}
-          selection={`${formatAddress(selection.anchor.row, selection.anchor.col)}:${formatAddress(selection.focus.row, selection.focus.col)}`}
-          onClose={() => setNameDialog(false)}
-          onChange={(names) => {
-            update((current) => ({ ...current, names }));
-            setNameDialog(false);
-          }}
-        />
-      ) : null}
-
-      {printDialog ? (
-        <PrintLayoutDialog
-          print={sheet.print ?? defaultPrintSettings()}
-          sheetName={sheet.name}
-          onClose={() => setPrintDialog(false)}
-          onApply={(print) => {
-            updateSheet((current) => ({ ...current, print }));
-            setPrintDialog(false);
-          }}
-        />
-      ) : null}
-
-      {sortDialog ? (
-        <SortDialog
-          columns={Array.from({ length: sortDialog.range.right - sortDialog.range.left + 1 }, (_, offset) => {
-            const index = sortDialog.range.left + offset;
-            return {
-              index,
-              letter: columnLabel(index),
-              header: toText(computed.get(formatAddress(sortDialog.range.top, index)) ?? ""),
-            };
-          })}
-          range={`${formatAddress(sortDialog.range.top, sortDialog.range.left)}:${formatAddress(sortDialog.range.bottom, sortDialog.range.right)}`}
-          defaultColumn={selection.focus.col}
-          headerGuess={sortDialog.headerGuess}
-          onClose={() => setSortDialog(null)}
-          onApply={(levels, hasHeaders) => {
-            runSort(sortDialog.range, levels, hasHeaders);
-            setSortDialog(null);
-          }}
-        />
-      ) : null}
-
-      {filterOpen ? (
-        <FilterDialog
-          draft={filterOpen}
-          onChange={setFilterOpen}
-          onApply={applyFilter}
-          onClear={() => {
-            const tableId = filterOpen.tableId;
-            updateSheet((current) => clearFilter(current, tableId));
-            setFilterOpen(null);
-          }}
-          onClose={() => setFilterOpen(null)}
-        />
-      ) : null}
-
-      {tableDialog ? (
-        <InsertTableDialog
-          defaultName={uniqueTableName(sheet.tables ?? [], `Table${(sheet.tables?.length ?? 0) + 1}`)}
+        {validationDialog ? (
+          <ValidationDialog onClose={() => setValidationDialog(false)} onApply={addValidation} />
+        ) : null}
+        <CalcAnalyticsDialogs
+          goalSeekOpen={goalSeekOpen}
+          sparklineOpen={sparklineOpen}
+          defaultCell={nameBox}
           defaultRange={`${formatAddress(selectionBounds.start.row, selectionBounds.start.col)}:${formatAddress(selectionBounds.end.row, selectionBounds.end.col)}`}
-          onClose={() => setTableDialog(false)}
-          onApply={addTable}
-        />
-      ) : null}
-
-      {tablesPanel ? (
-        <TablesPanel
-          tables={sheet.tables ?? []}
-          onClose={() => setTablesPanel(false)}
-          onInsert={() => setTableDialog(true)}
-          onJump={jumpToTable}
-          onRename={renameTable}
-          onDelete={(table) => deleteTable(table.id)}
-          onToggleTotals={(table) => patchTable(table.id, (current) => ({ ...current, hasTotals: !current.hasTotals }))}
-          onToggleBanded={(table) =>
-            patchTable(table.id, (current) => ({ ...current, bandedRows: !current.bandedRows }))
+          workbook={workbook}
+          sheet={sheet}
+          sheetIndex={sheetIndex}
+          onCloseGoalSeek={() => setGoalSeekOpen(false)}
+          onCloseSparkline={() => setSparklineOpen(false)}
+          onApplyValue={(addr, val) => {
+            const pos = parseAddress(addr);
+            if (pos) update((wb) => applyCellEdit(wb, sheetIndex, pos.row, pos.col, String(val)));
+          }}
+          onAddSparkline={(sp) =>
+            updateSheet((c) => ({
+              ...c,
+              sparklines: [...(c.sparklines ?? []).filter((s) => s.location !== sp.location), sp],
+            }))
           }
-          onAddColumn={addCalculatedColumn}
-          onFilter={(table, column) => openTableFilter(table, column)}
         />
-      ) : null}
+        {textToColumnsDialog ? (
+          <TextToColumnsDialog
+            texts={textToColumnsTexts()}
+            startColumn={selectionBounds.start.col}
+            holdsData={holdsData}
+            onClose={() => setTextToColumnsDialog(false)}
+            onApply={applyTextToColumns}
+          />
+        ) : null}
+
+        {duplicatesDialog ? (
+          <RemoveDuplicatesDialog
+            columns={duplicateColumns()}
+            onClose={() => setDuplicatesDialog(false)}
+            onApply={removeDuplicates}
+          />
+        ) : null}
+
+        {aiDialog?.kind === "summarize" ? (
+          <SummarizeColumnDialog
+            docId={tab.id}
+            status={aiStatus}
+            column={columnLabel(aiDialog.col)}
+            lines={aiDialog.lines}
+            onInsert={(summary) =>
+              acceptAiCell(
+                summaryCellText(summary),
+                t("ai.edit.insertedBelow", { cell: formatAddress(aiDialog.row, aiDialog.col) }),
+              )
+            }
+            onClose={() => setAiDialog(null)}
+          />
+        ) : null}
+
+        {aiDialog?.kind === "formula" ? (
+          <SuggestFormulaDialog
+            docId={tab.id}
+            status={aiStatus}
+            cell={formatAddress(aiDialog.row, aiDialog.col)}
+            headers={aiDialog.headers}
+            selection={aiDialog.selection}
+            onAccept={(formula) => acceptAiCell(formula)}
+            onClose={() => setAiDialog(null)}
+          />
+        ) : null}
+
+        {nameDialog ? (
+          <NameManagerDialog
+            names={workbook.names ?? []}
+            currentSheet={sheet.name}
+            selection={`${formatAddress(selection.anchor.row, selection.anchor.col)}:${formatAddress(selection.focus.row, selection.focus.col)}`}
+            onClose={() => setNameDialog(false)}
+            onChange={(names) => {
+              update((current) => ({ ...current, names }));
+              setNameDialog(false);
+            }}
+          />
+        ) : null}
+
+        {printDialog ? (
+          <PrintLayoutDialog
+            print={sheet.print ?? defaultPrintSettings()}
+            sheetName={sheet.name}
+            onClose={() => setPrintDialog(false)}
+            onApply={(print) => {
+              updateSheet((current) => ({ ...current, print }));
+              setPrintDialog(false);
+            }}
+          />
+        ) : null}
+
+        {sortDialog ? (
+          <SortDialog
+            columns={Array.from({ length: sortDialog.range.right - sortDialog.range.left + 1 }, (_, offset) => {
+              const index = sortDialog.range.left + offset;
+              return {
+                index,
+                letter: columnLabel(index),
+                header: toText(computed.get(formatAddress(sortDialog.range.top, index)) ?? ""),
+              };
+            })}
+            range={`${formatAddress(sortDialog.range.top, sortDialog.range.left)}:${formatAddress(sortDialog.range.bottom, sortDialog.range.right)}`}
+            defaultColumn={selection.focus.col}
+            headerGuess={sortDialog.headerGuess}
+            onClose={() => setSortDialog(null)}
+            onApply={(levels, hasHeaders) => {
+              runSort(sortDialog.range, levels, hasHeaders);
+              setSortDialog(null);
+            }}
+          />
+        ) : null}
+
+        {filterOpen ? (
+          <FilterDialog
+            draft={filterOpen}
+            onChange={setFilterOpen}
+            onApply={applyFilter}
+            onClear={() => {
+              const tableId = filterOpen.tableId;
+              updateSheet((current) => clearFilter(current, tableId));
+              setFilterOpen(null);
+            }}
+            onClose={() => setFilterOpen(null)}
+          />
+        ) : null}
+
+        {tableDialog ? (
+          <InsertTableDialog
+            defaultName={uniqueTableName(sheet.tables ?? [], `Table${(sheet.tables?.length ?? 0) + 1}`)}
+            defaultRange={`${formatAddress(selectionBounds.start.row, selectionBounds.start.col)}:${formatAddress(selectionBounds.end.row, selectionBounds.end.col)}`}
+            onClose={() => setTableDialog(false)}
+            onApply={addTable}
+          />
+        ) : null}
+
+        {tablesPanel ? (
+          <TablesPanel
+            tables={sheet.tables ?? []}
+            onClose={() => setTablesPanel(false)}
+            onInsert={() => setTableDialog(true)}
+            onJump={jumpToTable}
+            onRename={renameTable}
+            onDelete={(table) => deleteTable(table.id)}
+            onToggleTotals={(table) =>
+              patchTable(table.id, (current) => ({ ...current, hasTotals: !current.hasTotals }))
+            }
+            onToggleBanded={(table) =>
+              patchTable(table.id, (current) => ({ ...current, bandedRows: !current.bandedRows }))
+            }
+            onAddColumn={addCalculatedColumn}
+            onFilter={(table, column) => openTableFilter(table, column)}
+          />
+        ) : null}
+      </Suspense>
 
       {find.panel ? <FindReplacePanel panel={find.panel} /> : null}
 

@@ -1198,60 +1198,6 @@ fn read_notes(
     notes
 }
 
-/// Reads `word/comments.xml`; exported replies (which DOCX stores as extra
-/// comment paragraphs) become `replies` again.
-fn read_comments(reader: &ZipReader) -> Vec<Comment> {
-    let mut comments = Vec::new();
-    let Ok(text) = reader.read_text("word/comments.xml") else {
-        return comments;
-    };
-    let Ok(root) = parse_xml(&text) else {
-        return comments;
-    };
-    for node in root.children_named("comment") {
-        let Some(id) = node.attr_any_ns("id") else { continue };
-        let author = node.attr_any_ns("author").unwrap_or("Unknown").to_string();
-        let created = node.attr_any_ns("date").unwrap_or_default().to_string();
-        let mut paragraphs: Vec<String> = Vec::new();
-        for paragraph in node.children_named("p") {
-            let text = paragraph.deep_text();
-            let cleaned = text.trim().to_string();
-            if !cleaned.is_empty() {
-                paragraphs.push(cleaned);
-            }
-        }
-        let mut comment = Comment {
-            id: id.to_string(),
-            author: author.clone(),
-            text: String::new(),
-            created: created.clone(),
-            resolved: false,
-            modified: created,
-            replies: Vec::new(),
-        };
-        for paragraph in paragraphs {
-            if let Some(rest) = paragraph.strip_prefix("Re: ") {
-                if let Some((reply_author, reply_text)) = rest.split_once(": ") {
-                    comment.replies.push(CommentReply {
-                        author: reply_author.to_string(),
-                        text: reply_text.to_string(),
-                        created: String::new(),
-                    });
-                    continue;
-                }
-            }
-            if comment.text.is_empty() {
-                comment.text = paragraph;
-            } else {
-                comment.text.push('\n');
-                comment.text.push_str(&paragraph);
-            }
-        }
-        comments.push(comment);
-    }
-    comments
-}
-
 pub fn read_docx(bytes: &[u8]) -> OfficeResult<DocxRead> {
     let reader = ZipReader::open(bytes.to_vec())?;
     let mut warnings = Vec::new();
@@ -1286,7 +1232,7 @@ pub fn read_docx(bytes: &[u8]) -> OfficeResult<DocxRead> {
 
     document.footnotes = read_notes(&reader, "word/footnotes.xml", false, &numbering, &mut warnings);
     document.endnotes = read_notes(&reader, "word/endnotes.xml", true, &numbering, &mut warnings);
-    document.comments = read_comments(&reader);
+    document.comments = comments_ext::read_comments_threaded(&reader);
     if let Ok(text) = reader.read_text("word/settings.xml") {
         if let Ok(root) = parse_xml(&text) {
             document.track_changes = root.child("trackRevisions").is_some();

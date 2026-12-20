@@ -173,6 +173,7 @@ export const commands = {
 	 *  hard-coded assumption that only the models in `SUGGESTED_MODELS` exist.
 	 */
 	aiDiscoverModels: () => typedError<AiDiscoveredModels, PdfError>(__TAURI_INVOKE("ai_discover_models")),
+	aiAskVault: (request: VaultAskRequest_Deserialize) => typedError<VaultAskResponse_Serialize, PdfError>(__TAURI_INVOKE("ai_ask_vault", { request })),
 	/**
 	 *  Stores an AI result as Markdown plus an index entry (auto-save and the
 	 *  explicit "save to library" action both use this).
@@ -448,7 +449,7 @@ export const commands = {
 	 *  the last call, so the app can say so instead of staying silently on Home.
 	 */
 	officeTakeLaunchSkipped: () => __TAURI_INVOKE<string[]>("office_take_launch_skipped"),
-	pdfInfo: (path: string, password: string | null) => typedError<PdfInfo, PdfError>(__TAURI_INVOKE("pdf_info", { path, password })),
+	pdfInfo: (path: string, password: string | null) => typedError<PdfInfo_Serialize, PdfError>(__TAURI_INVOKE("pdf_info", { path, password })),
 	pageThumbnail: (path: string, page: number, maxWidth: number | null, password: string | null) => typedError<Thumbnail, PdfError>(__TAURI_INVOKE("page_thumbnail", { path, page, maxWidth, password })),
 	pagePreview: (path: string, page: number, maxWidth: number | null, password: string | null, format: string | null, quality: number | null) => typedError<Thumbnail, PdfError>(__TAURI_INVOKE("page_preview", { path, page, maxWidth, password, format, quality })),
 	/**
@@ -616,6 +617,9 @@ export const commands = {
 	 *  PFX/P12 file.
 	 */
 	pdfListSigningCertificates: () => typedError<CertificateSummaryDto[], PdfError>(__TAURI_INVOKE("pdf_list_signing_certificates")),
+	trustStoreList: () => typedError<TrustedRootInfo[], PdfError>(__TAURI_INVOKE("trust_store_list")),
+	trustStoreAdd: (path: string) => typedError<TrustedRootInfo, PdfError>(__TAURI_INVOKE("trust_store_add", { path })),
+	trustStoreRemove: (fingerprint: string) => typedError<boolean, PdfError>(__TAURI_INVOKE("trust_store_remove", { fingerprint })),
 	sanitizePdf: (request: SanitizeRequest_Deserialize) => typedError<SanitizeReport, PdfError>(__TAURI_INVOKE("sanitize_pdf", { request })),
 	/**
 	 *  Repairs a damaged PDF: qpdf when it is available, otherwise (Android, or
@@ -3995,7 +3999,9 @@ export type PdfFormRequest_Serialize = {
 	password: string | null,
 };
 
-export type PdfInfo = {
+export type PdfInfo = PdfInfo_Serialize | PdfInfo_Deserialize;
+
+export type PdfInfo_Deserialize = {
 	path: string,
 	fileName: string,
 	fileSizeBytes: number,
@@ -4014,6 +4020,31 @@ export type PdfInfo = {
 	 *  destination cannot be resolved carry page 0.
 	 */
 	outline: OutlineEntry[],
+	/**  Logical page labels from `/Catalog -> /PageLabels`, empty when absent. */
+	pageLabels?: string[],
+};
+
+export type PdfInfo_Serialize = {
+	path: string,
+	fileName: string,
+	fileSizeBytes: number,
+	pageCount: number,
+	pdfVersion: string,
+	encrypted: boolean,
+	hasTextLayer: boolean,
+	metadata: PdfMetadata,
+	pageGeometries: PageGeometry[],
+	imageCount: number,
+	title: string,
+	author: string,
+	producer: string,
+	/**
+	 *  Document outline (bookmarks), bounded and read-only. Entries whose
+	 *  destination cannot be resolved carry page 0.
+	 */
+	outline: OutlineEntry[],
+	/**  Logical page labels from `/Catalog -> /PageLabels`, empty when absent. */
+	pageLabels: string[],
 };
 
 export type PdfMetadata = {
@@ -5236,11 +5267,10 @@ export type SignatureInfo_Deserialize = {
 	 */
 	timestamp?: string | null,
 	algorithm: string,
-	/**
-	 *  Always `"unknown"`: there is no system trust store. A `good`
-	 *  revocation answer does not change that.
-	 */
+	/**  `"trusted"`, `"untrusted"`, or `"unknown"` when no trust store was supplied. */
 	trust: string,
+	/**  Trust-chain status of the RFC 3161 TSA token when a trust store was supplied. */
+	tsaTrusted?: boolean | null,
 	/**  Human readable notes about anything that could not be checked. */
 	notes?: string[],
 	/**
@@ -5301,11 +5331,10 @@ export type SignatureInfo_Serialize = {
 	 */
 	timestamp: string | null,
 	algorithm: string,
-	/**
-	 *  Always `"unknown"`: there is no system trust store. A `good`
-	 *  revocation answer does not change that.
-	 */
+	/**  `"trusted"`, `"untrusted"`, or `"unknown"` when no trust store was supplied. */
 	trust: string,
+	/**  Trust-chain status of the RFC 3161 TSA token when a trust store was supplied. */
+	tsaTrusted: boolean | null,
 	/**  Human readable notes about anything that could not be checked. */
 	notes: string[],
 	/**
@@ -5731,6 +5760,14 @@ export type TranslateOptions_Serialize = {
 	bilingual: boolean,
 };
 
+export type TrustedRootInfo = {
+	fingerprint: string,
+	subject: string,
+	issuer: string,
+	notAfter: string,
+	source: string,
+};
+
 export type UblInvoice = UblInvoice_Serialize | UblInvoice_Deserialize;
 
 export type UblInvoice_Deserialize = {
@@ -5948,6 +5985,66 @@ export type VatRate = {
 	until: string,
 };
 
+export type VaultAskCitation = VaultAskCitation_Serialize | VaultAskCitation_Deserialize;
+
+export type VaultAskCitation_Deserialize = {
+	documentId: string,
+	path: string,
+	fileName: string,
+	page?: number | null,
+	matchLabel: string,
+	snippet: string,
+	score: number | null,
+};
+
+export type VaultAskCitation_Serialize = {
+	documentId: string,
+	path: string,
+	fileName: string,
+	page: number | null,
+	matchLabel: string,
+	snippet: string,
+	score: number | null,
+};
+
+export type VaultAskRequest = VaultAskRequest_Serialize | VaultAskRequest_Deserialize;
+
+export type VaultAskRequest_Deserialize = {
+	question: string,
+	maxSources?: number | null,
+	folderFilter?: string | null,
+	requestId?: string | null,
+	consent?: boolean,
+	embeddingConsent?: boolean,
+};
+
+export type VaultAskRequest_Serialize = {
+	question: string,
+	maxSources: number | null,
+	folderFilter: string | null,
+	requestId: string | null,
+	consent: boolean,
+	embeddingConsent: boolean,
+};
+
+export type VaultAskResponse = VaultAskResponse_Serialize | VaultAskResponse_Deserialize;
+
+export type VaultAskResponse_Deserialize = {
+	answer: string,
+	citations: VaultAskCitation_Deserialize[],
+	usedProvider: string,
+	model: string,
+	retrievalMode: string,
+};
+
+export type VaultAskResponse_Serialize = {
+	answer: string,
+	citations: VaultAskCitation_Serialize[],
+	usedProvider: string,
+	model: string,
+	retrievalMode: string,
+};
+
 export type VaultConfig = VaultConfig_Serialize | VaultConfig_Deserialize;
 
 export type VaultConfig_Deserialize = {
@@ -5956,6 +6053,7 @@ export type VaultConfig_Deserialize = {
 	includePdf?: boolean,
 	includeOffice?: boolean,
 	maxFileMb?: number,
+	ocrScannedPdfs?: boolean,
 	updatedAt?: string,
 };
 
@@ -5965,6 +6063,7 @@ export type VaultConfig_Serialize = {
 	includePdf: boolean,
 	includeOffice: boolean,
 	maxFileMb: number,
+	ocrScannedPdfs: boolean,
 	updatedAt: string,
 };
 

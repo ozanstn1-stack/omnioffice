@@ -230,9 +230,11 @@ pub struct SignatureInfo {
     #[serde(default)]
     pub timestamp: Option<String>,
     pub algorithm: String,
-    /// Always `"unknown"`: there is no system trust store. A `good`
-    /// revocation answer does not change that.
+    /// `"trusted"`, `"untrusted"`, or `"unknown"` when no trust store was supplied.
     pub trust: String,
+    /// Trust-chain status of the RFC 3161 TSA token when a trust store was supplied.
+    #[serde(default)]
+    pub tsa_trusted: Option<bool>,
     /// Human readable notes about anything that could not be checked.
     #[serde(default)]
     pub notes: Vec<String>,
@@ -549,7 +551,7 @@ fn time_is_expired(not_after: &x509_cert::time::Time) -> bool {
     not_after.to_unix_duration().as_secs() < now
 }
 
-fn certificate_is_ca(cert: &Certificate) -> bool {
+pub(crate) fn certificate_is_ca(cert: &Certificate) -> bool {
     let extensions = match &cert.tbs_certificate.extensions {
         Some(extensions) => extensions,
         None => return false,
@@ -774,13 +776,42 @@ fn signing_moment_now() -> PdfResult<SigningMoment> {
 ///   requires the tag to be `SET OF`, not the `[0] IMPLICIT` form used inside
 ///   SignerInfo);
 /// * the signer certificate and the provided chain are embedded.
+enum SignerBackend<'a> {
+    Key(&'a KeyMaterial),
+    External(SignerAlgorithm, &'a DigestSigner<'a>),
+}
+
+impl SignerBackend<'_> {
+    fn algorithm_identifier(&self) -> Vec<u8> {
+        match self {
+            SignerBackend::Key(key) => key.algorithm_identifier(),
+            SignerBackend::External(SignerAlgorithm::RsaSha256, _) => {
+                der_sequence(&[der_oid(OID_RSA_ENCRYPTION), der_null()])
+            }
+            SignerBackend::External(SignerAlgorithm::EcdsaP256Sha256, _) => {
+                der_sequence(&[der_oid(OID_ECDSA_WITH_SHA256)])
+            }
+        }
+    }
+
+    fn sign(&self, signed_attrs_der: &[u8]) -> PdfResult<Vec<u8>> {
+        match self {
+            SignerBackend::Key(key) => key.sign(signed_attrs_der),
+            SignerBackend::External(_, signer) => {
+                let digest = Sha256::digest(signed_attrs_der);
+                signer(&digest)
+            }
+        }
+    }
+}
+
 fn build_detached_cms(
     message_digest: &[u8],
     moment: &SigningMoment,
     signer_der: &[u8],
     signer_cert: &Certificate,
     chain_der: &[Vec<u8>],
-    key: &KeyMaterial,
+    backend: &SignerBackend<'_>,
     timestamp: Option<&TimestampProvider<'_>>,
 ) -> PdfResult<Vec<u8>> {
     let digest_algorithm = der_sequence(&[der_oid(OID_SHA256)]);
@@ -790,26 +821,20 @@ fn build_detached_cms(
     let attr_message_digest =
         der_sequence(&[der_oid(OID_ATTR_MESSAGE_DIGEST), der_set_of(vec![der_octet_string(message_digest)])]);
 
-    // DER SET OF ordering: ascending by encoded bytes.
     let mut attributes = [attr_content_type, attr_signing_time, attr_message_digest];
     attributes.sort();
     let signed_attrs_content: Vec<u8> = attributes.concat();
 
-    // The bytes that are actually signed: the SET OF encoding.
     let signature_input = der_tlv(0x31, &signed_attrs_content);
-    let signature = key.sign(&signature_input)?;
+    let signature = backend.sign(&signature_input)?;
 
-    // IssuerAndSerialNumber: copy the issuer name and serial from the cert.
     let issuer_der = signer_cert.tbs_certificate.issuer.to_der().map_err(internal)?;
     let serial_der = der_tlv(0x02, signer_cert.tbs_certificate.serial_number.as_bytes());
     let sid = der_sequence(&[issuer_der, serial_der]);
 
-    // An RFC 3161 timestamp signs the signature value and travels as an
-    // unsigned attribute ([1] IMPLICIT SET OF Attribute) after the signature.
     let unsigned_attrs = match timestamp {
         Some(provider) => {
             let token = provider(&signature)?;
-            // The attribute value is the DER ContentInfo of the token.
             let attribute =
                 der_sequence(&[der_oid(crate::timestamp::OID_ATTR_TIMESTAMP_TOKEN), der_set_of(vec![token])]);
             Some(der_context(1, &attribute))
@@ -822,7 +847,7 @@ fn build_detached_cms(
         sid,
         digest_algorithm.clone(),
         der_context(0, &signed_attrs_content),
-        key.algorithm_identifier(),
+        backend.algorithm_identifier(),
         der_octet_string(&signature),
     ];
     if let Some(unsigned) = unsigned_attrs {
@@ -830,7 +855,6 @@ fn build_detached_cms(
     }
     let signer_info = der_sequence(&signer_info_parts);
 
-    // Certificates: SET OF CertificateChoices; the DER ordering applies.
     let mut certificates: Vec<Vec<u8>> = Vec::with_capacity(chain_der.len() + 1);
     certificates.push(signer_der.to_vec());
     certificates.extend(chain_der.iter().cloned());
@@ -841,7 +865,6 @@ fn build_detached_cms(
     let signed_data = der_sequence(&[
         der_integer_u64(1),
         der_set_of(vec![digest_algorithm]),
-        // EncapsulatedContentInfo { eContentType id-data } - no eContent.
         der_sequence(&[der_oid(OID_DATA)]),
         der_context(0, &certificate_set),
         der_set_of(vec![signer_info]),
@@ -1326,10 +1349,34 @@ pub fn sign_pdf(
 /// the HTTP exchange over HTTPS; `pdfcore` never performs network requests.
 pub type TimestampProvider<'a> = dyn Fn(&[u8]) -> PdfResult<Vec<u8>> + 'a;
 
-/// [`sign_pdf`] with an optional RFC 3161 timestamp provider. The provider is
-/// called with the signature value; the returned token is embedded as the
-/// `id-aa-timeStampToken` unsigned attribute. A provider failure fails the
-/// signing - a requested timestamp is never silently dropped.
+/// Algorithm of an external hardware/CNG digest signer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignerAlgorithm {
+    RsaSha256,
+    EcdsaP256Sha256,
+}
+
+/// Callback receiving a 32-byte SHA-256 digest of the CMS signedAttrs SET.
+pub type DigestSigner<'a> = dyn Fn(&[u8]) -> PdfResult<Vec<u8>> + 'a;
+
+/// Signs a PDF with an external/hardware signer (e.g. Windows CNG / smartcard)
+/// without exposing raw private key bytes to `pdfcore`.
+pub fn sign_pdf_with_signer(
+    input: &[u8],
+    cert_der: &[u8],
+    chain_der: &[Vec<u8>],
+    algorithm: SignerAlgorithm,
+    signer: &DigestSigner<'_>,
+    options: &SignOptions,
+    timestamp: Option<&TimestampProvider<'_>>,
+) -> PdfResult<Vec<u8>> {
+    let signer_cert = Certificate::from_der(cert_der)
+        .map_err(|err| PdfError::InvalidInput(format!("invalid signing certificate: {err}")))?;
+    let backend = SignerBackend::External(algorithm, signer);
+    sign_pdf_inner(input, cert_der, &signer_cert, chain_der, &backend, options, timestamp)
+}
+
+/// [`sign_pdf`] with an optional RFC 3161 timestamp provider.
 pub fn sign_pdf_with_timestamp(
     input: &[u8],
     cert_der: &[u8],
@@ -1338,14 +1385,25 @@ pub fn sign_pdf_with_timestamp(
     options: &SignOptions,
     timestamp: Option<&TimestampProvider<'_>>,
 ) -> PdfResult<Vec<u8>> {
-    // 1. Identity and key.
     let signer_cert = Certificate::from_der(cert_der)
         .map_err(|err| PdfError::InvalidInput(format!("invalid signing certificate: {err}")))?;
     let key = parse_signing_key(key_pkcs8_der)?;
     if !key_matches_certificate(&signer_cert, &key) {
         return Err(PdfError::InvalidInput("the private key does not belong to the signing certificate".into()));
     }
+    let backend = SignerBackend::Key(&key);
+    sign_pdf_inner(input, cert_der, &signer_cert, chain_der, &backend, options, timestamp)
+}
 
+fn sign_pdf_inner(
+    input: &[u8],
+    cert_der: &[u8],
+    signer_cert: &Certificate,
+    chain_der: &[Vec<u8>],
+    backend: &SignerBackend<'_>,
+    options: &SignOptions,
+    timestamp: Option<&TimestampProvider<'_>>,
+) -> PdfResult<Vec<u8>> {
     // 2. Load and validate the PDF.
     let doc = Document::load_mem(input).map_err(|err| PdfError::from_lopdf(err, None))?;
     if doc.is_encrypted() || doc.was_encrypted() {
@@ -1521,7 +1579,7 @@ pub fn sign_pdf_with_timestamp(
     hasher.update(&output[contents_end..]);
     let digest = hasher.finalize();
 
-    let cms = build_detached_cms(&digest, &moment, cert_der, &signer_cert, chain_der, &key, timestamp)?;
+    let cms = build_detached_cms(&digest, &moment, cert_der, signer_cert, chain_der, backend, timestamp)?;
     // The CMS must be a single well formed DER object; the parser here is the
     // same independent one used by verification.
     let cms_slice = der_exact_slice(&cms)
@@ -1898,6 +1956,7 @@ fn inspect_signature(pdf: &[u8], dict: &Dictionary, field_name: String) -> Inspe
         timestamp,
         algorithm,
         trust: "unknown".to_string(),
+        tsa_trusted: None,
         notes,
         revocation: RevocationInfo::default(),
     };

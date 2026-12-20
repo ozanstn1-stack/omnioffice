@@ -137,4 +137,36 @@ describe("MobileShell (v8.2.0 Android bottom-first)", () => {
     unmount();
     expect(document.documentElement.dataset.mobileDock).toBeUndefined();
   });
+
+  it("renders a vertical left navigation rail on tablet/landscape widths (600-899px)", () => {
+    const prevWidth = window.innerWidth;
+    try {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: 768 });
+      const { container } = render(
+        <MobileShell
+          icons={icons}
+          screen="home"
+          activeLabel="Home"
+          isDark={false}
+          readerImmersive={false}
+          sheetOpen={false}
+          onOpenSheet={vi.fn()}
+          onCloseSheet={vi.fn()}
+          onNavigate={vi.fn()}
+          onActivateTab={vi.fn()}
+          onCloseTab={vi.fn()}
+          onSearch={vi.fn()}
+          onToggleTheme={vi.fn()}
+        >
+          <div>Tablet body</div>
+        </MobileShell>,
+      );
+
+      expect(container.querySelector(".mobile-shell")?.getAttribute("data-layout")).toBe("tablet-rail");
+      expect(container.querySelector("nav.tablet-rail")).toBeInTheDocument();
+      expect(container.querySelector("nav.bottom-nav")).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: prevWidth });
+    }
+  });
 });

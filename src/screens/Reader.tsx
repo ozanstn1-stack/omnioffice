@@ -814,7 +814,12 @@ export function Reader({
       writeReaderPrefs({ coverAlone: next });
       return next;
     });
-  const handleQuickHighlight = (color: string, captured: CapturedHighlightSelection) => {
+  const handleQuickHighlight = (
+    color: string,
+    captured: CapturedHighlightSelection,
+    kind?: "highlight" | "underline" | "strike" | "note",
+    text?: string,
+  ) => {
     const primary = session.primary;
     if (!primary) return;
     void import("./reader/reader-highlight-save")
@@ -826,6 +831,8 @@ export function Reader({
           geometries,
           captured,
           color,
+          kind,
+          text,
         }),
       )
       .then(({ savedName }) => pushToast({ kind: "success", title: t("reader.highlightSaved", { name: savedName }) }))
@@ -923,11 +930,16 @@ export function Reader({
     );
   }
   const zoomLabel = typeof zoom === "number" ? `${Math.round(zoom * 100)}%` : t("reader.fitWidth");
+  const rawLbl = (session.info as { pageLabels?: string[] } | null)?.pageLabels?.[currentPage - 1]?.trim();
+  const pageTextLbl =
+    rawLbl && rawLbl !== String(currentPage)
+      ? `${rawLbl} (${currentPage} / ${pageCount})`
+      : `${currentPage} / ${pageCount}`;
 
   return (
     <div className="h-full flex min-h-0 relative">
       <div className="flex-1 min-w-0 flex flex-col min-h-0 relative">
-        {immersive ? <div className="reader-page-pill">{`${currentPage} / ${pageCount}`}</div> : null}
+        {immersive ? <div className="reader-page-pill">{pageTextLbl}</div> : null}
         <div
           className={`flex items-center gap-2 px-4 py-2.5 border-b shrink-0 flex-wrap${immersive ? " hidden" : ""}`}
           style={{ borderColor: "var(--border)", background: "var(--bg-soft)" }}
@@ -936,9 +948,7 @@ export function Reader({
           <span className="font-semibold text-[13.5px] truncate max-w-[220px]" title={session.primary.path}>
             {session.primary.name}
           </span>
-          <Badge tone="accent">
-            {currentPage} / {pageCount}
-          </Badge>
+          <Badge tone="accent">{pageTextLbl}</Badge>
 
           <div className="flex items-center gap-1 ml-2">
             <IconButton label={t("common.zoomOut")} onClick={() => zoomBy(0.8)}>

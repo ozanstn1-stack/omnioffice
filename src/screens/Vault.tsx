@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type * as specta from "../lib/generated/specta";
 import { commands, unwrap } from "../lib/typed-ipc";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -55,11 +55,14 @@ export type VaultIndexReport = specta.VaultIndexReport;
 export type VaultSearchHit = specta.VaultSearchHit;
 export type VaultSearchResponse = specta.VaultSearchResponse_Serialize;
 
+const VaultAskPanel = lazy(() => import("./vault/VaultAskPanel").then((m) => ({ default: m.VaultAskPanel })));
+
 const DEFAULT_CONFIG: VaultConfig = {
   folders: [],
   includePdf: true,
   includeOffice: true,
   maxFileMb: 25,
+  ocrScannedPdfs: false,
   updatedAt: "",
 };
 
@@ -490,6 +493,11 @@ export function Vault({ initialFiles }: { initialFiles?: string[] } = {}) {
                   onChange={(value) => void saveConfig({ ...config, includeOffice: value })}
                   label={t("vault.includeOffice")}
                 />
+                <Toggle
+                  checked={config.ocrScannedPdfs ?? false}
+                  onChange={(value) => void saveConfig({ ...config, ocrScannedPdfs: value })}
+                  label={t("vault.ocrScannedPdfs")}
+                />
                 <Field label={t("vault.maxFileMb")} className="max-w-[180px]">
                   <NumberInput
                     value={config.maxFileMb}
@@ -598,6 +606,15 @@ export function Vault({ initialFiles }: { initialFiles?: string[] } = {}) {
                 </div>
               </form>
             </OptionCard>
+
+            <Suspense fallback={null}>
+              <VaultAskPanel
+                folderFilter={folderFilter}
+                embeddingConsent={embeddingConsent}
+                onOpenCitation={(path) => void openFile(path)}
+                disabled={busy}
+              />
+            </Suspense>
 
             {searchError ? (
               <Card className="p-4">

@@ -87,4 +87,7 @@ commands.allow = [
   "pdf_verify_signatures",
   "pdf_verify_signatures_online",
   "pdf_list_signing_certificates",
+  "trust_store_list",
+  "trust_store_add",
+  "trust_store_remove",
 ]

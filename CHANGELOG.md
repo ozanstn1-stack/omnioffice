@@ -6,6 +6,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [9.0.0] - 2026-12-20
+
+### Added
+
+- **Vault RAG ("Kasaya Sor") & Optional Scanned-PDF OCR Indexing:** streaming `ai_ask_vault` command with `<vault_excerpt>` untrusted-data framing and `[1]` clickable citations, consent gate, lazy `VaultAskPanel`, and opt-in `ocr_scanned_pdfs` indexing capped at 25 pages per PDF.
+- **PDF Reader Review Layer, Quick Annotate & Logical Page Labels:** native PDF `/PageLabels` number-tree reader (`iv (4 / 120)`), Underline/Strike/Sticky Note quick-annotate actions (preserving signatures), one-click page bookmarking, and lazy `ReaderAnnotationsTab` with filter, search, page jump, Markdown copy, and Writer export.
+- **PDF e-İmza (Windows CNG Direct Signing) & Trust Store + TSA Chain:** cross-platform `DigestSigner` / `SignerBackend`, dependency-free X.509/PEM trust evaluation (`trusted`/`untrusted`/`unknown` + `tsa_trusted`), `#[cfg(windows)]` `NCryptSignHash` CNG fallback for hardware tokens, `trust_store_{list,add,remove}` IPC commands, and lazy `TrustStoreDrawer` in Verify.
+- **Calc Analytics (Goal Seek, Sparklines & PDF v3.1):** lazy `GoalSeekDialog` solver, `Sparkline` model + XLSX `<x14:sparklineGroups>` round-trip + SVG `SparklineCell`/`SparklineDialog`, vector sparklines and `iconSet` arrows/flags/traffic lights in PDF export, and Turkish long date formatting.
+- **Impress 2/4/6-up Handout PDF & Slide SVG/PNG Export:** `deck_to_handout_pdf` (`impress_handout_{2,4,6}`) with View tab export buttons and standalone SVG/PNG slide exporters (`slide-export.ts`).
+- **Android Tablet / Landscape Left Navigation Rail:** `TABLET_MIN_WIDTH = 600` (`600 <= width < 900`) responsive vertical left navigation rail (`data-layout="tablet-rail"`, `>= 44px` touch targets) inside `MobileShell` and `BottomNav`.
+
+### Changed
+
+- **Writer PDF `square` Image Wrap & DOCX Native Threaded Comments:** flowing paragraph narrowing beside floated `square`-wrapped images (`layout_writer_wrap.rs`) and OOXML `w14:paraId` + `word/commentsExtended.xml` (`w15:commentEx`) threaded comments round-trip with legacy `Re:` fallback (DOCX `comments` promoted to `SupportLevel::Full`).
+- **Calc Dialogs Code-Splitting:** grouped 11 rarely-used Calc dialogs into a single lazy `CalcDialogsBundle` chunk, keeping `entry` (`60.5 / 62 KB`), `CalcEditor` (`49.2 / 52 KB`), and `Reader` (`11.9 / 12 KB`) inside their route budgets (`total` raised to `605 KB` gzip).
+
 ## [8.9.0] - 2026-12-19
 
 ### Added

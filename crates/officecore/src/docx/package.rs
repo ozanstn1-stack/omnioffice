@@ -117,6 +117,10 @@ pub(super) fn content_types(
             "/word/comments.xml".into(),
             "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml",
         ));
+        overrides.push((
+            "/word/commentsExtended.xml".into(),
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml",
+        ));
     }
     for (part, mime) in overrides {
         writer.empty("Override", &[("PartName", &part), ("ContentType", mime)]);
