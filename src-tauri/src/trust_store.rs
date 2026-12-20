@@ -107,7 +107,7 @@ fn load_os_roots() -> Vec<Vec<u8>> {
                         out.push(der.to_vec());
                         prev = Some(ctx);
                     }
-                    let _ = CertCloseStore(store, 0);
+                    let _ = CertCloseStore(Some(store), 0);
                 }
             }
         }

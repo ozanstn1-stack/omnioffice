@@ -49,7 +49,7 @@ pub mod win {
     use super::ecdsa_raw_to_der;
     use pdfcore::error::{PdfError, PdfResult};
     use pdfcore::sign::{self, SignOptions, SignerAlgorithm, TimestampProvider};
-    use windows::Win32::Foundation::BOOL;
+    use windows::core::BOOL;
     use windows::Win32::Security::Cryptography::{
         CertCloseStore, CertEnumCertificatesInStore, CertFreeCertificateContext, CertOpenSystemStoreW,
         CryptAcquireCertificatePrivateKey, NCryptFreeObject, NCryptSignHash, BCRYPT_PKCS1_PADDING_INFO,
@@ -141,7 +141,7 @@ pub mod win {
                 current += 1;
             }
             if found.is_null() {
-                let _ = CertCloseStore(store, 0);
+                let _ = CertCloseStore(Some(store), 0);
                 return Err(PdfError::InvalidInput("certificate no longer exists in Windows store".into()));
             }
             let cert_der = std::slice::from_raw_parts((*found).pbCertEncoded, (*found).cbCertEncoded as usize).to_vec();
@@ -170,7 +170,7 @@ pub mod win {
             });
 
             let _ = CertFreeCertificateContext(Some(found));
-            let _ = CertCloseStore(store, 0);
+            let _ = CertCloseStore(Some(store), 0);
 
             acquired.map_err(|e| {
                 PdfError::Unsupported(format!("could not acquire CNG smartcard/non-exportable key ({e})"))
