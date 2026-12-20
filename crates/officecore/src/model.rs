@@ -1533,6 +1533,19 @@ pub struct PreservedPivot {
     pub fields: Vec<String>,
 }
 
+/// Excel-compatible in-cell sparkline (`line`, `column`, or `winLoss`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Sparkline {
+    pub location: String,
+    pub range: String,
+    /// `line` | `column` | `winLoss`
+    pub kind: String,
+    pub color: Option<String>,
+    pub negative_color: Option<String>,
+    pub show_markers: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Sheet {
@@ -1556,6 +1569,9 @@ pub struct Sheet {
     /// Pictures floating over the sheet (V3.1 XLSX import/export).
     #[serde(default)]
     pub images: Vec<SheetImage>,
+    /// In-cell sparklines (`<x14:sparklineGroups>` in XLSX).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sparklines: Vec<Sparkline>,
     pub pivot_tables: Vec<PivotTable>,
     /// Structured tables defined over this sheet.
     #[serde(default)]
@@ -1592,6 +1608,7 @@ impl Default for Sheet {
             freeze_cols: 0,
             charts: Vec::new(),
             images: Vec::new(),
+            sparklines: Vec::new(),
             pivot_tables: Vec::new(),
             tables: Vec::new(),
             conditional: Vec::new(),

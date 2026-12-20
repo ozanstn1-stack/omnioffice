@@ -4,6 +4,7 @@
 //! cancellation and engine discovery.
 
 mod ai;
+mod ai_vault;
 #[cfg(target_os = "android")]
 mod android_background;
 mod android_intent;
@@ -50,11 +51,14 @@ mod recipes;
 mod scanner;
 mod secret;
 mod sign;
+mod sign_cng;
 mod signatures;
 mod sync;
+mod trust_store;
 mod update;
 mod vault;
 mod vault_index;
+mod vault_ocr;
 mod window_events;
 #[cfg(test)]
 mod wire_contract;
@@ -326,6 +330,7 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             ai::ai_example_prompts,
             ai::ai_models,
             ai::ai_discover_models,
+            ai_vault::ai_ask_vault,
             commands::ai_library_save,
             commands::ai_library_list,
             commands::ai_library_text,
@@ -489,6 +494,9 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             sign::pdf_verify_signatures,
             sign::pdf_verify_signatures_online,
             sign::pdf_list_signing_certificates,
+            trust_store::trust_store_list,
+            trust_store::trust_store_add,
+            trust_store::trust_store_remove,
             pdf_v3::sanitize_pdf,
             pdf_v3::pdf_repair,
             pdf_v3::pdf_linearize,

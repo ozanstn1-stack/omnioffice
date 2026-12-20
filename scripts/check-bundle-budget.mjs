@@ -153,7 +153,13 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // Calc `LAMBDA` family, Impress hyperlinks/notes export, and Workbench tab
 // reordering + split presets add ~10.3 KB across lazy chunks (total measured
 // 591.7 KB gzip; `entry` 60.4 / 62 KB, and all route caps hold).
-const TOTAL_BUDGET_KB = 594;
+// Raised to 605 in 9.0.0: lazy `VaultAskPanel`, `ReaderAnnotationsTab`,
+// `TrustStoreDrawer`, grouped `CalcDialogsBundle` (Goal Seek + Sparkline
+// dialogs), Impress handout PDF controls, and Android tablet navigation rail
+// add ~11.1 KB across lazy chunks (total measured 602.8 KB gzip; `entry`
+// 61.96 / 62 KB, `CalcEditor` 49.24 / 52 KB, `Reader` 11.93 / 12 KB, and all
+// route caps hold).
+const TOTAL_BUDGET_KB = 605;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);

@@ -31,6 +31,7 @@ commands.allow = [
   "ai_example_prompts",
   "ai_models",
   "ai_discover_models",
+  "ai_ask_vault",
   "ai_library_save",
   "ai_library_list",
   "ai_library_text",

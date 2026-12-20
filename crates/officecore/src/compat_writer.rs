@@ -8,7 +8,7 @@ pub(crate) fn writer_format_capabilities(ext: &str) -> Vec<FeatureSupport> {
             feature("sections", SupportLevel::Full, "Section breaks with per-section page setup, headers and footers."),
             feature("footnotes", SupportLevel::Full, "Footnotes and endnotes round-trip."),
             feature("trackChanges", SupportLevel::Partial, "Insertions, deletions and formatting revisions round-trip; paragraph-level move revisions are simplified."),
-            feature("comments", SupportLevel::Partial, "Comments round-trip; DOCX has no native reply threading, so replies are stored as reply paragraphs."),
+            feature("comments", SupportLevel::Full, "Comments, reply threads and resolved flags round-trip via word/comments.xml and word/commentsExtended.xml (w14:paraId / w15:commentEx)."),
             feature("fields", SupportLevel::Partial, "PAGE, NUMPAGES, DATE, TIME, TITLE, AUTHOR, REF and PAGEREF are written as real fields."),
             feature("styles", SupportLevel::Full, "Based-on inheritance and next styles."),
             feature("tables", SupportLevel::Full, "Merged cells round-trip: colspans as w:gridSpan and rowspans as w:vMerge with continuation cells."),

@@ -4385,6 +4385,59 @@ body {
   white-space: nowrap;
 }
 
+/* Android tablet / landscape navigation rail (v9.0.0) */
+.tablet-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  width: 68px;
+  gap: 6px;
+  padding: calc(10px + env(safe-area-inset-top)) 4px calc(10px + env(safe-area-inset-bottom))
+    calc(4px + env(safe-area-inset-left));
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+.tablet-rail-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 58px;
+  min-height: 48px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.tablet-rail-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 28px;
+  border-radius: 999px;
+  transition: background 0.15s ease;
+}
+.tablet-rail-item[aria-current="page"] {
+  color: var(--text);
+  font-weight: 600;
+}
+.tablet-rail-item[aria-current="page"] .tablet-rail-icon {
+  background: var(--accent-weak);
+  color: var(--accent-ink);
+}
+.tablet-rail-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* C11 touch targets */
 @media (pointer: coarse) {
   .btn,

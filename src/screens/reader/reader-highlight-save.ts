@@ -3,7 +3,11 @@ import { annotatePdf } from "../../lib/api";
 import { suggestOutput } from "../../lib/file-tokens";
 import { fileBaseName, joinPath, uid } from "../../lib/format";
 import { isAndroid, publishOutputs } from "../../lib/mobile";
-import { selectionRectsToPdfAnnotations, type ClientRectLike } from "../../lib/reader-highlight";
+import {
+  selectionRectsToPdfAnnotations,
+  type ClientRectLike,
+  type QuickAnnotateKind,
+} from "../../lib/reader-highlight";
 import { call } from "../../lib/typed-call";
 import type { Annotation, PageGeometry } from "../../lib/types";
 
@@ -47,9 +51,9 @@ export function captureSelectionForHighlight(container: HTMLElement | null): Cap
 }
 
 /**
- * Persists a translucent highlight incrementally into a suggested copy so
- * capability-token security and digital signatures remain intact on both
- * desktop release builds and Android SAF.
+ * Persists a translucent highlight/underline/strike/note incrementally into a
+ * suggested copy so capability-token security and digital signatures remain
+ * intact on both desktop release builds and Android SAF.
  */
 export async function saveQuickHighlight({
   path,
@@ -58,6 +62,8 @@ export async function saveQuickHighlight({
   geometries,
   captured,
   color,
+  kind = "highlight",
+  text = "",
 }: {
   path: string;
   displayName: string;
@@ -65,6 +71,8 @@ export async function saveQuickHighlight({
   geometries: readonly PageGeometry[];
   captured: CapturedHighlightSelection;
   color: string;
+  kind?: QuickAnnotateKind;
+  text?: string;
 }): Promise<{ savedName: string; annotations: Annotation[] }> {
   const geometry = geometries.find((g) => g.page === captured.page);
   if (!geometry) throw new Error(`Missing page geometry for page ${captured.page}`);
@@ -74,6 +82,8 @@ export async function saveQuickHighlight({
     clientRects: captured.clientRects,
     geometry,
     color,
+    kind,
+    text,
   });
   if (annotations.length === 0) {
     throw new Error("No highlightable text bounds found");

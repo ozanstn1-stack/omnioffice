@@ -341,7 +341,10 @@ export function useOfficeSession(tab: OfficeTab) {
   const saveAs = useCallback(async (): Promise<string | null> => save(undefined, { forceDestination: true }), [save]);
 
   const exportPdf = useCallback(
-    async (options?: { kindOverride?: OfficeKind | "impress_notes"; suffix?: string }): Promise<string | null> => {
+    async (options?: {
+      kindOverride?: OfficeKind | "impress_notes" | "impress_handout_2" | "impress_handout_4" | "impress_handout_6";
+      suffix?: string;
+    }): Promise<string | null> => {
       const defaultFile = `${tab.title}${options?.suffix ?? ""}.pdf`;
       const exportKind = options?.kindOverride ?? tab.kind;
       let path: string | undefined,

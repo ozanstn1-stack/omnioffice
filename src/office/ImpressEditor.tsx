@@ -1700,6 +1700,9 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
               goToSlide(slideIndex);
             }}
             onExportNotes={() => void session.exportPdf({ kindOverride: "impress_notes", suffix: "_notes" })}
+            onExportHandout={(n) =>
+              void session.exportPdf({ kindOverride: `impress_handout_${n}`, suffix: `_handout_${n}up` })
+            }
           />
         ) : null}
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BadgeCheck,
   FileWarning,
@@ -130,7 +130,18 @@ function SignatureCard({ signature, index }: { signature: SignatureInfo; index: 
         ) : (
           <Badge>{t("studio.timestampNone")}</Badge>
         )}
-        <Badge tone="warn">{t("studio.trustUnknown")}</Badge>
+        {signature.trust === "trusted" ? (
+          <Badge tone="ok">{t("verify.trustTrusted")}</Badge>
+        ) : signature.trust === "untrusted" ? (
+          <Badge tone="danger">{t("verify.trustUntrusted")}</Badge>
+        ) : (
+          <Badge tone="warn">{t("studio.trustUnknown")}</Badge>
+        )}
+        {(signature as { tsaTrusted?: boolean | null }).tsaTrusted === true ? (
+          <Badge tone="ok">{t("verify.tsaTrusted")}</Badge>
+        ) : (signature as { tsaTrusted?: boolean | null }).tsaTrusted === false ? (
+          <Badge tone="warn">{t("verify.tsaUntrusted")}</Badge>
+        ) : null}
       </div>
       <div className="mt-3">
         <RevocationStatus revocation={signature.revocation} />
@@ -184,6 +195,10 @@ function SignatureCard({ signature, index }: { signature: SignatureInfo; index: 
  * `pdf_verify_signatures` command; the online revocation check is opt-in and
  * reported separately from trust.
  */
+const TrustStoreDrawer = lazy(() =>
+  import("./security/TrustStoreDrawer").then((m) => ({ default: m.TrustStoreDrawer })),
+);
+
 export function VerifyScreen({ initialFiles = [], dragging = false }: { initialFiles?: string[]; dragging?: boolean }) {
   const t = useT();
   const session = useTool({ suffix: "_verified", accept: "pdf", loadInfo: false, initialPaths: initialFiles });
@@ -193,6 +208,7 @@ export function VerifyScreen({ initialFiles = [], dragging = false }: { initialF
   const [error, setError] = useState<string | null>(null);
   const [onlineError, setOnlineError] = useState<string | null>(null);
   const [online, setOnline] = useState(false);
+  const [trustOpen, setTrustOpen] = useState(false);
   const request = useRef(0);
 
   const primaryPath = session.primary?.path ?? null;
@@ -245,13 +261,28 @@ export function VerifyScreen({ initialFiles = [], dragging = false }: { initialF
       title={t("verify.title")}
       subtitle={t("verify.subtitle")}
       actions={
-        primaryPath ? (
-          <Button variant="ghost" icon={<FolderOpen size={16} />} onClick={() => void session.pickFiles()}>
-            {t("verify.changeFile")}
+        <div className="row">
+          <Button variant="ghost" icon={<ShieldCheck size={15} />} onClick={() => setTrustOpen((v) => !v)}>
+            {t("verify.trustStoreButton")}
           </Button>
-        ) : null
+          {primaryPath ? (
+            <Button variant="ghost" icon={<FolderOpen size={16} />} onClick={() => void session.pickFiles()}>
+              {t("verify.changeFile")}
+            </Button>
+          ) : null}
+        </div>
       }
     >
+      {trustOpen ? (
+        <Suspense fallback={null}>
+          <TrustStoreDrawer
+            onClose={() => setTrustOpen(false)}
+            onChanged={() => {
+              if (primaryPath) void run("offline");
+            }}
+          />
+        </Suspense>
+      ) : null}
       {!primaryPath ? (
         <Card>
           <DropZone

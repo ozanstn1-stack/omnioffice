@@ -152,3 +152,89 @@ fn draw_notes_section(
     }
     canvas.end_marked();
 }
+
+/// Renders a multi-slide A4 handout PDF with `2`, `4`, or `6` slides per page.
+/// Mode `2` draws ruled note lines beside each slide.
+pub fn deck_to_handout_pdf(deck: &Deck, slides_per_page: u8) -> Vec<u8> {
+    let fonts = FontSet::new();
+    let per_page = match slides_per_page {
+        2 => 2usize,
+        6 => 6usize,
+        _ => 4usize,
+    };
+    let width = deck.size.width_pt.max(200.0);
+    let height = deck.size.height_pt.max(150.0);
+    let (page_w, page_h, margin, gap) = (595.0, 842.0, 32.0, 18.0);
+    let (cols, rows) = match per_page {
+        2 => (1usize, 2usize),
+        6 => (2usize, 3usize),
+        _ => (2usize, 2usize),
+    };
+    let visible: Vec<(usize, &Slide)> = deck.slides.iter().enumerate().filter(|(_, s)| !s.hidden).collect();
+    let mut pages = Vec::new();
+    let mut outlines = Vec::new();
+
+    for (sheet_idx, chunk) in visible.chunks(per_page).enumerate() {
+        let mut sheet = Canvas::new(page_w, page_h, &fonts);
+        let cell_w = (page_w - margin * 2.0 - gap * (cols as f64 - 1.0)) / cols as f64;
+        let cell_h = (page_h - margin * 2.0 - gap * (rows as f64 - 1.0) - 14.0) / rows as f64;
+        outlines.push(OutlineItem {
+            title: format!("Handout Page {}", sheet_idx + 1),
+            page_index: sheet_idx,
+            y_pt: 0.0,
+            depth: 0,
+        });
+        for (slot, &(slide_idx, slide)) in chunk.iter().enumerate() {
+            let col = slot % cols;
+            let row = slot / cols;
+            let cx = margin + col as f64 * (cell_w + gap);
+            let cy = margin + row as f64 * (cell_h + gap);
+            let slide_num = slide_idx + 1;
+            let slot_w = if per_page == 2 { cell_w * 0.62 } else { cell_w };
+            let slot_h = cell_h - 14.0;
+            let scale = (slot_w / width).min(slot_h / height);
+            let (bw, bh) = (width * scale, height * scale);
+            let ox = cx + (slot_w - bw) / 2.0;
+            let oy = cy + (slot_h - bh) / 2.0;
+
+            let mut sc = Canvas::new(width, height, &fonts);
+            let bg = slide.background.as_deref().and_then(parse_hex).unwrap_or_else(|| theme_background(deck));
+            sc.fill_rect(0.0, 0.0, width, height, bg, 1.0);
+            let objects = collect_slide_objects(deck, slide);
+            let context = SlideRenderContext { slide_number: slide_num as u32, footer: deck.footer.as_ref() };
+            let mut dummy = Vec::new();
+            for obj in &objects {
+                draw_slide_object(&mut sc, obj, height, &fonts, &context, &mut dummy);
+            }
+            let built = sc.finish();
+            sheet.page.ops.push_str(&format!("q\n{scale:.5} 0 0 {scale:.5} {ox:.2} {:.2} cm\n", page_h - oy - bh));
+            sheet.page.ops.push_str(&built.ops);
+            sheet.page.ops.push_str("Q\n");
+            sheet.page.images.extend(built.images);
+            sheet.stroke_rect(ox, oy, bw, bh, Rgb(148, 163, 184), 0.75);
+            sheet.text(
+                ox,
+                oy + bh + 10.0,
+                &format!("Slide {slide_num}"),
+                &TextStyle { size_pt: 8.5, color: Rgb(100, 116, 139), ..Default::default() },
+            );
+            if per_page == 2 {
+                let lx = cx + slot_w + 16.0;
+                let rx = cx + cell_w;
+                for line_i in 0..8 {
+                    let ly = oy + 22.0 + line_i as f64 * 26.0;
+                    if ly <= oy + bh {
+                        sheet.line(lx, ly, rx, ly, Rgb(203, 213, 225), 0.6, "solid");
+                    }
+                }
+            }
+        }
+        pages.push(sheet.finish());
+    }
+    if pages.is_empty() {
+        let mut canvas = Canvas::new(page_w, page_h, &fonts);
+        canvas.text(40.0, 60.0, "Empty presentation", &TextStyle { size_pt: 18.0, ..Default::default() });
+        pages.push(canvas.finish());
+    }
+    write_pdf_with_outlines(&pages, &fonts, &deck.title, "tr-TR", &outlines)
+}

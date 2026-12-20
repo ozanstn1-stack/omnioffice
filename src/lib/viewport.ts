@@ -13,6 +13,14 @@ import { useEffect, useState } from "react";
 /** Window width below which the phone shell is used (matches App.tsx). */
 export const NARROW_BREAKPOINT = 900;
 
+/** Minimum width at which the narrow shell switches from bottom tabs to a left tablet rail. */
+export const TABLET_MIN_WIDTH = 600;
+
+/** True when a viewport is in the tablet / landscape-phone band (`600 <= width < 900`). */
+export function isTabletViewport(width: number): boolean {
+  return width >= TABLET_MIN_WIDTH && width < NARROW_BREAKPOINT;
+}
+
 /** True on a phone-sized window; updates when the window is resized. */
 export function useNarrowLayout(): boolean {
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.innerWidth < NARROW_BREAKPOINT);
@@ -23,6 +31,18 @@ export function useNarrowLayout(): boolean {
     return () => window.removeEventListener("resize", update);
   }, []);
   return narrow;
+}
+
+/** True when the compact shell should render the left navigation rail (tablet / landscape). */
+export function useTabletLayout(): boolean {
+  const [tablet, setTablet] = useState(() => typeof window !== "undefined" && isTabletViewport(window.innerWidth));
+  useEffect(() => {
+    const update = () => setTablet(isTabletViewport(window.innerWidth));
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return tablet;
 }
 
 /**

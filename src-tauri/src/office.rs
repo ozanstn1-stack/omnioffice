@@ -801,6 +801,9 @@ pub fn export_pdf(kind: &str, model: Value, path: &Path) -> Result<SaveDocument,
         "calc" => layout::workbook_to_pdf(&workbook_from_value(model)?, 20),
         "impress" => layout::deck_to_pdf(&deck_from_value(model)?),
         "impress_notes" => layout::deck_to_pdf_with_notes(&deck_from_value(model)?, true),
+        "impress_handout_2" => layout::deck_to_handout_pdf(&deck_from_value(model)?, 2),
+        "impress_handout_4" => layout::deck_to_handout_pdf(&deck_from_value(model)?, 4),
+        "impress_handout_6" => layout::deck_to_handout_pdf(&deck_from_value(model)?, 6),
         other => return Err(payload(OfficeError::invalid(format!("Cannot export {other} to PDF.")))),
     };
     officecore::io::write_atomic(path, &bytes).map_err(payload)?;

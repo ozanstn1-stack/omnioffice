@@ -6,7 +6,7 @@ import { MobileToolsSheet } from "./mobile-tools-sheet";
 import { MobileTabGrid } from "./mobile-tab-grid";
 import { IconButton } from "./ui";
 import { useT } from "../lib/i18n";
-import { useKeyboardOpen } from "../lib/viewport";
+import { useKeyboardOpen, useTabletLayout } from "../lib/viewport";
 import { useWorkbench, type WorkbenchTab } from "../lib/workbench-store";
 import type { Navigate, ScreenId } from "../lib/nav";
 
@@ -53,6 +53,7 @@ export function MobileShell({
 }: MobileShellProps) {
   const t = useT();
   const keyboardOpen = useKeyboardOpen();
+  const tablet = useTabletLayout();
   const tabs = useWorkbench((s) => s.tabs);
   const activeTabId = useWorkbench((s) => s.activeTabId);
   const [uncontrolledTabsOpen, setUncontrolledTabsOpen] = useState(false);
@@ -85,59 +86,68 @@ export function MobileShell({
   };
 
   return (
-    <div className="mobile-shell flex flex-col h-full" style={{ background: "var(--bg)" }}>
-      <header className={`mobile-bar${readerImmersive ? " hidden" : ""}`}>
-        {isRoot ? (
-          <BrandMark size={26} className="shrink-0" />
-        ) : (
-          <IconButton label={t("workbench.back")} onClick={() => window.history.back()}>
-            <ArrowLeft size={18} />
-          </IconButton>
-        )}
-        <p className="font-bold text-[16px] truncate flex-1">{activeLabel}</p>
-        {screen === "home" || screen === "tools" ? (
-          <button type="button" className="mobile-scan-pill" onClick={() => onNavigate("scanner")}>
-            <ScanLine size={14} aria-hidden />
-            <span>{t("mobile.scanNow")}</span>
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="mobile-tabs-btn"
-          aria-label={t("mobile.tabsButton", { count: tabs.length })}
-          title={t("mobile.tabsButton", { count: tabs.length })}
-          onClick={openTabs}
-        >
-          {tabs.length}
-        </button>
-        <IconButton label={t("settings.theme")} onClick={onToggleTheme}>
-          {isDark ? <Sun size={16} /> : <Moon size={16} />}
-        </IconButton>
-      </header>
-
-      <main className={`flex-1 min-w-0 relative overflow-hidden${readerImmersive ? " immersive-main" : ""}`}>
-        {children}
-      </main>
-
-      {showThumbOmnibar ? (
-        <div className="mobile-thumb-dock">
-          <button type="button" className="mobile-thumb-search" onClick={onSearch}>
-            <Search size={16} aria-hidden />
-            <span className="truncate">{t("mobile.thumbSearch")}</span>
-          </button>
+    <div
+      className={`mobile-shell flex ${tablet ? "flex-row tablet-shell" : "flex-col"} h-full`}
+      data-layout={tablet ? "tablet-rail" : "phone-bottom"}
+      style={{ background: "var(--bg)" }}
+    >
+      {tablet && !readerImmersive ? (
+        <BottomNav screen={screen} onNavigate={onNavigate} onMore={onOpenSheet} variant="rail" />
+      ) : null}
+      <div className="flex flex-col flex-1 min-w-0 h-full">
+        <header className={`mobile-bar${readerImmersive ? " hidden" : ""}`}>
+          {isRoot ? (
+            <BrandMark size={26} className="shrink-0" />
+          ) : (
+            <IconButton label={t("workbench.back")} onClick={() => window.history.back()}>
+              <ArrowLeft size={18} />
+            </IconButton>
+          )}
+          <p className="font-bold text-[16px] truncate flex-1">{activeLabel}</p>
+          {screen === "home" || screen === "tools" ? (
+            <button type="button" className="mobile-scan-pill" onClick={() => onNavigate("scanner")}>
+              <ScanLine size={14} aria-hidden />
+              <span>{t("mobile.scanNow")}</span>
+            </button>
+          ) : null}
           <button
             type="button"
-            className="mobile-thumb-fab"
-            aria-label={t("mobile.quickCreate")}
-            title={t("mobile.quickCreate")}
-            onClick={onOpenSheet}
+            className="mobile-tabs-btn"
+            aria-label={t("mobile.tabsButton", { count: tabs.length })}
+            title={t("mobile.tabsButton", { count: tabs.length })}
+            onClick={openTabs}
           >
-            <Plus size={18} aria-hidden />
+            {tabs.length}
           </button>
-        </div>
-      ) : null}
+          <IconButton label={t("settings.theme")} onClick={onToggleTheme}>
+            {isDark ? <Sun size={16} /> : <Moon size={16} />}
+          </IconButton>
+        </header>
 
-      {readerImmersive ? null : <BottomNav screen={screen} onNavigate={onNavigate} onMore={onOpenSheet} />}
+        <main className={`flex-1 min-w-0 relative overflow-hidden${readerImmersive ? " immersive-main" : ""}`}>
+          {children}
+        </main>
+
+        {showThumbOmnibar ? (
+          <div className="mobile-thumb-dock">
+            <button type="button" className="mobile-thumb-search" onClick={onSearch}>
+              <Search size={16} aria-hidden />
+              <span className="truncate">{t("mobile.thumbSearch")}</span>
+            </button>
+            <button
+              type="button"
+              className="mobile-thumb-fab"
+              aria-label={t("mobile.quickCreate")}
+              title={t("mobile.quickCreate")}
+              onClick={onOpenSheet}
+            >
+              <Plus size={18} aria-hidden />
+            </button>
+          </div>
+        ) : null}
+
+        {readerImmersive || tablet ? null : <BottomNav screen={screen} onNavigate={onNavigate} onMore={onOpenSheet} />}
+      </div>
 
       <MobileToolsSheet open={sheetOpen} icons={icons} screen={screen} onClose={onCloseSheet} onPick={pickFromSheet} />
       <MobileTabGrid

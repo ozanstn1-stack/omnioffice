@@ -478,6 +478,7 @@ struct Renderer<'a> {
     bookmark_anchors: std::collections::HashMap<String, (usize, f64)>,
     /// Bookmark anchors resolved in the previous pass (for `#bookmark` links).
     known_bookmark_anchors: std::collections::HashMap<String, (usize, f64)>,
+    float_exclusion: Option<crate::layout_writer_wrap::FloatExclusion>,
     /// Block index -> `(page_index, y_pt)` anchor collected during this pass.
     block_anchors: std::collections::HashMap<usize, (usize, f64)>,
     /// Block anchors resolved in the previous pass (for TOC `#__block_N` links).
@@ -558,6 +559,7 @@ impl<'a> Renderer<'a> {
             outlines: Vec::new(),
             section,
             section_first_page: true,
+            float_exclusion: None,
             current_block: 0,
             bookmark_pages: std::collections::HashMap::new(),
             known_bookmark_pages,
@@ -889,6 +891,7 @@ impl<'a> Renderer<'a> {
 
     /// Moves to the next column or starts a new page.
     fn next_column(&mut self) {
+        self.float_exclusion = None;
         if self.column + 1 < self.columns() {
             self.column += 1;
             self.y = self.top;
@@ -949,13 +952,23 @@ impl<'a> Renderer<'a> {
             self.y += space_before;
         }
 
+        let mut wrap_shift = 0.0;
+        let mut wrap_avail = available;
+        if let Some(ex) = self.float_exclusion {
+            if let Some((shift, narrowed)) = ex.line_adjustment(self.y, available) {
+                wrap_shift = shift;
+                wrap_avail = narrowed;
+            } else {
+                self.float_exclusion = None;
+            }
+        }
         let struct_tag = paragraph_struct_tag(props);
         let h_level = heading_level(props);
         let mut heading_anchor: Option<(usize, f64)> = None;
         let mut marked_open = false;
         let fonts = self.fonts;
         for (segment_index, segment) in segments.iter().enumerate() {
-            let lines = break_line(fonts, segment, available, &base.align, &props.tabs);
+            let lines = break_line(fonts, segment, wrap_avail, &base.align, &props.tabs);
             for line in lines {
                 let marker_width = list_marker
                     .as_ref()
@@ -963,6 +976,7 @@ impl<'a> Renderer<'a> {
                     .unwrap_or(0.0);
                 let left = self.column_x(self.column)
                     + indent_left
+                    + wrap_shift
                     + if first_line { base.first_line_pt.max(0.0) } else { 0.0 };
                 let line_height = line.height * line_spacing;
                 if self.remaining() < line_height {
@@ -971,6 +985,8 @@ impl<'a> Renderer<'a> {
                         marked_open = false;
                     }
                     self.next_column();
+                    wrap_shift = 0.0;
+                    wrap_avail = available;
                 }
                 if heading_anchor.is_none() {
                     let pos = (self.pages.len(), self.y);
@@ -978,8 +994,8 @@ impl<'a> Renderer<'a> {
                     self.block_anchors.entry(self.current_block).or_insert(pos);
                 }
                 let x = match base.align.as_str() {
-                    "center" => left + (available - line.width) / 2.0,
-                    "right" => left + available - line.width,
+                    "center" => left + (wrap_avail - line.width) / 2.0,
+                    "right" => left + wrap_avail - line.width,
                     _ => left,
                 };
                 let baseline = self.y + (line.height * (line_spacing - 1.0)) / 2.0 + line.ascent;
@@ -1105,11 +1121,20 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    fn draw_image(&mut self, image: &ImageData, width_pt: f64, height_pt: f64, align: &str) {
+    fn clear_float(&mut self) {
+        if let Some(ex) = self.float_exclusion.take() {
+            if self.y < ex.bottom_y {
+                self.y = ex.bottom_y;
+            }
+        }
+    }
+
+    fn draw_image(&mut self, image: &ImageData, width_pt: f64, height_pt: f64, align: &str, wrap: &str) {
         let bytes = image.bytes();
         if bytes.is_empty() {
             return;
         }
+        self.clear_float();
         let max_h = (self.bottom - self.top) * 0.92;
         let (width, height) = image_box(image, width_pt, height_pt, self.column_width, Some(max_h));
         if self.remaining() < height {
@@ -1123,6 +1148,14 @@ impl<'a> Renderer<'a> {
         canvas.begin_marked("Figure", alt);
         canvas.image(x, y, width, height, &bytes, &image.mime);
         canvas.end_marked();
+        if wrap == "square" {
+            if let Some(ex) =
+                crate::layout_writer_wrap::FloatExclusion::for_image(align, width, y, height, self.column_width)
+            {
+                self.float_exclusion = Some(ex);
+                return;
+            }
+        }
         self.y += height + 6.0;
     }
 
@@ -1142,12 +1175,13 @@ impl<'a> Renderer<'a> {
                 self.draw_paragraph(props, runs, list_number);
             }
             Block::Table { table } => {
+                self.clear_float();
                 self.numbering.reset();
                 self.draw_table(table);
             }
-            Block::Image { image, width_pt, height_pt, align, .. } => {
+            Block::Image { image, width_pt, height_pt, align, wrap, .. } => {
                 self.numbering.reset();
-                self.draw_image(image, *width_pt, *height_pt, align)
+                self.draw_image(image, *width_pt, *height_pt, align, wrap)
             }
             Block::Chart { chart, width_pt, height_pt, align, caption } => {
                 self.numbering.reset();
@@ -1516,7 +1550,7 @@ pub(crate) fn draw_slide_table(
     }
 }
 
-pub use crate::layout_impress::{deck_to_pdf, deck_to_pdf_with_notes};
+pub use crate::layout_impress::{deck_to_handout_pdf, deck_to_pdf, deck_to_pdf_with_notes};
 
 #[cfg(test)]
 mod tests {

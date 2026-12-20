@@ -46,38 +46,45 @@ export function BottomNav({
   screen,
   onNavigate,
   onMore,
+  variant = "bottom",
 }: {
   screen: ScreenId;
   onNavigate: Navigate;
   onMore: () => void;
+  variant?: "bottom" | "rail";
 }) {
   const t = useT();
   const keyboardOpen = useKeyboardOpen();
-  if (keyboardOpen) return null;
+  const isRail = variant === "rail";
+  if (!isRail && keyboardOpen) return null;
   return (
-    <nav className="bottom-nav" aria-label={t("nav.bottom")}>
+    <nav
+      className={isRail ? "tablet-rail" : "bottom-nav"}
+      data-layout={isRail ? "tablet-rail" : "bottom-nav"}
+      aria-label={isRail ? t("nav.tabletRail") : t("nav.bottom")}
+    >
       {BOTTOM_TABS.map((tab) => {
         const active = tab.id === screen || tab.also.includes(screen);
         return (
           <button
             key={tab.id}
             type="button"
-            className="bottom-nav-item"
+            className={isRail ? "tablet-rail-item" : "bottom-nav-item"}
             aria-current={active ? "page" : undefined}
             onClick={() => onNavigate(tab.id)}
           >
-            <span className="bottom-nav-icon" aria-hidden>
+            <span className={isRail ? "tablet-rail-icon" : "bottom-nav-icon"} aria-hidden>
               {ICONS[tab.id]}
             </span>
-            <span className="bottom-nav-label">{t(tab.labelKey)}</span>
+            <span className={isRail ? "tablet-rail-label" : "bottom-nav-label"}>{t(tab.labelKey)}</span>
           </button>
         );
       })}
-      <button type="button" className="bottom-nav-item" onClick={onMore}>
-        <span className="bottom-nav-icon" aria-hidden>
+      <button type="button" className={isRail ? "tablet-rail-item" : "bottom-nav-item"} onClick={onMore}>
+        <span className={isRail ? "tablet-rail-icon" : "bottom-nav-icon"} aria-hidden>
           <Menu size={20} />
         </span>
-        <span className="bottom-nav-label">{t("nav.more")}</span>
+        <span className={isRail ? "tablet-rail-label" : "bottom-nav-label"}>{t("nav.more")}</span>
       </button>
     </nav>
   );

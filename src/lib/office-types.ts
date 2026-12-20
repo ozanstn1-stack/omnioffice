@@ -652,6 +652,15 @@ export interface SpreadsheetTable {
   filter: FilterState | null;
 }
 
+export interface Sparkline {
+  location: string;
+  range: string;
+  kind: "line" | "column" | "winLoss";
+  color?: string | null;
+  negativeColor?: string | null;
+  showMarkers?: boolean;
+}
+
 export interface Sheet {
   id: string;
   name: string;
@@ -666,6 +675,8 @@ export interface Sheet {
   charts: ChartPlacement[];
   /** Pictures floating over the sheet (V3.1). Optional on older documents. */
   images?: SheetImage[];
+  /** In-cell sparklines (`<x14:sparklineGroups>` in XLSX). */
+  sparklines?: Sparkline[];
   pivotTables: PivotTable[];
   /** Structured tables (V3). */
   tables?: SpreadsheetTable[];

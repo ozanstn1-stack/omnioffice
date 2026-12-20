@@ -5,7 +5,7 @@ use crate::layout::draw_slide_table;
 use crate::model::*;
 use crate::pdfcanvas::{parse_hex, Canvas, FontSet, Rgb, TextStyle};
 
-pub use crate::layout_impress_notes::{deck_to_pdf, deck_to_pdf_with_notes};
+pub use crate::layout_impress_notes::{deck_to_handout_pdf, deck_to_pdf, deck_to_pdf_with_notes};
 
 pub(crate) struct SlideRenderContext<'a> {
     pub slide_number: u32,

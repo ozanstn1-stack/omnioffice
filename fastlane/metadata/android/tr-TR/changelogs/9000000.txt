@@ -1,0 +1,1 @@
+9.0.0: Kasaya Sor (RAG) + taranmış PDF OCR indeksleme, PDF Okuyucu not/inceleme katmanı ve mantıksal sayfa etiketleri, Windows CNG e-İmza ve Güven Deposu, Calc Hedef Ara + Mini Grafikler + PDF v3.1, Writer kare sarma + DOCX konulu yorumlar, Impress 2/4/6’lı el ilanı + SVG/PNG dışa aktarma ve Android tablet sol gezinme çubuğu.

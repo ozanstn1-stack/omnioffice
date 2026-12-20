@@ -68,6 +68,8 @@ export interface CalcRibbonActions {
   merge: () => void;
   borders: () => void;
   openChart: () => void;
+  openSparkline?: () => void;
+  openGoalSeek?: () => void;
   insertLink: () => void;
   insertNote: () => void;
   openPivot: () => void;
@@ -251,6 +253,13 @@ export function CalcRibbon({
         <>
           <RibbonGroup label={t("calc.charts")}>
             <ToolButton icon={<BarChart3 size={16} />} label={t("calc.chart")} onClick={actions.openChart} />
+            {actions.openSparkline ? (
+              <ToolButton
+                icon={<Sparkles size={16} />}
+                label={t("calc.sparkline.button")}
+                onClick={actions.openSparkline}
+              />
+            ) : null}
           </RibbonGroup>
           <RibbonGroup label={t("calc.pivotTable")}>
             <ToolButton icon={<Grid3x3 size={16} />} label={t("calc.pivotTable")} onClick={actions.openPivot} />
@@ -346,6 +355,9 @@ export function CalcRibbon({
           </RibbonGroup>
           <RibbonGroup label={t("calc.dataTools")}>
             <ToolButton icon={<Columns3 size={16} />} label={t("calc.textToColumns")} onClick={actions.textToColumns} />
+            {actions.openGoalSeek ? (
+              <ToolButton icon={<Sigma size={16} />} label={t("calc.goalSeek.button")} onClick={actions.openGoalSeek} />
+            ) : null}
             <ToolButton
               icon={<CopyX size={16} />}
               label={t("calc.removeDuplicates")}

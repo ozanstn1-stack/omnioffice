@@ -28,6 +28,9 @@ pub struct PdfInfo {
     /// Document outline (bookmarks), bounded and read-only. Entries whose
     /// destination cannot be resolved carry page 0.
     pub outline: Vec<crate::inspect::OutlineEntry>,
+    /// Logical page labels from `/Catalog -> /PageLabels`, empty when absent.
+    #[serde(default)]
+    pub page_labels: Vec<String>,
 }
 
 /// Unique page sizes with counts, as a human-friendly summary.
@@ -79,17 +82,25 @@ pub fn pdf_info(path: &Path, password: Option<&str>) -> PdfResult<PdfInfo> {
 
     // Structural info via lopdf (needs a password when encrypted).
     let doc = load_document(path, password);
-    let (pdf_version, metadata, page_count, image_count, outline) = match doc {
+    let (pdf_version, metadata, page_count, image_count, outline, page_labels) = match doc {
         Ok(ref doc) => {
             let outline = doc
                 .catalog()
                 .ok()
                 .and_then(|catalog| crate::inspect::read_outline(doc, catalog).ok())
                 .unwrap_or_default();
-            (doc.version.clone(), read_metadata(doc), doc.get_pages().len() as u32, count_images(doc, 50), outline)
+            let labels = crate::page_labels::read_page_labels(doc);
+            (
+                doc.version.clone(),
+                read_metadata(doc),
+                doc.get_pages().len() as u32,
+                count_images(doc, 50),
+                outline,
+                labels,
+            )
         }
         Err(PdfError::PasswordRequired) | Err(PdfError::WrongPassword) => {
-            (String::from("unknown"), PdfMetadata::default(), 0, 0, Vec::new())
+            (String::from("unknown"), PdfMetadata::default(), 0, 0, Vec::new(), Vec::new())
         }
         Err(err) => return Err(err),
     };
@@ -119,5 +130,6 @@ pub fn pdf_info(path: &Path, password: Option<&str>) -> PdfResult<PdfInfo> {
         page_geometries,
         image_count,
         outline,
+        page_labels,
     })
 }

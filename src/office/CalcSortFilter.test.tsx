@@ -47,7 +47,7 @@ describe("Calc custom sort", () => {
     await openData(user);
     await user.click(screen.getByRole("button", { name: "Custom sort..." }));
 
-    const dialog = screen.getByRole("dialog", { name: "Sort" });
+    const dialog = await screen.findByRole("dialog", { name: "Sort" });
     // A text row above numbers looks like a header: the box starts checked and keys carry its names.
     expect(within(dialog).getByRole("checkbox", { name: "My data has headers" })).toBeChecked();
     expect(within(dialog).getByText("Range: A1:B5")).toBeInTheDocument();
@@ -74,7 +74,7 @@ describe("Calc custom sort", () => {
     await user.click(cellAt(1, 0));
     await openData(user);
     await user.click(screen.getByRole("button", { name: "Custom sort..." }));
-    const dialog = screen.getByRole("dialog", { name: "Sort" });
+    const dialog = await screen.findByRole("dialog", { name: "Sort" });
     await user.click(within(dialog).getByRole("checkbox", { name: "My data has headers" }));
     // Without headers the keys are named by column.
     await user.selectOptions(within(dialog).getAllByRole("combobox")[0], "Column A");
@@ -90,7 +90,7 @@ describe("Calc custom sort", () => {
     selectRange("A1:B3");
     await openData(user);
     await user.click(screen.getByRole("button", { name: "Custom sort..." }));
-    const dialog = screen.getByRole("dialog", { name: "Sort" });
+    const dialog = await screen.findByRole("dialog", { name: "Sort" });
     await user.click(within(dialog).getByRole("button", { name: "Sort" }));
 
     expect(column("A", 3)).toEqual(["1", "2", "3"]);
@@ -182,7 +182,7 @@ describe("Calc filter conditions", () => {
     await user.click(cellAt(0, col));
     await openData(user);
     await user.click(screen.getByRole("button", { name: "Filter" }));
-    return screen.getByRole("dialog", { name: "Filter" });
+    return screen.findByRole("dialog", { name: "Filter" });
   }
 
   it("keeps the rows that meet a number condition and hides the others", async () => {

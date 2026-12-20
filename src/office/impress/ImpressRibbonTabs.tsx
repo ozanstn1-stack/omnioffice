@@ -75,11 +75,13 @@ export function ViewTab({
   onView,
   onStart,
   onExportNotes,
+  onExportHandout,
 }: {
   view: "normal" | "sorter";
   onView: (view: "normal" | "sorter") => void;
   onStart: (presenter: boolean) => void;
   onExportNotes?: () => void;
+  onExportHandout?: (slidesPerPage: 2 | 4 | 6) => void;
 }) {
   const t = useT();
   return (
@@ -103,6 +105,25 @@ export function ViewTab({
         <ToolButton icon={<MonitorPlay size={16} />} label={t("impress.presenter")} onClick={() => onStart(true)} />
         {onExportNotes ? (
           <ToolButton icon={<FileDown size={16} />} label={t("impress.exportNotesPdf")} onClick={onExportNotes} />
+        ) : null}
+        {onExportHandout ? (
+          <>
+            <ToolButton
+              icon={<FileDown size={16} />}
+              label={t("impress.handout2Up")}
+              onClick={() => onExportHandout(2)}
+            />
+            <ToolButton
+              icon={<FileDown size={16} />}
+              label={t("impress.handout4Up")}
+              onClick={() => onExportHandout(4)}
+            />
+            <ToolButton
+              icon={<FileDown size={16} />}
+              label={t("impress.handout6Up")}
+              onClick={() => onExportHandout(6)}
+            />
+          </>
         ) : null}
       </RibbonGroup>
     </>

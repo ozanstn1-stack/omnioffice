@@ -31,7 +31,7 @@ async function insertChart(user: ReturnType<typeof userEvent.setup>, kind: strin
   selectRange(range);
   await user.click(screen.getByRole("button", { name: "Insert" }));
   await user.click(screen.getByRole("button", { name: "Chart" }));
-  const dialog = screen.getByRole("dialog", { name: "Chart" });
+  const dialog = await screen.findByRole("dialog", { name: "Chart" });
   await user.click(within(dialog).getByRole("radio", { name: kind }));
   return dialog;
 }

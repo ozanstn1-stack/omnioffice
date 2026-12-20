@@ -51,6 +51,7 @@ fn pdf_info_is_camel_case() {
         author: "A".into(),
         producer: "P".into(),
         outline: vec![],
+        page_labels: vec![],
     };
     let json = serde_json::to_value(&info).unwrap();
     assert_keys(
@@ -92,6 +93,7 @@ fn pdf_info_round_trips_through_json() {
         author: "Ada".into(),
         producer: "OmniOffice".into(),
         outline: vec![],
+        page_labels: vec![],
     };
     let json = serde_json::to_string(&info).unwrap();
     let decoded: PdfInfo = serde_json::from_str(&json).unwrap();

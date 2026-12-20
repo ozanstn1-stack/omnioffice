@@ -223,6 +223,12 @@ pub(crate) fn draw_calc_cell(
     } else {
         String::new()
     };
+    let icon_pad = if let Some((set_name, bucket)) = cond.and_then(|c| c.icon_set.as_ref()) {
+        crate::layout_calc_cf::draw_icon_set(canvas, set_name, *bucket, x, y, cell_h);
+        12.0
+    } else {
+        0.0
+    };
     if !shown.is_empty() {
         let color = cond
             .and_then(|c| c.text_color)
@@ -237,12 +243,12 @@ pub(crate) fn draw_calc_cell(
             color,
             ..Default::default()
         };
-        let clipped = crate::layout_calc::truncate_to_width(fonts, &shown, &style, (cell_w - 6.0).max(4.0));
+        let clipped = crate::layout_calc::truncate_to_width(fonts, &shown, &style, (cell_w - 6.0 - icon_pad).max(4.0));
         let text_width = fonts.pick(style.bold).advance_pt(&clipped, style.size_pt);
         let text_x = match cell.style.align.as_str() {
-            "center" => x + (cell_w - text_width) / 2.0,
+            "center" => x + icon_pad + (cell_w - icon_pad - text_width) / 2.0,
             "right" => x + cell_w - text_width - 3.0,
-            _ => x + 3.0,
+            _ => x + 3.0 + icon_pad,
         };
         canvas.begin_marked("P", None);
         canvas.text(text_x, y + base_row_h * 0.68, &clipped, &style);
@@ -318,7 +324,8 @@ pub(crate) fn draw_sheet_row(
         if !ctx.merges.is_covered(row_idx, col) {
             let (span_w, raw_h) = ctx.merges.span_rect(ctx.sheet, row_idx, col, ctx.cols, pos, ctx.col_widths, row_h);
             let span_h = raw_h.min((ctx.content_bottom - y).max(row_h));
-            let cell = ctx.sheet.cells.get(&crate::address::format(row_idx, col));
+            let addr = crate::address::format(row_idx, col);
+            let cell = ctx.sheet.cells.get(&addr);
             let cond = ctx.cond_styles.get(&(row_idx, col));
             draw_calc_cell(
                 canvas,
@@ -334,6 +341,9 @@ pub(crate) fn draw_sheet_row(
                 ctx.page_idx,
                 pending_links,
             );
+            if let Some(spark) = ctx.sheet.sparklines.iter().find(|s| s.location.eq_ignore_ascii_case(&addr)) {
+                crate::layout_calc_cf::draw_sparkline(canvas, ctx.sheet, spark, x, y, span_w, span_h);
+            }
         }
         canvas.end_struct();
         x += w;

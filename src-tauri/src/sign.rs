@@ -175,45 +175,74 @@ pub async fn pdf_sign(
     tauri::async_runtime::spawn_blocking(move || {
         let pdf = crate::paths::read_input_file(&input, 2u64 * 1024 * 1024 * 1024)?;
 
-        // Certificate selection. Exactly one source must be provided.
-        let (cert_der, key_der, chain) = if let Some(path) = pfx_path.as_deref() {
+        let tsa = tsa_url.unwrap_or_default().trim().to_string();
+        let sign_opts = options.into_options();
+        let (signed, cert_der) = if let Some(path) = pfx_path.as_deref() {
             let pfx = crate::paths::read_input_file(path, 2u64 * 1024 * 1024 * 1024)?;
-            // The password lives only in this scope; it is never logged.
             let password = pfx_password.as_deref().unwrap_or("");
             let identity = sign::parse_pkcs12(&pfx, password)?;
-            (identity.cert_der, identity.key_pkcs8_der, identity.chain_der)
+            let signed = if tsa.is_empty() {
+                sign::sign_pdf(&pdf, &identity.cert_der, &identity.key_pkcs8_der, &identity.chain_der, &sign_opts)?
+            } else {
+                let provider = move |signature: &[u8]| request_timestamp(&tsa, signature);
+                let provider_ref: &sign::TimestampProvider<'_> = &provider;
+                sign::sign_pdf_with_timestamp(
+                    &pdf,
+                    &identity.cert_der,
+                    &identity.key_pkcs8_der,
+                    &identity.chain_der,
+                    &sign_opts,
+                    Some(provider_ref),
+                )?
+            };
+            (signed, identity.cert_der)
         } else if let Some(index) = cert_index {
             #[cfg(windows)]
             {
-                windows_store::certificate_with_private_key(index)?
+                match windows_store::certificate_with_private_key(index) {
+                    Ok((cert_der, key_der, chain)) => {
+                        let signed = if tsa.is_empty() {
+                            sign::sign_pdf(&pdf, &cert_der, &key_der, &chain, &sign_opts)?
+                        } else {
+                            let provider = move |signature: &[u8]| request_timestamp(&tsa, signature);
+                            let provider_ref: &sign::TimestampProvider<'_> = &provider;
+                            sign::sign_pdf_with_timestamp(
+                                &pdf,
+                                &cert_der,
+                                &key_der,
+                                &chain,
+                                &sign_opts,
+                                Some(provider_ref),
+                            )?
+                        };
+                        (signed, cert_der)
+                    }
+                    Err(_) => {
+                        // Non-exportable key or USB e-İmza smartcard: sign directly via CNG.
+                        if tsa.is_empty() {
+                            crate::sign_cng::win::sign_pdf_with_store_index(index, &pdf, &sign_opts, None)?
+                        } else {
+                            let provider = move |signature: &[u8]| request_timestamp(&tsa, signature);
+                            let provider_ref: &sign::TimestampProvider<'_> = &provider;
+                            crate::sign_cng::win::sign_pdf_with_store_index(
+                                index,
+                                &pdf,
+                                &sign_opts,
+                                Some(provider_ref),
+                            )?
+                        }
+                    }
+                }
             }
             #[cfg(not(windows))]
             {
-                let _ = index;
+                let _ = (index, sign_opts, tsa);
                 return Err(PdfError::Unsupported(
                     "the system certificate store is only available on Windows; choose a PFX file".into(),
                 ));
             }
         } else {
             return Err(PdfError::InvalidInput("choose a certificate (a PFX file, or a Windows store entry)".into()));
-        };
-
-        let tsa = tsa_url.unwrap_or_default().trim().to_string();
-        let signed = if tsa.is_empty() {
-            sign::sign_pdf(&pdf, &cert_der, &key_der, &chain, &options.into_options())?
-        } else {
-            // A requested timestamp is mandatory: a TSA failure fails the
-            // signing instead of silently producing an untimestamped file.
-            let provider = move |signature: &[u8]| request_timestamp(&tsa, signature);
-            let provider_ref: &sign::TimestampProvider<'_> = &provider;
-            sign::sign_pdf_with_timestamp(
-                &pdf,
-                &cert_der,
-                &key_der,
-                &chain,
-                &options.into_options(),
-                Some(provider_ref),
-            )?
         };
         let target = crate::paths::output_file(&output)?;
         write_atomic(target.as_path(), &signed)?;
@@ -277,11 +306,14 @@ pub async fn pdf_archive_validation_data(
 /// Verifies every signature embedded in a PDF on disk.
 #[tauri::command]
 #[cfg_attr(feature = "bindings", specta::specta)]
-pub async fn pdf_verify_signatures(path: String) -> Result<SignatureReport, PdfError> {
+pub async fn pdf_verify_signatures(app: tauri::AppHandle, path: String) -> Result<SignatureReport, PdfError> {
     let _permit = crate::concurrency::acquire().await;
     tauri::async_runtime::spawn_blocking(move || {
         let path = crate::paths::input_file(&path)?.into_path_buf();
-        crate::worker::run_json_decoded(&crate::worker::Job::PdfVerifySignatures { path })
+        let mut report: SignatureReport =
+            crate::worker::run_json_decoded(&crate::worker::Job::PdfVerifySignatures { path: path.clone() })?;
+        crate::trust_store::enrich_report_trust(Some(&app), &path, &mut report);
+        Ok(report)
     })
     .await
     .map_err(|error| PdfError::Internal(format!("worker thread failed: {error}")))?
@@ -389,7 +421,7 @@ fn fetch_revocation(
 #[tauri::command]
 #[cfg_attr(feature = "bindings", specta::specta)]
 pub async fn pdf_verify_signatures_online(app: tauri::AppHandle, path: String) -> Result<SignatureReport, PdfError> {
-    let settings = crate::commands::load_settings(app)?;
+    let settings = crate::commands::load_settings(app.clone())?;
     if !online_revocation_enabled(&settings) {
         return Err(PdfError::InvalidInput(
             "online revocation checking is turned off; enable it in Settings first".into(),
@@ -405,12 +437,15 @@ pub async fn pdf_verify_signatures_online(app: tauri::AppHandle, path: String) -
         let started = Instant::now();
         let deadline = started + VERIFICATION_DEADLINE;
         let fetch = |request: RevocationFetch<'_>| fetch_revocation(&client, UrlPolicy::Public, deadline, request);
-        Ok(sign::verify_signatures_online_with_budget(
+        let mut report = sign::verify_signatures_online_with_budget(
             &bytes,
             &fetch,
             pdfcore::revocation::unix_now(),
             FetchBudget::standard(started),
-        ))
+        );
+        let roots = crate::trust_store::load_combined_roots(Some(&app));
+        pdfcore::trust::apply_trust_to_report(&bytes, &mut report, &roots);
+        Ok(report)
     })
     .await
     .map_err(|error| PdfError::Internal(format!("worker thread failed: {error}")))?

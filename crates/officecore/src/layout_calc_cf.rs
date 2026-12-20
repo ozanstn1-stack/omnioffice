@@ -13,6 +13,7 @@ pub(crate) struct CellCondStyle {
     pub bold: bool,
     pub italic: bool,
     pub data_bar: Option<(f64, Rgb)>,
+    pub icon_set: Option<(String, u8)>,
 }
 
 fn parse_range_bounds(raw: &str) -> Option<(u32, u32, u32, u32)> {
@@ -150,6 +151,22 @@ pub(crate) fn evaluate_conditional_styles(sheet: &Sheet) -> HashMap<(u32, u32), 
                             out.entry((r, c)).or_default().data_bar = Some((ratio, rgb));
                         }
                     }
+                    "iconSet" => {
+                        if let Some(n) = numeric_of(&cell.value) {
+                            let span = (max_v - min_v).max(1e-9);
+                            let ratio = ((n - min_v) / span).clamp(0.0, 1.0);
+                            let bucket = if ratio >= 2.0 / 3.0 {
+                                2
+                            } else if ratio >= 1.0 / 3.0 {
+                                1
+                            } else {
+                                0
+                            };
+                            let set_name =
+                                rule.icon_set.as_deref().filter(|s| !s.is_empty()).unwrap_or("3TrafficLights1");
+                            out.entry((r, c)).or_default().icon_set = Some((set_name.to_string(), bucket));
+                        }
+                    }
                     _ if matches_highlight(rule, &cell.value, &counts) => {
                         let entry = out.entry((r, c)).or_default();
                         if let Some(fill) = rule.fill.as_deref().and_then(parse_hex) {
@@ -207,7 +224,28 @@ pub(crate) fn format_excel_serial_date(serial: f64, fmt: &str) -> Option<String>
     let mut parts = Vec::new();
     if has_date {
         let (y, m, d) = civil_from_excel_serial(serial)?;
-        if lower.contains("yyyy-mm-dd") || lower.contains("yy-mm-dd") {
+        const TR_MONTHS: [&str; 12] = [
+            "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım",
+            "Aralık",
+        ];
+        const TR_SHORT: [&str; 12] =
+            ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+        const TR_DAYS: [&str; 7] = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+        let month_idx = (m as usize).saturating_sub(1).min(11);
+        let adjusted = if serial.floor() as i64 >= 60 { serial.floor() as i64 - 1 } else { serial.floor() as i64 };
+        let weekday = ((adjusted - 1).rem_euclid(7)) as usize;
+        if lower.contains("dddd") {
+            let prefix = TR_DAYS.get(weekday).copied().unwrap_or("");
+            if lower.contains("mmmm") {
+                parts.push(format!("{prefix}, {d:02} {} {y:04}", TR_MONTHS[month_idx]));
+            } else {
+                parts.push(format!("{prefix}, {d:02}.{m:02}.{y:04}"));
+            }
+        } else if lower.contains("mmmm") {
+            parts.push(format!("{d:02} {} {y:04}", TR_MONTHS[month_idx]));
+        } else if lower.contains("mmm") {
+            parts.push(format!("{d:02} {} {y:04}", TR_SHORT[month_idx]));
+        } else if lower.contains("yyyy-mm-dd") || lower.contains("yy-mm-dd") {
             parts.push(format!("{y:04}-{m:02}-{d:02}"));
         } else if lower.contains("mm/dd/yyyy") || lower.contains("m/d/yyyy") {
             parts.push(format!("{m:02}/{d:02}/{y:04}"));
@@ -230,4 +268,122 @@ pub(crate) fn format_excel_serial_date(serial: f64, fmt: &str) -> Option<String>
         }
     }
     Some(parts.join(" "))
+}
+
+/// Draws a conditional-formatting icon set indicator on the left edge of a cell.
+pub(crate) fn draw_icon_set(
+    canvas: &mut crate::pdfcanvas::Canvas<'_>,
+    set_name: &str,
+    bucket: u8,
+    x: f64,
+    y: f64,
+    cell_h: f64,
+) {
+    let color = match bucket {
+        2 => Rgb(22, 163, 74), // green
+        1 => Rgb(234, 179, 8), // amber
+        _ => Rgb(220, 38, 38), // red
+    };
+    let cx = x + 6.5;
+    let cy = y + cell_h * 0.5;
+    let r = 3.0_f64.min(cell_h * 0.25);
+    if set_name.to_ascii_lowercase().contains("arrow") {
+        let tip_y = if bucket == 2 {
+            cy - r
+        } else if bucket == 0 {
+            cy + r
+        } else {
+            cy
+        };
+        let base_y = if bucket == 2 {
+            cy + r
+        } else if bucket == 0 {
+            cy - r
+        } else {
+            cy
+        };
+        if bucket == 1 {
+            canvas.line(cx - r, cy, cx + r, cy, color, 1.4, "solid");
+            canvas.line(cx + r - 1.5, cy - 1.5, cx + r, cy, color, 1.2, "solid");
+            canvas.line(cx + r - 1.5, cy + 1.5, cx + r, cy, color, 1.2, "solid");
+        } else {
+            canvas.line(cx, base_y, cx, tip_y, color, 1.5, "solid");
+            canvas.line(cx - 2.0, cy, cx, tip_y, color, 1.3, "solid");
+            canvas.line(cx + 2.0, cy, cx, tip_y, color, 1.3, "solid");
+        }
+    } else if set_name.to_ascii_lowercase().contains("flag") {
+        canvas.line(cx - 1.5, cy - r, cx - 1.5, cy + r, Rgb(71, 85, 105), 0.9, "solid");
+        canvas.fill_rect(cx - 1.2, cy - r, r * 1.6, r * 1.1, color, 1.0);
+    } else {
+        // Traffic light / symbol dot.
+        canvas.fill_rect(cx - r, cy - r, r * 2.0, r * 2.0, color, 1.0);
+    }
+}
+
+/// Draws a sparkline inside a Calc cell during PDF export.
+pub(crate) fn draw_sparkline(
+    canvas: &mut crate::pdfcanvas::Canvas<'_>,
+    sheet: &Sheet,
+    spark: &crate::model::Sparkline,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+) {
+    let Some((r1, c1, r2, c2)) = parse_range_bounds(&spark.range) else { return };
+    let mut vals = Vec::new();
+    for r in r1..=r2 {
+        for c in c1..=c2 {
+            if let Some(cell) = sheet.cells.get(&crate::address::format(r, c)) {
+                if let Some(n) = numeric_of(&cell.value) {
+                    vals.push(n);
+                }
+            }
+        }
+    }
+    if vals.is_empty() {
+        return;
+    }
+    let pad = 2.5;
+    let iw = (w - pad * 2.0).max(4.0);
+    let ih = (h - pad * 2.0).max(4.0);
+    let pos_rgb = spark.color.as_deref().and_then(parse_hex).unwrap_or(Rgb(37, 99, 235));
+    let neg_rgb = spark.negative_color.as_deref().and_then(parse_hex).unwrap_or(Rgb(220, 38, 38));
+
+    if spark.kind == "column" || spark.kind == "winLoss" {
+        let min_v = if spark.kind == "winLoss" { -1.0 } else { vals.iter().copied().fold(0.0_f64, f64::min) };
+        let max_v = if spark.kind == "winLoss" { 1.0 } else { vals.iter().copied().fold(0.0_f64, f64::max) };
+        let span = (max_v - min_v).max(1e-9);
+        let zero_y = y + pad + ih - ((0.0 - min_v) / span) * ih;
+        let step = iw / vals.len() as f64;
+        let bw = (step * 0.7).max(1.2);
+        for (i, &raw) in vals.iter().enumerate() {
+            let v = if spark.kind == "winLoss" { raw.signum() } else { raw };
+            let vy = y + pad + ih - ((v - min_v) / span) * ih;
+            let ry = vy.min(zero_y);
+            let rh = (vy - zero_y).abs().max(if v == 0.0 { 0.0 } else { 0.8 });
+            let rx = x + pad + i as f64 * step + (step - bw) / 2.0;
+            canvas.fill_rect(rx, ry, bw, rh, if v < 0.0 { neg_rgb } else { pos_rgb }, 1.0);
+        }
+    } else {
+        let min_v = vals.iter().copied().fold(f64::INFINITY, f64::min);
+        let max_v = vals.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let span = (max_v - min_v).max(1e-9);
+        let pts: Vec<(f64, f64)> = vals
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| {
+                let px = if vals.len() == 1 {
+                    x + pad + iw / 2.0
+                } else {
+                    x + pad + (i as f64 / (vals.len() - 1) as f64) * iw
+                };
+                let py = y + pad + ih - ((v - min_v) / span) * ih;
+                (px, py)
+            })
+            .collect();
+        for win in pts.windows(2) {
+            canvas.line(win[0].0, win[0].1, win[1].0, win[1].1, pos_rgb, 1.0, "solid");
+        }
+    }
 }
