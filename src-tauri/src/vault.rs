@@ -84,6 +84,45 @@ const IMPORT_NAME_CHARS: usize = 120;
 // Wire types
 // ---------------------------------------------------------------------------
 
+/// Saved folder/tag collection used to scope Vault RAG questions.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct VaultCollection {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub folders: Vec<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+pub fn filter_hits_by_collection(hits: Vec<VaultSearchHit>, collection: &VaultCollection) -> Vec<VaultSearchHit> {
+    let folder_keys: Vec<String> =
+        collection.folders.iter().map(|f| normalize_path_key(f)).filter(|f| !f.is_empty()).collect();
+    let tag_keys: Vec<String> =
+        collection.tags.iter().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).collect();
+
+    hits.into_iter()
+        .filter(|hit| {
+            let folder_ok = if folder_keys.is_empty() {
+                true
+            } else {
+                let hit_key = normalize_path_key(&hit.path);
+                folder_keys.iter().any(|fk| path_is_under(&hit_key, fk))
+            };
+            if !folder_ok {
+                return false;
+            }
+            if tag_keys.is_empty() {
+                return true;
+            }
+            let hay = format!("{} {} {} {}", hit.file_name, hit.path, hit.match_label, hit.snippet).to_lowercase();
+            tag_keys.iter().any(|tag| hay.contains(tag))
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
 #[serde(rename_all = "camelCase", default)]
@@ -95,6 +134,8 @@ pub struct VaultConfig {
     #[cfg_attr(feature = "bindings", specta(type = specta_typescript::Number))]
     pub max_file_mb: u64,
     pub ocr_scanned_pdfs: bool,
+    #[serde(default)]
+    pub collections: Vec<VaultCollection>,
     pub updated_at: String,
 }
 
@@ -106,6 +147,7 @@ impl Default for VaultConfig {
             include_office: true,
             max_file_mb: DEFAULT_MAX_FILE_MB,
             ocr_scanned_pdfs: false,
+            collections: Vec::new(),
             updated_at: String::new(),
         }
     }
@@ -3279,5 +3321,49 @@ mod tests {
     #[test]
     fn chunk_snippet_returns_the_start_when_no_term_matches() {
         assert!(chunk_snippet("kısa bir metin", &["yok".to_string()]).starts_with("kısa"));
+    }
+
+    #[test]
+    fn vault_config_collections_round_trip_and_filter_hits() {
+        let mut cfg = VaultConfig::default();
+        cfg.collections.push(VaultCollection {
+            id: "col-1".into(),
+            name: "Kira Dosyası".into(),
+            folders: vec!["/docs/kira".into()],
+            tags: vec!["sözleşme".into()],
+        });
+        let json = serde_json::to_string(&cfg).expect("serialize");
+        let parsed: VaultConfig = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(parsed.collections, cfg.collections);
+
+        let hits = vec![
+            VaultSearchHit {
+                document_id: "1".into(),
+                path: "/docs/kira/2026-sozlesme.pdf".into(),
+                file_name: "2026-sozlesme.pdf".into(),
+                extension: "pdf".into(),
+                size: 100,
+                modified: "".into(),
+                score: 1.0,
+                match_label: "page 1".into(),
+                snippet: "Kira sözleşme süresi 1 yıldır.".into(),
+                matched_terms: vec![],
+            },
+            VaultSearchHit {
+                document_id: "2".into(),
+                path: "/docs/diger/fatura.pdf".into(),
+                file_name: "fatura.pdf".into(),
+                extension: "pdf".into(),
+                size: 100,
+                modified: "".into(),
+                score: 0.9,
+                match_label: "page 1".into(),
+                snippet: "sözleşme dışı fatura".into(),
+                matched_terms: vec![],
+            },
+        ];
+        let filtered = filter_hits_by_collection(hits, &cfg.collections[0]);
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].document_id, "1");
     }
 }

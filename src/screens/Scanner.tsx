@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { appCacheDir, join } from "@tauri-apps/api/path";
 import { pickSaveToken } from "../lib/file-tokens";
 import { Camera, FileText, Save, ScanText } from "lucide-react";
-import { Badge, Button, Card } from "../components/ui";
+import { Badge, Button, Card, Checkbox } from "../components/ui";
 import { Screen } from "../components/layout";
 import { pickDocumentTokens } from "../lib/file-tokens";
 import { useT } from "../lib/i18n";
@@ -49,8 +49,10 @@ export function Scanner({ onNavigate, initialFiles }: ScannerProps = {}) {
   const [busy, setBusy] = useState(false);
   const [detecting, setDetecting] = useState(initialImages.length > 0);
   const [filter, setFilter] = useState<ScanFilter>("colour");
+  const [runOcr, setRunOcr] = useState(false);
+  const [ocrLang, setOcrLang] = useState<"tur+eng" | "tur" | "eng">("tur+eng");
   const [lastOutput, setLastOutput] = useState<string | null>(null);
-  const [lastResult, setLastResult] = useState<{ pages: number; corrected: number } | null>(null);
+  const [lastResult, setLastResult] = useState<{ pages: number; corrected: number; ocrApplied?: boolean } | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const initialAdded = useRef(false);
 
@@ -171,7 +173,10 @@ export function Scanner({ onNavigate, initialFiles }: ScannerProps = {}) {
         filter,
         ...(page.corners ? { corners: page.corners } : {}),
       }));
-      const result = await scanPages(request, outputPath);
+      const result = await scanPages(request, outputPath, {
+        runOcr,
+        ocrLanguages: ocrLang.split("+"),
+      });
       if (isAndroid() && androidTarget) {
         const failures = await publishOutputs([outputPath], { file: androidTarget });
         if (failures.length > 0) {
@@ -184,10 +189,12 @@ export function Scanner({ onNavigate, initialFiles }: ScannerProps = {}) {
         }
       }
       setLastOutput(outputPath);
-      setLastResult({ pages: result.pages, corrected: result.corrected });
+      setLastResult({ pages: result.pages, corrected: result.corrected, ocrApplied: result.ocrApplied });
       useToasts.getState().push({
         kind: "success",
-        title: t("scanner.done", { pages: result.pages }),
+        title: result.ocrApplied
+          ? t.plural("scanner.doneOcr", result.pages, { pages: result.pages })
+          : t("scanner.done", { pages: result.pages }),
         detail: androidTarget ? androidTarget.name : displayOutput || outputPath,
       });
       for (const warning of result.warnings) {
@@ -256,6 +263,22 @@ export function Scanner({ onNavigate, initialFiles }: ScannerProps = {}) {
             >
               <Save size={16} /> {t("scanner.build")}
             </Button>
+            <div className="flex items-center gap-2">
+              <Checkbox checked={runOcr} onChange={setRunOcr} label={t("scanner.searchableOcr")} />
+              {runOcr ? (
+                <select
+                  className="input input-sm"
+                  aria-label={t("scanner.ocrLanguage")}
+                  value={ocrLang}
+                  onChange={(e) => setOcrLang(e.target.value as "tur+eng" | "tur" | "eng")}
+                  disabled={busy}
+                >
+                  <option value="tur+eng">{t("scanner.ocrLangBoth")}</option>
+                  <option value="tur">{t("scanner.ocrLangTr")}</option>
+                  <option value="eng">{t("scanner.ocrLangEn")}</option>
+                </select>
+              ) : null}
+            </div>
             {lastOutput && onNavigate && (
               <Button
                 variant="ghost"
@@ -281,13 +304,14 @@ export function Scanner({ onNavigate, initialFiles }: ScannerProps = {}) {
           />
           {lastResult ? (
             <p
-              className="text-xs muted"
+              className="text-xs muted flex items-center gap-2 flex-wrap"
               data-testid="scanner-result"
               data-pages={lastResult.pages}
               data-corrected={lastResult.corrected}
               role="status"
             >
-              {t("scanner.done", { pages: lastResult.pages })}
+              <span>{t("scanner.done", { pages: lastResult.pages })}</span>
+              {lastResult.ocrApplied ? <Badge tone="ok">{t("scanner.ocrAppliedBadge")}</Badge> : null}
             </p>
           ) : null}
           <p className="text-xs muted">{t("scanner.autoNote")}</p>

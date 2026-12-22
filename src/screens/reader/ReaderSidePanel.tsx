@@ -4,7 +4,7 @@
  * narrow windows, phones and in focus mode it opens as an overlay on demand.
  */
 import { lazy, Suspense, useState, type ComponentProps } from "react";
-import { BookmarkPlus, BookOpen, MessageSquareText, Sparkles, X } from "lucide-react";
+import { BookmarkPlus, BookOpen, MessageSquareText, Paperclip, Sparkles, X } from "lucide-react";
 import { Button, IconButton, Spinner } from "../../components/ui";
 import { InfoStrip } from "../../components/files";
 import { useT } from "../../lib/i18n";
@@ -19,6 +19,9 @@ import type { SearchResponse } from "../../lib/types";
 const ReaderAiPanel = lazy(() => import("./ReaderAiPanel").then((module) => ({ default: module.ReaderAiPanel })));
 const ReaderAnnotationsTab = lazy(() =>
   import("./ReaderAnnotationsTab").then((module) => ({ default: module.ReaderAnnotationsTab })),
+);
+const ReaderAttachmentsTab = lazy(() =>
+  import("./ReaderAttachmentsTab").then((module) => ({ default: module.ReaderAttachmentsTab })),
 );
 const LazyReaderQuickActions = lazy(() => import("./ReaderQuickActions"));
 const LazyReaderSelectionBar = lazy(() => import("./ReaderSelectionBar"));
@@ -66,7 +69,7 @@ export function ReaderQuickActions({ path, onNavigate }: { path: string; onNavig
   );
 }
 
-export type ReaderSideTab = "info" | "annotations" | "ai";
+export type ReaderSideTab = "info" | "annotations" | "attachments" | "ai";
 
 export function ReaderSidePanel({
   tab,
@@ -184,6 +187,16 @@ export function ReaderSidePanel({
         <button
           type="button"
           role="tab"
+          aria-selected={tab === "attachments"}
+          title={t("reader.panelAttachments")}
+          className={`btn btn-sm flex-1${tab === "attachments" ? " btn-primary" : ""}`}
+          onClick={() => onTab("attachments")}
+        >
+          <Paperclip size={13} /> {t("reader.panelAttachments")}
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={tab === "ai"}
           className={`btn btn-sm flex-1${tab === "ai" ? " btn-primary" : ""}`}
           onClick={() => onTab("ai")}
@@ -215,6 +228,11 @@ export function ReaderSidePanel({
       {tab === "annotations" ? (
         <Suspense fallback={<Spinner size={14} />}>
           <ReaderAnnotationsTab path={path} password={password} onJumpToPage={scrollToPage} onNavigate={onNavigate} />
+        </Suspense>
+      ) : null}
+      {tab === "attachments" ? (
+        <Suspense fallback={<Spinner size={14} />}>
+          <ReaderAttachmentsTab path={path} password={password} />
         </Suspense>
       ) : null}
       {tab === "info" ? (

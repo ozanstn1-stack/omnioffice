@@ -6,6 +6,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [9.2.0] - 2026-12-22
+
+### Added
+
+- **PDF Embedded Attachments Manager:** reads and writes PDF `/Names /EmbeddedFiles` (including recursive `/Kids` name trees), `/AF`, and `/AFRelationship` metadata (`pdfcore::embedded_files`, `src-tauri/src/pdf_attachments.rs`, IPC commands `pdf_{list,extract,embed,remove}_attachment`), with lazy `ReaderAttachmentsTab` in Reader and lazy `PdfAttachmentsPanel` in PdfStudio.
+- **PDF/A-3b + UBL-TR Hybrid e-Fatura:** extends `pdfcore::pdfa` with `convert_pdfa_with_attachments` (retaining embedded files for PDF/A-3b only) and adds `office_{export,open}_hybrid_invoice` (`src-tauri/src/invoice_hybrid.rs`) to export ZUGFeRD/Factur-X style PDF/A-3b invoices carrying `fatura.xml` and auto-detect/read hybrid `.pdf` invoices inside `Invoices.tsx`.
+- **Scanner 2.0 (Magic Color + One-Click OCR):** adds `ScanFilter::MagicColor` RGB integral-image shadow-flattening filter preserving colored ink (`crates/pdfcore/src/page_detect/filter.rs`) plus optional `run_ocr` + `ocr_languages` on `ScanRequest` (`src-tauri/src/scanner.rs`) producing searchable PDFs with graceful Tesseract-missing fallback.
+- **Vault RAG 2.0:** adds bounded multi-turn chat history (`history` validated against `"system"`/unknown roles), saved folder/tag `VaultCollection` filtering (`src-tauri/src/{vault,ai_vault}.rs`), highlighted citation jumps straight into Reader `initialSearch`, and one-click Writer Markdown report export (`src/screens/vault/{VaultAskPanel,vault-report}.*`).
+
+### Changed
+
+- **Bundle Budget (`9.2.0`):** raised `TOTAL_BUDGET_KB` from `607` to `613 KB` gzip (`total` measured `610.4 KB`) for the new lazy attachment/RAG/hybrid-invoice/scanner chunks while keeping every per-route cap unchanged (`entry` `60.6 / 62 KB`, `Reader` `10.3 / 12 KB`, `PdfStudio` `11.0 / 12 KB`, `Invoices` `8.1 / 10 KB`).
+
 ## [9.1.0] - 2026-12-22
 
 ### Added

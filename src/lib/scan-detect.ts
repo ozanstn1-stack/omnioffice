@@ -38,9 +38,20 @@ export const scanDetect = (path: string): Promise<ScanDetection> => call((c) => 
 export const scanDetectBatch = (paths: string[]): Promise<ScanBatchPage[]> =>
   call((c) => c.officeScanDetectBatch(paths));
 
-/** Flattens the detected pages and assembles the PDF. */
-export const scanPages = (pages: ScanPageRequest[], output: string) =>
-  call((c) => c.officeScanPages({ pages, output }));
+/** Flattens the detected pages and assembles the PDF (optionally running searchable OCR). */
+export const scanPages = (
+  pages: ScanPageRequest[],
+  output: string,
+  options?: { runOcr?: boolean; ocrLanguages?: string[] },
+) =>
+  call((c) =>
+    c.officeScanPages({
+      pages,
+      output,
+      runOcr: options?.runOcr ?? false,
+      ocrLanguages: options?.ocrLanguages ?? null,
+    }),
+  );
 
 /** The corners to keep, or `undefined` when the detector saw no page. */
 export function detectedCorners(detection: ScanDetection | null | undefined): [number, number][] | undefined {

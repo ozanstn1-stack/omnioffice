@@ -1,0 +1,1 @@
+9.2.0: Reader ve PdfStudio’da PDF gömülü ek yöneticisi (/Names /EmbeddedFiles, /AF), PDF/A-3b + UBL-TR hibrit e-Fatura dışa aktarma ve otomatik algılama, Tarayıcı 2.0 (Magic Color filtresi ve tek tıkla aranabilir OCR) ve Kasa RAG 2.0 (çok turlu sohbet, klasör/etiket koleksiyonları, Reader’da vurgulu atıfa atlama, Writer rapor aktarımı).

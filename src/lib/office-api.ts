@@ -194,6 +194,16 @@ export type InvoiceQr = specta.InvoiceQr_Serialize;
 export const readInvoiceQr = (path: string, page?: number): Promise<InvoiceQr | null> =>
   call((c) => c.officeReadInvoiceQr(path, page ?? null));
 
+export type HybridInvoiceExportReport = specta.HybridInvoiceExportReport;
+
+/** Exports a PDF/A-3b hybrid e-Fatura with embedded UBL-TR XML. */
+export const exportHybridInvoice = (invoicePath: string, model: unknown, output: string) =>
+  call((c) => c.officeExportHybridInvoice(invoicePath, model as specta.Value, output));
+
+/** Extracts and parses an embedded UBL-TR XML invoice from a hybrid PDF/A-3b. */
+export const openHybridInvoice = (path: string): Promise<InvoiceDocument | null> =>
+  call((c) => c.officeOpenHybridInvoice(path)).then((doc) => (doc ? (doc as InvoiceDocument) : null));
+
 // ---------------------------------------------------------------------------
 // KEP .eml (read-only)
 // ---------------------------------------------------------------------------

@@ -49,6 +49,7 @@ pub mod content;
 pub mod convert;
 pub mod dest_prune;
 pub mod docutil;
+pub mod embedded_files;
 pub mod engines;
 pub mod error;
 pub mod evidence;

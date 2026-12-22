@@ -20,6 +20,8 @@ commands.allow = [
   "office_invoice_summary",
   "office_vat_rates",
   "office_read_invoice_qr",
+  "office_export_hybrid_invoice",
+  "office_open_hybrid_invoice",
   "office_open_eml",
   "office_scan_pages",
   "office_scan_preview",

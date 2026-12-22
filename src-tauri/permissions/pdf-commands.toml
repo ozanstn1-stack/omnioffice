@@ -90,4 +90,8 @@ commands.allow = [
   "trust_store_list",
   "trust_store_add",
   "trust_store_remove",
+  "pdf_list_attachments",
+  "pdf_extract_attachment",
+  "pdf_embed_attachment",
+  "pdf_remove_attachment",
 ]
