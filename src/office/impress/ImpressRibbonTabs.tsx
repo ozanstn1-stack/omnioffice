@@ -1,4 +1,4 @@
-import { FileDown, Grid2X2, MonitorPlay, Play, Rows3, Sparkles } from "lucide-react";
+import { FileDown, Grid2X2, Image, MonitorPlay, Play, Rows3, Sparkles } from "lucide-react";
 import { RibbonGroup, ToolButton, ToolNumber, ToolSelect } from "../office-ui";
 import { useT } from "../../lib/i18n";
 import type { Deck, Slide } from "../../lib/office-types";
@@ -76,12 +76,16 @@ export function ViewTab({
   onStart,
   onExportNotes,
   onExportHandout,
+  onExportSvg,
+  onExportPng,
 }: {
   view: "normal" | "sorter";
   onView: (view: "normal" | "sorter") => void;
   onStart: (presenter: boolean) => void;
   onExportNotes?: () => void;
   onExportHandout?: (slidesPerPage: 2 | 4 | 6) => void;
+  onExportSvg?: () => void;
+  onExportPng?: () => void;
 }) {
   const t = useT();
   return (
@@ -124,6 +128,12 @@ export function ViewTab({
               onClick={() => onExportHandout(6)}
             />
           </>
+        ) : null}
+        {onExportSvg ? (
+          <ToolButton icon={<Image size={16} />} label={t("impress.exportSlideSvg")} onClick={onExportSvg} />
+        ) : null}
+        {onExportPng ? (
+          <ToolButton icon={<Image size={16} />} label={t("impress.exportSlidePng")} onClick={onExportPng} />
         ) : null}
       </RibbonGroup>
     </>

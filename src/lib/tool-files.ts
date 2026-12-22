@@ -9,12 +9,13 @@ import { tokenName } from "./file-token-names";
 import { fileBaseName, isImage, isOfficeDocument, isPdf, officeDocumentExtensions } from "./format";
 import type { SelectedFile } from "./types";
 
-export type ToolAccept = "pdf" | "image" | "document" | "any";
+export type ToolAccept = "pdf" | "signed" | "image" | "document" | "any";
 
 /** True when a file name belongs to the tool's category. */
 export function acceptsFile(accept: ToolAccept): (name: string) => boolean {
   return (name) => {
     if (accept === "pdf") return isPdf(name);
+    if (accept === "signed") return isPdf(name) || /\.udf$/i.test(name);
     if (accept === "image") return isImage(name);
     if (accept === "document") return isPdf(name) || isImage(name) || isOfficeDocument(name);
     return isPdf(name) || isImage(name);
@@ -24,6 +25,7 @@ export function acceptsFile(accept: ToolAccept): (name: string) => boolean {
 /** Extensions for the native dialog in the tool's category. */
 export function extensionsFor(accept: ToolAccept): string[] {
   if (accept === "pdf") return ["pdf"];
+  if (accept === "signed") return ["pdf", "udf"];
   if (accept === "image") return ["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"];
   if (accept === "document") {
     return [...new Set([...officeDocumentExtensions(), "pdf", "jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"])];

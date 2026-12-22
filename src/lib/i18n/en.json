@@ -3573,5 +3573,8 @@
   "verify.trustStoreHint": "Manage custom root certificates (PEM/DER/CER) used during signature verification.",
   "verify.trustStoreAdd": "Add certificate",
   "verify.trustStoreRemove": "Remove",
-  "verify.trustStoreEmpty": "No custom trusted root certificates installed."
+  "verify.trustStoreEmpty": "No custom trusted root certificates installed.",
+  "impress.exportSlideSvg": "Export SVG",
+  "impress.exportSlidePng": "Export PNG",
+  "converter.calcTablesHint": "Detected PDF tables export as separate worksheets with typed Turkish/international numbers, percentages, and currencies."
 }

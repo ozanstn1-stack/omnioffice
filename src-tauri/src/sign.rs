@@ -312,7 +312,13 @@ pub async fn pdf_verify_signatures(app: tauri::AppHandle, path: String) -> Resul
         let path = crate::paths::input_file(&path)?.into_path_buf();
         let mut report: SignatureReport =
             crate::worker::run_json_decoded(&crate::worker::Job::PdfVerifySignatures { path: path.clone() })?;
-        crate::trust_store::enrich_report_trust(Some(&app), &path, &mut report);
+        if report.signatures.first().is_some_and(|s| s.sub_filter == "UYAP.CAdES")
+            || path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("udf"))
+        {
+            crate::udf_sign::enrich_udf_report_trust(Some(&app), &path, &mut report);
+        } else {
+            crate::trust_store::enrich_report_trust(Some(&app), &path, &mut report);
+        }
         Ok(report)
     })
     .await
@@ -430,6 +436,15 @@ pub async fn pdf_verify_signatures_online(app: tauri::AppHandle, path: String) -
     let _permit = crate::concurrency::acquire().await;
     tauri::async_runtime::spawn_blocking(move || {
         let bytes = crate::paths::read_input_file(&path, 2u64 * 1024 * 1024 * 1024)?;
+        if crate::udf_sign::is_udf_path_or_zip(std::path::Path::new(&path), &bytes) {
+            let roots = crate::trust_store::load_combined_roots(Some(&app));
+            let mut report = crate::udf_sign::verify_udf_bytes(&bytes, &roots);
+            report.warnings.push(
+                "Online OCSP/CRL revocation check is currently PDF-only; offline cryptographic & trust verification completed for UYAP UDF."
+                    .into(),
+            );
+            return Ok(report);
+        }
         let client = revocation_client()?;
         // One budget for the whole file: at most MAX_FETCHES_PER_VERIFICATION
         // requests and VERIFICATION_DEADLINE seconds, however many signatures

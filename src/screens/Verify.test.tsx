@@ -151,4 +151,22 @@ describe("VerifyScreen (C9)", () => {
     // The offline verdict and details stay on screen.
     expect(screen.getByText("Signature verified")).toBeInTheDocument();
   });
+
+  it("accepts and verifies a signed UYAP .udf document", async () => {
+    report = {
+      signatures: [
+        signature({
+          fieldName: "sign.sgn",
+          subFilter: "udf.pkcs7.detached",
+        }),
+      ],
+      warnings: [],
+    };
+    rememberTokenName("a1b2c3d4e5f6070809", "dilekce.udf");
+    render(<VerifyScreen initialFiles={["a1b2c3d4e5f6070809"]} />);
+
+    expect(await screen.findByText("Signature verified")).toBeInTheDocument();
+    expect(invoke).toHaveBeenCalledWith("pdf_verify_signatures", { path: "a1b2c3d4e5f6070809" });
+    expect((await screen.findAllByText("dilekce.udf")).length).toBeGreaterThan(0);
+  });
 });

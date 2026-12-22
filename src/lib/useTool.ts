@@ -23,7 +23,7 @@ export interface ToolOptions {
   /** Suffix for the default output file name, e.g. "_merged". */
   suffix: string;
   /** `document` accepts PDFs, images and every office format (AI assistant). */
-  accept?: "pdf" | "image" | "any" | "document";
+  accept?: "pdf" | "signed" | "image" | "any" | "document";
   multiple?: boolean;
   /** Load pdf info (pages, metadata) for the primary file. */
   loadInfo?: boolean;

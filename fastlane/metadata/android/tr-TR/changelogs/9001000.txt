@@ -1,0 +1,1 @@
+9.1.0: UYAP .udf e-İmza doğrulama (content.xml üzerinde sign.sgn CMS/PKCS#7, Güven Deposu ve TSA kontrolü), PDF tablolarını Türkçe sayı/yüzde/para birimi tipleriyle Calc’e (.xlsx, .ods, .csv, .oswk) aktarma, Impress Görünüm sekmesinde SVG/PNG dışa aktarma düğmeleri, hafifletilmiş Reader paketi (10,2 KB gzip) ve güncellenmiş uyumluluk matrisi.

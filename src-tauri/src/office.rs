@@ -1094,6 +1094,70 @@ pub fn convert(input: &Path, output: &Path, options: &ConvertOptions) -> Result<
                 converted: true,
                 warnings: vec![message.into()],
             });
+        } else if matches!(output_extension.as_str(), "xlsx" | "ods" | "csv" | "oswk") {
+            use pdfcore::error::PdfError;
+            let title = officecore::io::file_stem(input);
+            let recovered_doc = match password {
+                None => {
+                    crate::worker::run_json_decoded(&crate::worker::Job::PdfRecoverLayout { path: input.to_path_buf() })
+                }
+                Some(pw) => pdfcore::pdf2doc::recover_file(input, Some(pw)),
+            };
+            let (wb, tables) = match recovered_doc {
+                Ok(found) if found.has_text() => crate::pdf_tables::pdf_layout_to_workbook(&title, &found),
+                Ok(_) => {
+                    let doc = pdf_plain_text_document(input, &title, password)?;
+                    let mut wb = officecore::model::Workbook::new_blank(&title);
+                    wb.sheets[0].name = "PDF Text".into();
+                    let mut row = 1usize;
+                    for block in doc.blocks {
+                        if let Block::Paragraph { runs, .. } = block {
+                            let line: String = runs.into_iter().map(|r| r.text).collect();
+                            if !line.trim().is_empty() {
+                                wb.sheets[0].cells.insert(
+                                    format!("A{row}"),
+                                    officecore::model::Cell {
+                                        value: officecore::model::CellValue::Text(line),
+                                        ..Default::default()
+                                    },
+                                );
+                                row += 1;
+                            }
+                        }
+                    }
+                    wb.sheets[0].row_count = row.saturating_sub(1).max(1) as u32;
+                    (wb, 0)
+                }
+                Err(err @ (PdfError::PasswordRequired | PdfError::WrongPassword)) => return Err(pdfcore_payload(err)),
+                Err(err) => return Err(pdfcore_payload(err)),
+            };
+            match output_extension.as_str() {
+                "xlsx" => officecore::xlsx::write_xlsx_file(output, &wb).map_err(payload)?,
+                "ods" => {
+                    let bytes = officecore::odf::write_ods(&wb).map_err(payload)?;
+                    officecore::io::write_atomic(output, &bytes).map_err(payload)?;
+                }
+                "csv" => {
+                    let opts = CsvOptions::default();
+                    let bytes = csvio::write_csv(&wb, 0, &opts).map_err(payload)?;
+                    officecore::io::write_atomic(output, &bytes).map_err(payload)?;
+                }
+                _ => {
+                    let model = serde_json::to_value(&wb).map_err(|e| payload(OfficeError::internal(e.to_string())))?;
+                    save_native_with_metadata("calc", &title, model, output, serde_json::Map::new())?;
+                }
+            }
+            let message = if tables > 0 {
+                format!("Extracted {tables} table(s) from the PDF into {output_extension}.")
+            } else {
+                format!("No structured tables detected; exported PDF text lines into {output_extension}.")
+            };
+            return Ok(ConversionInfo {
+                input: input.to_string_lossy().to_string(),
+                output: output.to_string_lossy().to_string(),
+                converted: true,
+                warnings: vec![message],
+            });
         }
     }
 
@@ -1206,7 +1270,16 @@ pub fn office_conversion_targets(extension: String) -> Vec<String> {
         "oswk" => {
             vec!["pdf".into(), "docx".into(), "xlsx".into(), "pptx".into(), "odt".into(), "ods".into(), "odp".into()]
         }
-        "pdf" => vec!["jpg".into(), "png".into(), "txt".into(), "docx".into()],
+        "pdf" => vec![
+            "jpg".into(),
+            "png".into(),
+            "txt".into(),
+            "docx".into(),
+            "xlsx".into(),
+            "ods".into(),
+            "csv".into(),
+            "oswk".into(),
+        ],
         "jpg" | "jpeg" | "png" | "bmp" | "webp" => vec!["pdf".into()],
         _ => Vec::new(),
     }
@@ -1988,6 +2061,10 @@ mod tests {
         assert!(pdf_targets.contains(&"png".into()));
         assert!(pdf_targets.contains(&"txt".into()));
         assert!(pdf_targets.contains(&"docx".into()));
+        assert!(pdf_targets.contains(&"xlsx".into()));
+        assert!(pdf_targets.contains(&"ods".into()));
+        assert!(pdf_targets.contains(&"csv".into()));
+        assert!(pdf_targets.contains(&"oswk".into()));
 
         let doc_targets = office_conversion_targets("doc".into());
         assert!(doc_targets.contains(&"pdf".into()));

@@ -45,7 +45,7 @@ pub(crate) fn writer_format_capabilities(ext: &str) -> Vec<FeatureSupport> {
             feature("rtfFragments", SupportLevel::Partial, "An embedded base64 RTF fragment is imported as plain text and reported."),
             feature("unknownElements", SupportLevel::Partial, "Elements this build does not model are preserved verbatim and reported, so a round trip does not drop them."),
             feature("pageSetup", SupportLevel::Partial, "Page size, margins and orientation round-trip; columns and header/footer distance do not."),
-            feature("signature", SupportLevel::Unsupported, "A PKCS#7 signature block in the package is left untouched but not verified; editing the document invalidates it."),
+            feature("signature", SupportLevel::Partial, "Embedded PKCS#7/CMS signatures (sign.sgn) are verified against content.xml and the OS/custom Trust Store; editing and re-saving invalidates an existing signature."),
         ],
         "rtf" => vec![
             feature("sections", SupportLevel::Partial, "Sections become page breaks."),

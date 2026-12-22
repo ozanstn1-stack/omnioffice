@@ -6,6 +6,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [9.1.0] - 2026-12-22
+
+### Added
+
+- **UYAP `.udf` e-İmza Verification:** verifies detached and attached CMS/PKCS#7 `sign.sgn` signatures against `content.xml` inside UYAP `.udf` packages (`pdfcore::cms_verify`, `src-tauri/src/udf_sign.rs`, worker dispatch), evaluates signer & RFC 3161 TSA trust chains against the OS and custom Trust Store, flags SHA-1 weakness, and accepts `.udf` alongside `.pdf` in Verify (`accept="signed"`).
+- **PDF Tables to Calc Conversion (`.xlsx`, `.ods`, `.csv`, `.oswk`):** extracts recovered `pdf2doc` tables into separate worksheets (`P{page}_Table{idx}`) with bold shaded header rows and `"PDF Text"` fallback, typed Turkish/international numbers, percentages, and currencies (`₺`/`TL`/`TRY`/`€`/`$`/`£`), plus converter hint (`converter.calcTablesHint`).
+
+### Changed
+
+- **Impress Slide SVG/PNG Ribbon Wiring:** connects `onExportSvg` and `onExportPng` in `ViewTab` and `ImpressEditor` to the lazy `slide-export.ts` module (`impress.exportSlideSvg`, `impress.exportSlidePng`).
+- **Reader Bundle Slimming:** moves `ReaderCertButton` and `ReaderToolbarExtras` (TTS, copy page, open external, Android share) into lazy `ReaderViewControls.tsx`, reducing `Reader` from `11.93 KB` to `10.21 KB` gzip (`total` JS budget adjusted from `605` to `607 KB` gzip for the newly live `slide-export` chunk).
+- **Compatibility Matrix Refresh:** updates `compat.rs` descriptions for `officeExport` and `signatures` to reflect v9.0.0 capabilities and promotes UDF `signature` support in `compat_writer.rs` from `Unsupported` to `Partial`.
+
 ## [9.0.0] - 2026-12-20
 
 ### Added
