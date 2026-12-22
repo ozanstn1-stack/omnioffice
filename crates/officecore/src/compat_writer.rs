@@ -58,6 +58,14 @@ pub(crate) fn writer_format_capabilities(ext: &str) -> Vec<FeatureSupport> {
             feature("watermark", SupportLevel::Unsupported, "The watermark is not written to RTF."),
             feature("charts", SupportLevel::Unsupported, "Charts export as text summaries in RTF; DOCX, ODT, PDF and .oswk keep full charts."),
         ],
+        "pdf" => vec![
+            feature("sections", SupportLevel::Full, "Per-section page setup, headers, footers and page numbering render to PDF."),
+            feature("footnotes", SupportLevel::Full, "Footnotes and endnotes render at the bottom of the page."),
+            feature("trackChanges", SupportLevel::Partial, "When showRevisions is enabled, PDF export renders redline insertions/deletions, left-margin change bars and a Revision Summary appendix."),
+            feature("charts", SupportLevel::Full, "Column, bar, line, area, pie, doughnut and scatter charts render as crisp vector graphics."),
+            feature("tables", SupportLevel::Full, "Tables with merged cells and shading render to PDF."),
+            feature("images", SupportLevel::Full, "Embedded images render to PDF with alt text."),
+        ],
         _ => vec![
             feature("sections", SupportLevel::Partial, "Sections become page breaks."),
             feature("footnotes", SupportLevel::Partial, "Note text is appended at the end of the document."),

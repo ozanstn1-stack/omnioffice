@@ -70,6 +70,7 @@ export interface CalcRibbonActions {
   openChart: () => void;
   openSparkline?: () => void;
   openGoalSeek?: () => void;
+  openWhatIf?: () => void;
   insertLink: () => void;
   insertNote: () => void;
   openPivot: () => void;
@@ -357,6 +358,9 @@ export function CalcRibbon({
             <ToolButton icon={<Columns3 size={16} />} label={t("calc.textToColumns")} onClick={actions.textToColumns} />
             {actions.openGoalSeek ? (
               <ToolButton icon={<Sigma size={16} />} label={t("calc.goalSeek.button")} onClick={actions.openGoalSeek} />
+            ) : null}
+            {actions.openWhatIf ? (
+              <ToolButton icon={<GitBranch size={16} />} label={t("calc.whatIf.button")} onClick={actions.openWhatIf} />
             ) : null}
             <ToolButton
               icon={<CopyX size={16} />}

@@ -187,6 +187,24 @@ pub(crate) fn draw_cartesian(
         "area" => draw_lines(canvas, fonts, area, chart, data, y_scale, true),
         _ => draw_columns(canvas, fonts, area, chart, data, y_scale),
     }
+    if !chart.stacked && matches!(chart.kind.as_str(), "line" | "area" | "column") {
+        if let Some(first) = data.series.first() {
+            let count = data.max_points();
+            if count > 0 {
+                let slot_w = area.w / count as f64;
+                let pts: Vec<(f64, f64)> = first.values.iter().enumerate().map(|(i, &y)| (i as f64, y)).collect();
+                super::trendline::draw_trendline(
+                    canvas,
+                    fonts,
+                    area,
+                    chart,
+                    &pts,
+                    |x| area.x + (x + 0.5) * slot_w,
+                    y_scale,
+                );
+            }
+        }
+    }
 }
 
 fn draw_vertical_grid(
@@ -343,6 +361,23 @@ fn draw_scatter(
         }
     }
     canvas.restore();
+    if let Some(first) = data.series.first() {
+        let pts: Vec<(f64, f64)> = first
+            .values
+            .iter()
+            .enumerate()
+            .map(|(i, &vy)| (x_vals.get(i).copied().unwrap_or((i + 1) as f64), vy))
+            .collect();
+        super::trendline::draw_trendline(
+            canvas,
+            fonts,
+            area,
+            chart,
+            &pts,
+            |x| x_scale.map_to_range(x, area.x, area.w),
+            y_scale,
+        );
+    }
 }
 
 fn draw_smooth_polyline(canvas: &mut Canvas<'_>, pts: &[(f64, f64)], color: Rgb) {

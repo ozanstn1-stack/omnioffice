@@ -662,6 +662,18 @@ pub(super) fn write_blocks(
                     caption,
                 );
             }
+            Block::Equation { latex, label, .. } => {
+                let rendered = crate::latex_math::latex_to_unicode(latex);
+                let text = if label.trim().is_empty() { rendered } else { format!("{rendered} ({})", label.trim()) };
+                let props = ParaProps {
+                    align: "center".into(),
+                    space_before_pt: 6.0,
+                    space_after_pt: 6.0,
+                    ..Default::default()
+                };
+                let name = styles.paragraph(paragraph_style_xml(&props, false));
+                writer.raw(&format!("<text:p text:style-name=\"{name}\">{}</text:p>", crate::xml::escape_text(&text)));
+            }
             Block::PageBreak => {
                 let props = ParaProps { page_break_before: true, ..Default::default() };
                 let name = styles.paragraph(paragraph_style_xml(&props, true));

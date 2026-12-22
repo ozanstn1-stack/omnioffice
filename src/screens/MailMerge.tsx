@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { pickDirectoryToken, pickDocumentToken } from "../lib/file-tokens";
-import { FileSpreadsheet, FileText, Play } from "lucide-react";
-import { Button, Card, Field, Segmented, TextInput } from "../components/ui";
+import { ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, Play } from "lucide-react";
+import { Badge, Button, Card, Field, Segmented, TextInput } from "../components/ui";
 import { Screen } from "../components/layout";
 import { useT } from "../lib/i18n";
 import { reportError, useToasts } from "../lib/store";
-import { mailMerge, type MailMergeReport } from "../lib/office-api";
+import { mailMerge, mailMergePreview, type MailMergePreviewResult, type MailMergeReport } from "../lib/office-api";
 
 /**
  * Address mail merge: a Writer template with `{{alan}}` placeholders plus a CSV
- * of recipients produces one document per row (PDF or DOCX).
+ * of recipients produces one document per row (PDF or DOCX), with live row preview.
  */
 export function MailMerge() {
   const t = useT();
@@ -19,6 +19,8 @@ export function MailMerge() {
   const [format, setFormat] = useState<"pdf" | "docx">("pdf");
   const [nameField, setNameField] = useState("");
   const [report, setReport] = useState<MailMergeReport | null>(null);
+  const [preview, setPreview] = useState<MailMergePreviewResult | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [templateLabel, setTemplateLabel] = useState("");
   const [dataLabel, setDataLabel] = useState("");
@@ -33,6 +35,7 @@ export function MailMerge() {
     if (picked) {
       setter(picked.token);
       label(picked.name);
+      setPreview(null);
     }
   };
 
@@ -41,6 +44,22 @@ export function MailMerge() {
     if (picked) {
       setter(picked.token);
       label(picked.name);
+    }
+  };
+
+  const loadPreview = async (rowIndex = 0) => {
+    if (!template || !data) {
+      useToasts.getState().push({ kind: "info", title: t("mailMerge.needPreviewInputs") });
+      return;
+    }
+    setPreviewBusy(true);
+    try {
+      const result = await mailMergePreview({ template, data, rowIndex });
+      setPreview(result);
+    } catch (error) {
+      reportError(error, t);
+    } finally {
+      setPreviewBusy(false);
     }
   };
 
@@ -76,6 +95,7 @@ export function MailMerge() {
                 onChange={(event) => {
                   setTemplateLabel("");
                   setTemplate(event.target.value);
+                  setPreview(null);
                 }}
               />
               <Button
@@ -94,6 +114,7 @@ export function MailMerge() {
                 onChange={(event) => {
                   setDataLabel("");
                   setData(event.target.value);
+                  setPreview(null);
                 }}
               />
               <Button
@@ -132,12 +153,79 @@ export function MailMerge() {
           <Field label={t("mailMerge.nameField")} hint={t("mailMerge.nameFieldHint")}>
             <TextInput value={nameField} onChange={(event) => setNameField(event.target.value)} />
           </Field>
-          <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button size="sm" variant="ghost" disabled={previewBusy} onClick={() => void loadPreview(0)}>
+              <Eye size={14} /> {t("mailMerge.previewBtn")}
+            </Button>
             <Button size="sm" variant="primary" disabled={busy} onClick={() => void run()}>
               <Play size={14} /> {t("mailMerge.run")}
             </Button>
           </div>
         </Card>
+
+        {preview ? (
+          <div data-testid="mail-merge-preview">
+            <Card className="p-5 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <strong>{t("mailMerge.previewTitle")}</strong>
+                {preview.rowCount > 0 ? (
+                  <div className="flex items-center gap-1">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={t("mailMerge.prevRow")}
+                      disabled={previewBusy || preview.rowIndex <= 0}
+                      onClick={() => void loadPreview(preview.rowIndex - 1)}
+                    >
+                      <ChevronLeft size={14} />
+                    </Button>
+                    <span className="text-xs muted tabular-nums">
+                      {preview.rowIndex + 1} / {preview.rowCount}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={t("mailMerge.nextRow")}
+                      disabled={previewBusy || preview.rowIndex + 1 >= preview.rowCount}
+                      onClick={() => void loadPreview(preview.rowIndex + 1)}
+                    >
+                      <ChevronRight size={14} />
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+              {preview.placeholders.length > 0 ? (
+                <div className="flex items-center gap-1 flex-wrap text-xs">
+                  <span className="muted">{t("mailMerge.placeholders")}:</span>
+                  {preview.placeholders.map((name) => (
+                    <Badge key={name} tone={preview.missingFields.includes(name) ? "warn" : "accent"}>
+                      {`{{${name}}}`}
+                    </Badge>
+                  ))}
+                </div>
+              ) : null}
+              {preview.headers.length > 0 ? (
+                <div className="flex items-center gap-1 flex-wrap text-xs">
+                  <span className="muted">{t("mailMerge.headers")}:</span>
+                  {preview.headers.map((header) => (
+                    <Badge key={header}>{header}</Badge>
+                  ))}
+                </div>
+              ) : null}
+              {preview.missingFields.length > 0 ? (
+                <p className="text-sm" style={{ color: "var(--danger, #dc2626)" }}>
+                  {t("mailMerge.missingFieldsWarning", { fields: preview.missingFields.join(", ") })}
+                </p>
+              ) : null}
+              <pre
+                className="text-xs whitespace-pre-wrap p-3 rounded-lg"
+                style={{ background: "var(--surface-2)", maxHeight: 240, overflow: "auto" }}
+              >
+                {preview.previewText}
+              </pre>
+            </Card>
+          </div>
+        ) : null}
 
         {report ? (
           <Card className="p-5 flex flex-col gap-2">

@@ -642,6 +642,16 @@ pub enum Block {
         #[serde(default)]
         caption: String,
     },
+    /// A LaTeX math equation block rendered as a shaded centered formula in PDF.
+    #[serde(rename_all = "camelCase")]
+    Equation {
+        #[serde(default)]
+        latex: String,
+        #[serde(default = "crate::model_defaults::default_true")]
+        display: bool,
+        #[serde(default)]
+        label: String,
+    },
 }
 
 impl Default for Block {
@@ -689,6 +699,7 @@ impl Block {
                 }
                 parts.join(" - ")
             }
+            Block::Equation { latex, .. } => crate::latex_math::latex_to_unicode(latex),
             Block::PageBreak => "\n".into(),
             Block::Rule => "".into(),
             Block::Toc { entries } => entries.iter().map(|entry| entry.text.clone()).collect::<Vec<_>>().join("\n"),
@@ -1220,6 +1231,12 @@ pub struct ChartData {
     /// its X values from `categories`; the series ranges are the Y values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scatter_style: Option<String>,
+    /// Optional regression trendline: `"none"`, `"linear"`, or `"exponential"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trendline: Option<String>,
+    /// Whether to draw the `R²` coefficient beside the trendline.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub show_r2: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -1979,6 +1996,24 @@ pub struct SlideFooter {
     pub date_text: String,
 }
 
+/// Optional user-edited theme palette override for a deck.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CustomSlideTheme {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_color: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Deck {
@@ -1998,6 +2033,9 @@ pub struct Deck {
     /// Footer/date/slide-number settings; `None` means all off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub footer: Option<SlideFooter>,
+    /// Optional custom theme palette override edited by ThemePaletteDialog.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_theme: Option<CustomSlideTheme>,
 }
 
 impl Default for Deck {
@@ -2012,6 +2050,7 @@ impl Default for Deck {
             metadata: DocMetadata::default(),
             lang: None,
             footer: None,
+            custom_theme: None,
         }
     }
 }

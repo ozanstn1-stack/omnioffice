@@ -253,6 +253,13 @@ export function WriterInsertTab({
           label={t("writer.insertSymbol")}
           onClick={() => actions.openSymbols?.()}
         />
+        {actions.insertEquationBlock ? (
+          <ToolButton
+            icon={<Sparkles size={16} />}
+            label={t("writer.insertEquation")}
+            onClick={actions.insertEquationBlock}
+          />
+        ) : null}
       </RibbonGroup>
       <RibbonGroup label={t("writer.pages")}>
         <ToolButton

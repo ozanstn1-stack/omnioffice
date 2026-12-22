@@ -70,6 +70,10 @@ class MainActivity : TauriActivity() {
         OpenWithImport.appendPendingOpen(cacheDir, "__action:recent_files")
         return
       }
+      ACTION_SHORTCUT_VAULT_SEARCH -> {
+        OpenWithImport.appendPendingOpen(cacheDir, "__action:vault_search")
+        return
+      }
     }
     OpenWithImport.import(this, intent)
   }
@@ -170,5 +174,6 @@ class MainActivity : TauriActivity() {
     private const val ACTION_SHORTCUT_SCAN = "io.github.ozanstn1.pdfswissarmyknife.SCAN"
     private const val ACTION_SHORTCUT_NEW_DOCUMENT = "io.github.ozanstn1.pdfswissarmyknife.NEW_DOCUMENT"
     private const val ACTION_SHORTCUT_RECENT_FILES = "io.github.ozanstn1.pdfswissarmyknife.RECENT_FILES"
+    private const val ACTION_SHORTCUT_VAULT_SEARCH = "io.github.ozanstn1.pdfswissarmyknife.VAULT_SEARCH"
   }
 }

@@ -33,6 +33,7 @@ mod fuzz;
 pub use fuzz::fuzz_office_roundtrip;
 pub mod hyphen_tr;
 pub mod io;
+pub mod latex_math;
 pub mod layout;
 mod layout_calc;
 mod layout_calc_cf;

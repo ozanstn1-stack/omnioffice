@@ -254,6 +254,14 @@ export const mailMerge = (request: {
   nameField?: string;
 }) => call((c) => c.officeMailMerge({ ...request, nameField: request.nameField || null }));
 
+export type MailMergePreviewResult = specta.MailMergePreviewResult;
+
+/** Previews one merged row from a Writer template and CSV without writing output files. */
+export const mailMergePreview = (request: { template: string; data: string; rowIndex?: number }) =>
+  call((c) =>
+    c.officeMailMergePreview({ template: request.template, data: request.data, rowIndex: request.rowIndex ?? 0 }),
+  );
+
 // ---------------------------------------------------------------------------
 // Turkish spell checker (v5.3)
 // ---------------------------------------------------------------------------

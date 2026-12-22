@@ -32,6 +32,9 @@ pub(crate) fn collect_slide_objects(deck: &Deck, slide: &Slide) -> Vec<SlideObje
 }
 
 pub(crate) fn theme_background(deck: &Deck) -> Rgb {
+    if let Some(rgb) = deck.custom_theme.as_ref().and_then(|c| c.background.as_deref()).and_then(parse_hex) {
+        return rgb;
+    }
     match deck.theme.as_str() {
         "dark" => Rgb(15, 23, 42),
         "business" => Rgb(248, 250, 252),

@@ -77,6 +77,14 @@ fn block_to_markdown(block: &Block) -> String {
             format!("![{alt}](embedded-image.{})", image.extension())
         }
         Block::Chart { chart, caption, .. } => format!("> {}", chart_text_summary(chart, caption)),
+        Block::Equation { latex, display, label } => {
+            let suffix = if label.trim().is_empty() { String::new() } else { format!(" ({})", label.trim()) };
+            if *display {
+                format!("$$\n{latex}\n$${suffix}")
+            } else {
+                format!("${latex}${suffix}")
+            }
+        }
         Block::PageBreak => "\n---\n".into(),
         Block::SectionBreak { .. } => "\n---\n".into(),
         Block::Rule => "---".into(),
@@ -145,6 +153,13 @@ pub fn document_to_text(document: &TextDocument) -> String {
             }
             Block::Chart { chart, caption, .. } => {
                 out.push_str(&chart_text_summary(chart, caption));
+                out.push('\n');
+            }
+            Block::Equation { latex, label, .. } => {
+                out.push_str(&crate::latex_math::latex_to_unicode(latex));
+                if !label.trim().is_empty() {
+                    out.push_str(&format!(" ({})", label.trim()));
+                }
                 out.push('\n');
             }
             Block::PageBreak => out.push('\n'),
@@ -297,6 +312,15 @@ fn block_html(block: &Block) -> String {
         Block::Chart { chart, caption, .. } => {
             let summary = chart_text_summary(chart, caption);
             format!("<figure class=\"chart-fallback\"><figcaption>{}</figcaption></figure>", escape_text(&summary))
+        }
+        Block::Equation { latex, label, .. } => {
+            let rendered = escape_text(&crate::latex_math::latex_to_unicode(latex));
+            let suffix = if label.trim().is_empty() {
+                String::new()
+            } else {
+                format!(" <span class=\"eq-label\">({})</span>", escape_text(label.trim()))
+            };
+            format!("<div class=\"equation\">{rendered}{suffix}</div>")
         }
         Block::PageBreak => "<div class=\"page-break\"></div>".into(),
         Block::SectionBreak { .. } => "<div class=\"page-break\"></div>".into(),

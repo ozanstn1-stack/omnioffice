@@ -1,56 +1,66 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const invoke = vi.fn(async (command: string) => {
-  if (command === "office_mail_merge") {
-    return {
-      produced: ["C:/out/Ayşe.pdf", "C:/out/Mehmet.pdf"],
-      errors: [{ row: 3, message: "missing field(s): soyad" }],
-    };
-  }
-  return null;
-});
-
-vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...(args as [string])) }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null) }));
-
 import { MailMerge } from "./MailMerge";
-import en from "../lib/i18n/en.json";
 
-describe("mail merge screen", () => {
+const mockPreview = vi.fn();
+const mockMerge = vi.fn();
+
+vi.mock("../lib/office-api", () => ({
+  mailMerge: (...args: unknown[]) => mockMerge(...args),
+  mailMergePreview: (...args: unknown[]) => mockPreview(...args),
+}));
+
+vi.mock("../lib/file-tokens", () => ({
+  pickDocumentToken: vi.fn(),
+  pickDirectoryToken: vi.fn(),
+}));
+
+describe("MailMerge Live Preview wizard", () => {
   beforeEach(() => {
-    invoke.mockClear();
+    mockPreview.mockReset();
+    mockMerge.mockReset();
   });
 
-  it("runs the merge and shows produced documents and row errors", async () => {
-    const user = userEvent.setup();
+  it("loads live preview, navigates rows, and shows missing-field warnings", async () => {
+    mockPreview
+      .mockResolvedValueOnce({
+        placeholders: ["ad", "soyad"],
+        headers: ["ad", "soyad"],
+        rowCount: 2,
+        rowIndex: 0,
+        missingFields: [],
+        previewText: "Merhaba Ayşe Yılmaz!",
+        rowValues: [
+          ["ad", "Ayşe"],
+          ["soyad", "Yılmaz"],
+        ],
+      })
+      .mockResolvedValueOnce({
+        placeholders: ["ad", "soyad"],
+        headers: ["ad"],
+        rowCount: 2,
+        rowIndex: 1,
+        missingFields: ["soyad"],
+        previewText: "Merhaba Mehmet {{soyad}}!",
+        rowValues: [["ad", "Mehmet"]],
+      });
+
     render(<MailMerge />);
     const inputs = screen.getAllByRole("textbox");
-    await user.type(inputs[0], "C:/t/mektup.docx");
-    await user.type(inputs[1], "C:/t/veri.csv");
-    await user.type(inputs[2], "C:/out");
-    await user.type(inputs[3], "ad");
-    await user.click(screen.getByRole("button", { name: /Merge/i }));
+    fireEvent.change(inputs[0]!, { target: { value: "/tmp/t.docx" } });
+    fireEvent.change(inputs[1]!, { target: { value: "/tmp/d.csv" } });
+    fireEvent.click(screen.getByRole("button", { name: /Preview/i }));
 
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith(
-        "office_mail_merge",
-        expect.objectContaining({
-          request: expect.objectContaining({
-            template: "C:/t/mektup.docx",
-            data: "C:/t/veri.csv",
-            outputDir: "C:/out",
-            format: "pdf",
-            nameField: "ad",
-          }),
-        }),
-      ),
-    );
-    expect(
-      await screen.findByText(new RegExp(en["mailMerge.produced.other"].replaceAll("{count}", "2"), "i")),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/missing field\(s\): soyad/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("mail-merge-preview")).toBeTruthy();
+      expect(screen.getByText("Merhaba Ayşe Yılmaz!")).toBeTruthy();
+    });
+    expect(mockPreview).toHaveBeenCalledWith({ template: "/tmp/t.docx", data: "/tmp/d.csv", rowIndex: 0 });
+
+    fireEvent.click(screen.getByLabelText("Next row"));
+    await waitFor(() => {
+      expect(screen.getByText("Merhaba Mehmet {{soyad}}!")).toBeTruthy();
+    });
+    expect(mockPreview).toHaveBeenLastCalledWith({ template: "/tmp/t.docx", data: "/tmp/d.csv", rowIndex: 1 });
   });
 });

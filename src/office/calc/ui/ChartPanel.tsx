@@ -101,6 +101,8 @@ export function ChartBox({
             showLabels={data.showLabels}
             xTitle={data.xTitle}
             yTitle={data.yTitle}
+            trendline={data.trendline}
+            showR2={data.showR2}
           />
         )}
       </svg>

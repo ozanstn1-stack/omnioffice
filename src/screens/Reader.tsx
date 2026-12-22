@@ -32,8 +32,10 @@ import {
   stepMatchIndex,
   type ReaderLayoutMode,
   type ReaderRotation,
+  type ReaderScrollMode,
   type ReaderTheme,
 } from "../lib/reader-search";
+import type { FieldIssue_Serialize, PdfFormFieldInfo_Serialize } from "../lib/generated/specta";
 import { computeReaderLayoutRows, useReaderPageMemory } from "./reader/reader-pro-helpers";
 import type { CapturedHighlightSelection } from "./reader/reader-highlight-save";
 import { clamp, uid } from "../lib/format";
@@ -59,6 +61,12 @@ const ReaderCertButton = lazy(() =>
 );
 const ReaderToolbarExtras = lazy(() =>
   import("./reader/ReaderViewControls").then((module) => ({ default: module.ReaderToolbarExtras })),
+);
+const ReaderFormBar = lazy(() =>
+  import("./reader/ReaderFormBar").then((module) => ({ default: module.ReaderFormBar })),
+);
+const ReaderFormOverlay = lazy(() =>
+  import("./reader/ReaderFormOverlay").then((module) => ({ default: module.ReaderFormOverlay })),
 );
 const LazyReaderSelectionBar = lazy(() => import("./reader/ReaderSelectionBar"));
 const LazyReaderQuickActions = lazy(() => import("./reader/ReaderQuickActions"));
@@ -182,8 +190,13 @@ export function Reader({
   const [initialPrefs] = useState(() => readReaderPrefs());
   const [readerTheme, setReaderTheme] = useState<ReaderTheme>(initialPrefs.theme ?? "paper");
   const [layoutMode, setLayoutMode] = useState<ReaderLayoutMode>(initialPrefs.layoutMode ?? "single");
+  const [scrollMode, setScrollMode] = useState<ReaderScrollMode>(initialPrefs.scrollMode ?? "continuous");
   const [coverAlone, setCoverAlone] = useState<boolean>(initialPrefs.coverAlone ?? true);
   const [viewRotation, setViewRotation] = useState<ReaderRotation>(0);
+  const [formFields, setFormFields] = useState<PdfFormFieldInfo_Serialize[]>([]);
+  const [formActive, setFormActive] = useState(false);
+  const [formValues, setFormValues] = useState<Record<string, string>>({});
+  const [formIssues, setFormIssues] = useState<FieldIssue_Serialize[]>([]);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchProgress = useJobProgress(searchJobId ?? "");
 
@@ -329,6 +342,12 @@ export function Reader({
   const effectiveLayoutMode: ReaderLayoutMode = allowSpread ? layoutMode : "single";
   const scrollToPage = useCallback(
     (page: number) => {
+      if (scrollMode === "paged") {
+        scrollRef.current?.scrollTo({ top: 0, behavior: "auto" });
+        currentPageRef.current = page;
+        setCurrentPage(page);
+        return;
+      }
       const element = pageRefs.current.get(page);
       if (element) {
         element.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -354,7 +373,7 @@ export function Reader({
         setCurrentPage(page);
       }
     },
-    [coverAlone, effectiveLayoutMode, geometries, renderWidth, viewRotation],
+    [coverAlone, effectiveLayoutMode, geometries, renderWidth, scrollMode, viewRotation],
   );
 
   const notifyResumed = useCallback(
@@ -728,6 +747,35 @@ export function Reader({
       writeReaderPrefs({ coverAlone: next });
       return next;
     });
+  const toggleScrollMode = () =>
+    setScrollMode((current) => {
+      const next: ReaderScrollMode = current === "continuous" ? "paged" : "continuous";
+      writeReaderPrefs({ scrollMode: next });
+      return next;
+    });
+  useEffect(() => {
+    const primary = session.primary;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      setFormFields([]);
+      setFormActive(false);
+      setFormValues({});
+      setFormIssues([]);
+      if (!primary) return;
+      void import("../lib/typed-call")
+        .then(({ call }) => call((c) => c.pdfListFormFields(primary.path, session.password || null)))
+        .then((list) => {
+          if (!cancelled && Array.isArray(list)) setFormFields(list);
+        })
+        .catch(() => {
+          // Non-form or unreadable form dictionary is not an error in the Reader.
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [docKey, session.password, session.primary]);
   const handleQuickHighlight = (
     color: string,
     captured: CapturedHighlightSelection,
@@ -967,6 +1015,8 @@ export function Reader({
                 allowSpread={allowSpread}
                 layoutMode={effectiveLayoutMode}
                 onToggleLayoutMode={toggleLayoutMode}
+                scrollMode={scrollMode}
+                onToggleScrollMode={toggleScrollMode}
                 coverAlone={coverAlone}
                 onToggleCoverAlone={toggleCoverAlone}
               />
@@ -1006,6 +1056,25 @@ export function Reader({
           </div>
         </div>
 
+        {formFields.length > 0 ? (
+          <Suspense fallback={null}>
+            <ReaderFormBar
+              path={session.primary.path}
+              password={session.password || undefined}
+              fields={formFields}
+              values={formValues}
+              issues={formIssues}
+              active={formActive}
+              onToggleActive={() => setFormActive((v) => !v)}
+              onIssues={setFormIssues}
+              onReset={() => {
+                setFormValues({});
+                setFormIssues([]);
+              }}
+            />
+          </Suspense>
+        ) : null}
+
         {searchJobId ? (
           <div
             className="px-4 py-1.5 text-xs muted shrink-0 flex items-center gap-2"
@@ -1043,6 +1112,7 @@ export function Reader({
           onPointerCancel={handleReaderPointerUp}
           className="reader-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden touch-pan-y"
           style={{ background: "var(--bg)" }}
+          data-scroll-mode={scrollMode}
         >
           {/* `w-max` + `min-w-full` allows horizontal panning when zoomed wider than viewport. */}
           <div
@@ -1066,7 +1136,14 @@ export function Reader({
                 effectiveLayoutMode,
                 coverAlone,
               );
-              const range = computeVirtualPageRange(rowHeights, 20, scrollMetrics.top, scrollMetrics.height, 3);
+              const isPaged = scrollMode === "paged";
+              const pagedRowIndex = Math.max(
+                0,
+                rows.findIndex((row) => row.includes(currentPage)),
+              );
+              const range = isPaged
+                ? { startIndex: pagedRowIndex, endIndex: pagedRowIndex, topSpacerPx: 0, bottomSpacerPx: 0 }
+                : computeVirtualPageRange(rowHeights, 20, scrollMetrics.top, scrollMetrics.height, 3);
               const renderPage = (pageNum: number) => {
                 const geometry = geometries[pageNum - 1];
                 if (!geometry) return null;
@@ -1091,6 +1168,20 @@ export function Reader({
                       matchCase={matchCase}
                       activeMatchOnPage={
                         activeMatchLocation?.page === geometry.page ? activeMatchLocation.indexOnPage : null
+                      }
+                      formOverlay={
+                        formActive && formFields.length > 0 ? (
+                          <Suspense fallback={null}>
+                            <ReaderFormOverlay
+                              fields={formFields}
+                              page={geometry.page}
+                              geometry={geometry}
+                              values={formValues}
+                              issues={formIssues}
+                              onChange={(name, value) => setFormValues((prev) => ({ ...prev, [name]: value }))}
+                            />
+                          </Suspense>
+                        ) : undefined
                       }
                       highlight={
                         matchesByPage.get(geometry.page)?.[0]?.snippet

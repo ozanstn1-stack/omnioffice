@@ -79,6 +79,7 @@ function measureBlock(element: HTMLElement, block: Block, index: number): BlockM
     }
     case "image":
     case "chart":
+    case "equation":
       return { ...base, kind: "image" };
     case "pageBreak":
       return { ...base, kind: "pageBreak", heightPx: 0 };
@@ -98,7 +99,7 @@ function fallbackMetric(block: Block, index: number): BlockMetrics {
         ? "pageBreak"
         : block.type === "table"
           ? "table"
-          : block.type === "image" || block.type === "chart"
+          : block.type === "image" || block.type === "chart" || block.type === "equation"
             ? "image"
             : block.type === "toc"
               ? "toc"

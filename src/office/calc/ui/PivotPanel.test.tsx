@@ -115,4 +115,38 @@ describe("Calc Pivot UI (Phase G2 Step 1)", () => {
       sortBy: "label_desc",
     });
   });
+
+  it("renders interactive slicer chips and toggles pivot filters", () => {
+    const sheet = sampleSheet();
+    const workbook = { ...newWorkbook(), sheets: [sheet] };
+    const pivot: PivotTable = {
+      id: "p-slicer",
+      name: "Pivot1",
+      sourceSheet: "Data",
+      source: "A1:C4",
+      rows: ["Region"],
+      columns: ["Rep"],
+      values: [{ field: "Sales", aggregation: "sum" }],
+      filters: [],
+      anchor: "E1",
+      showRowTotals: true,
+      showColumnTotals: true,
+    };
+    const onChangeFilters = vi.fn();
+    render(
+      <PivotBox
+        pivot={pivot}
+        sheet={sheet}
+        workbook={workbook}
+        x={0}
+        y={0}
+        onRemove={vi.fn()}
+        onChangeFilters={onChangeFilters}
+      />,
+    );
+    const slicer = screen.getByTestId("pivot-slicer");
+    expect(slicer).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "North" }));
+    expect(onChangeFilters).toHaveBeenCalledWith([{ field: "Region", values: ["North"] }]);
+  });
 });

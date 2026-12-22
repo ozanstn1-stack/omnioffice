@@ -5,12 +5,6 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlignCenterHorizontal,
-  AlignCenterVertical,
-  AlignEndHorizontal,
-  AlignEndVertical,
-  AlignStartHorizontal,
-  AlignStartVertical,
   ArrowRight,
   Braces,
   Circle,
@@ -18,7 +12,6 @@ import {
   Crop,
   FileDown,
   FolderOpen,
-  Grid2X2,
   Group,
   Image as ImageIcon,
   LayoutTemplate,
@@ -110,7 +103,8 @@ import { LAYOUTS, outlineSlides, TEXT_COLORS, textObject, THEMES } from "./impre
 import type { ImpressMatch } from "./impress/find-replace";
 import { computeSnap, type SnapGuide } from "./impress/snap";
 import { INHERITED_KEYS } from "./impress/shared";
-import { PresenterPanel, SlideshowNav } from "./impress/SlideshowChrome";
+import { PresenterPanel, SlideshowNav, type ScreenShade } from "./impress/SlideshowChrome";
+import { ImpressArrangeBar } from "./impress/ImpressArrangeBar";
 import { AnimationsTab, TransitionsTab, ViewTab } from "./impress/ImpressRibbonTabs";
 import { SlideNotesAndAnimations, SlideSettings } from "./impress/SlideProperties";
 import { ObjectGeometry, TextFormatTools } from "./impress/ObjectProperties";
@@ -128,6 +122,10 @@ import type { TextEditHandle, TextSelectionInfo } from "./impress/TextFrameEdito
 import { Ribbon, RibbonGroup, ToolButton, ToolColor, ToolSelect } from "./office-ui";
 import { useSnapshotHistory } from "./useSnapshotHistory";
 import { openIntoWorkspace, useEditorShortcuts, useOfficeSession } from "./useOfficeSession";
+
+const LazyThemePaletteDialog = lazy(() =>
+  import("./impress/ThemePaletteDialog").then((m) => ({ default: m.ThemePaletteDialog })),
+);
 import { documentLocationLabel } from "./location-label";
 
 const ImpressFindBar = lazy(() => import("./impress/ImpressFindBar").then((m) => ({ default: m.ImpressFindBar })));
@@ -223,6 +221,9 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
   const dropIndexRef = useRef<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [showTool, setShowTool] = useState<"pointer" | "laser" | "pen" | "eraser">("pointer");
+  const [timerPaused, setTimerPaused] = useState(false);
+  const [screenShade, setScreenShade] = useState<ScreenShade>("none");
+  const [themeEditorOpen, setThemeEditorOpen] = useState(false);
   const [strokes, setStrokes] = useState<StrokePoint[][]>([]);
   const [draftStroke, setDraftStroke] = useState<StrokePoint[] | null>(null);
   const [laser, setLaser] = useState<StrokePoint | null>(null);
@@ -258,6 +259,8 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
     setLastShowActive(showActive);
     setStepIndex(0);
     setElapsedMs(0);
+    setTimerPaused(false);
+    setScreenShade("none");
     setAnimRunning({});
     setAnimDone({});
     if (!showActive) {
@@ -273,7 +276,11 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
   const slide = deck.slides[Math.min(slideIndex, deck.slides.length - 1)] ?? deck.slides[0];
 
   useEditorShortcuts(session);
-  const theme = useMemo(() => THEMES.find((candidate) => candidate.id === deck.theme) ?? THEMES[0], [deck.theme]);
+  const baseTheme = useMemo(() => THEMES.find((candidate) => candidate.id === deck.theme) ?? THEMES[0], [deck.theme]);
+  const theme = useMemo(
+    () => (deck.customTheme ? { ...baseTheme, ...deck.customTheme } : baseTheme),
+    [baseTheme, deck.customTheme],
+  );
   const masters = useMemo(() => deck.masters ?? [], [deck.masters]);
   const selectedMaster = useMemo(
     () => masters.find((candidate) => candidate.id === slide.masterId) ?? masters[0] ?? null,
@@ -1185,17 +1192,18 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
       if (key === "b") setShowTool((value) => (value === "pen" ? "pointer" : "pen"));
       if (key === "e") setShowTool((value) => (value === "eraser" ? "pointer" : "eraser"));
       if (key === "c") setStrokes([]);
+      if (key === "k") setScreenShade((value) => (value === "black" ? "none" : "black"));
+      if (key === "w") setScreenShade((value) => (value === "white" ? "none" : "white"));
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, [goToSlide, nextVisibleIndex, slideshow]);
 
   useEffect(() => {
-    if (!showActive) return;
-    const startedAt = Date.now();
-    const interval = window.setInterval(() => setElapsedMs(Date.now() - startedAt), 500);
+    if (!showActive || timerPaused) return;
+    const interval = window.setInterval(() => setElapsedMs((prev) => prev + 500), 500);
     return () => window.clearInterval(interval);
-  }, [showActive]);
+  }, [showActive, timerPaused]);
 
   useEffect(() => () => clearShowTimers(), [clearShowTimers]);
 
@@ -1436,6 +1444,23 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
           }}
         />
       ) : null}
+      {screenShade !== "none" ? (
+        <button
+          type="button"
+          aria-label={t(screenShade === "black" ? "impress.blackoutKey" : "impress.whiteoutKey")}
+          data-testid={screenShade === "black" ? "presenter-blackout" : "presenter-whiteout"}
+          onClick={() => setScreenShade("none")}
+          style={{
+            position: "absolute",
+            inset: 0,
+            zIndex: 50,
+            border: 0,
+            padding: 0,
+            background: screenShade === "black" ? "#000000" : "#ffffff",
+            cursor: "pointer",
+          }}
+        />
+      ) : null}
     </div>
   ) : null;
 
@@ -1445,9 +1470,16 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
         deck={deck}
         slide={showSlide}
         nextSlide={nextSlide}
+        slideIndex={slideshow ?? 0}
         theme={theme}
         objectStyle={showObjectStyle}
         elapsedMs={elapsedMs}
+        timerPaused={timerPaused}
+        screenShade={screenShade}
+        onTogglePause={() => setTimerPaused((v) => !v)}
+        onResetTimer={() => setElapsedMs(0)}
+        onToggleShade={(shade) => setScreenShade((v) => (v === shade ? "none" : shade))}
+        onJumpSlide={(idx) => goToSlide(idx)}
         onPrevious={() => goToSlide(Math.max(0, (slideshow ?? 0) - 1))}
         onNext={advanceShow}
       />
@@ -1540,47 +1572,12 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
               <ToolButton icon={<TableIcon size={16} />} label={t("writer.table")} onClick={() => addObject("table")} />
               <ToolButton icon={<LineChart size={16} />} label={t("calc.chart")} onClick={() => addObject("chart")} />
             </RibbonGroup>
-            <RibbonGroup label={t("impress.arrange")}>
-              <ToolButton
-                icon={<AlignStartHorizontal size={16} />}
-                onClick={() => alignSelected("left")}
-                title={t("impress.alignLeft")}
-              />
-              <ToolButton
-                icon={<AlignCenterHorizontal size={16} />}
-                onClick={() => alignSelected("center")}
-                title={t("impress.alignCenter")}
-              />
-              <ToolButton
-                icon={<AlignEndHorizontal size={16} />}
-                onClick={() => alignSelected("right")}
-                title={t("impress.alignRight")}
-              />
-              <ToolButton
-                icon={<AlignStartVertical size={16} />}
-                onClick={() => alignSelected("top")}
-                title={t("impress.alignTop")}
-              />
-              <ToolButton
-                icon={<AlignCenterVertical size={16} />}
-                onClick={() => alignSelected("middle")}
-                title={t("impress.alignMiddle")}
-              />
-              <ToolButton
-                icon={<AlignEndVertical size={16} />}
-                onClick={() => alignSelected("bottom")}
-                title={t("impress.alignBottom")}
-              />
-              <ToolButton
-                icon={<Rows3 size={16} />}
-                onClick={() => distributeSelected("y")}
-                title={t("impress.distributeVertical")}
-              />
-              <ToolButton
-                icon={<Grid2X2 size={16} />}
-                onClick={() => distributeSelected("x")}
-                title={t("impress.distributeHorizontal")}
-              />
+            <ImpressArrangeBar
+              selectedCount={selected.length}
+              onAlign={alignSelected}
+              onDistribute={distributeSelected}
+            />
+            <RibbonGroup label={t("impress.order")}>
               <ToolButton icon={<Move size={16} />} onClick={() => bringForward(1)} title={t("impress.bringForward")} />
               <ToolButton
                 icon={<Group size={16} />}
@@ -1654,6 +1651,7 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
                 options={THEMES.map((candidate) => ({ value: candidate.id, label: candidate.name }))}
                 width={130}
               />
+              <ToolButton label={t("impress.customizeTheme")} onClick={() => setThemeEditorOpen(true)} />
             </RibbonGroup>
             <RibbonGroup label={t("impress.layout")}>
               <ToolSelect
@@ -2277,6 +2275,18 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
           onClose={() => setAnimationEditing(null)}
           onSave={saveAnimation}
         />
+      ) : null}
+
+      {themeEditorOpen ? (
+        <Suspense fallback={null}>
+          <LazyThemePaletteDialog
+            baseTheme={baseTheme}
+            initial={deck.customTheme}
+            onSave={(customTheme) => update((current) => ({ ...current, customTheme }))}
+            onReset={() => update((current) => ({ ...current, customTheme: null }))}
+            onClose={() => setThemeEditorOpen(false)}
+          />
+        </Suspense>
       ) : null}
     </div>
   );

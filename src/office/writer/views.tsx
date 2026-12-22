@@ -6,7 +6,7 @@
  * are pure - they take the model and callbacks as props and never reach into
  * the editor controller.
  */
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { type Block, type Run, type TableData, type TocEntry } from "../../lib/office-types";
 import {
@@ -23,6 +23,11 @@ import { replaceRange, runsText, wordRangeAt } from "./runs";
 import { TableView } from "./table-view";
 import { StaticChartBlock, WriterChartBlock } from "./WriterChartBlock";
 import { domToRuns, fieldValuesFor, orderedListMarker, runsToHtml } from "./writerDom";
+
+const LazyStaticEquation = lazy(() =>
+  import("./WriterEquationBlock").then((m) => ({ default: m.StaticEquationBlock })),
+);
+const LazyEquationBlock = lazy(() => import("./WriterEquationBlock").then((m) => ({ default: m.WriterEquationBlock })));
 
 /** Structural edits the paragraph component asks the document to perform. */
 export type StructureAction =
@@ -315,6 +320,11 @@ export const StaticBlocks = memo(function StaticBlocks({
               </figure>
             ) : null}
             {block.type === "chart" ? <StaticChartBlock block={block} zoom={zoom} /> : null}
+            {block.type === "equation" ? (
+              <Suspense fallback={<span>{block.latex}</span>}>
+                <LazyStaticEquation block={block} />
+              </Suspense>
+            ) : null}
             {block.type === "pageBreak" ? (
               <div className="writer-page-break">
                 <span>{t("writer.pageBreakMarker")}</span>
@@ -816,6 +826,13 @@ export function BlockView({
         onEditData={onEditChart}
         onDelete={onDeleteBlock}
       />
+    );
+  }
+  if (block.type === "equation") {
+    return (
+      <Suspense fallback={<span>{block.latex}</span>}>
+        <LazyEquationBlock block={block} onUpdate={onUpdate} onDelete={() => onDeleteBlock?.(index)} />
+      </Suspense>
     );
   }
   if (block.type === "pageBreak") {

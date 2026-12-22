@@ -170,7 +170,9 @@ function deletedBlock(block: Block, author: string): Block {
         ? tableText(block)
         : block.type === "chart"
           ? `[chart: ${block.chart.title || block.caption || block.chart.kind}]`
-          : `[${block.type}]`;
+          : block.type === "equation"
+            ? `[equation: ${block.latex}]`
+            : `[${block.type}]`;
   const template = block.type === "paragraph" ? block.runs[0] : undefined;
   return {
     type: "paragraph",

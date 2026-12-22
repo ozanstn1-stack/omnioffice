@@ -14,6 +14,7 @@ import {
   Pause,
   Play,
   RotateCw,
+  ScrollText,
   Share2,
   Square,
   Sun,
@@ -24,7 +25,7 @@ import { pageText, redactCertificateVerify, type TextRunInfo } from "../../lib/a
 import { useT } from "../../lib/i18n";
 import { isAndroid, openAnyFile } from "../../lib/mobile";
 import { shareWithCheck } from "../../lib/presend-gate";
-import type { ReaderLayoutMode, ReaderTheme } from "../../lib/reader-search";
+import type { ReaderLayoutMode, ReaderScrollMode, ReaderTheme } from "../../lib/reader-search";
 import { clampSpeechRate, pageTextFromRuns, speechSupported, type SpeechWindow } from "../../lib/reader-text";
 import { reportError, useToasts } from "../../lib/store";
 import { copyText } from "./reader-pro-helpers";
@@ -73,6 +74,8 @@ export function ReaderViewControls({
   allowSpread = false,
   layoutMode = "single",
   onToggleLayoutMode,
+  scrollMode = "continuous",
+  onToggleScrollMode,
   coverAlone = true,
   onToggleCoverAlone,
 }: {
@@ -82,6 +85,8 @@ export function ReaderViewControls({
   allowSpread?: boolean;
   layoutMode?: ReaderLayoutMode;
   onToggleLayoutMode?: () => void;
+  scrollMode?: ReaderScrollMode;
+  onToggleScrollMode?: () => void;
   coverAlone?: boolean;
   onToggleCoverAlone?: () => void;
 }) {
@@ -89,8 +94,19 @@ export function ReaderViewControls({
   const themeLabel =
     theme === "night" ? t("reader.themeNight") : theme === "sepia" ? t("reader.themeSepia") : t("reader.themePaper");
   const isSpread = allowSpread && layoutMode === "spread";
+  const isPaged = scrollMode === "paged";
   return (
     <>
+      {onToggleScrollMode ? (
+        <IconButton
+          label={isPaged ? t("reader.scrollContinuous") : t("reader.scrollPaged")}
+          onClick={onToggleScrollMode}
+          aria-pressed={isPaged}
+          data-testid="reader-scroll-mode"
+        >
+          <ScrollText size={15} style={isPaged ? { color: "var(--accent)" } : undefined} />
+        </IconButton>
+      ) : null}
       {allowSpread && onToggleLayoutMode ? (
         <IconButton
           label={isSpread ? t("reader.layoutSingle") : t("reader.layoutSpread")}

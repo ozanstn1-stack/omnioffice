@@ -4,7 +4,7 @@ import { Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { useT } from "../../../lib/i18n";
 import type { PivotTable, Sheet, Workbook } from "../../../lib/office-types";
 import { isError } from "../formula";
-import { computePivot } from "../pivot";
+import { computePivot, pivotFieldUniqueValues } from "../pivot";
 
 /** The live pivot grid, rendered over the sheet at the pivot's anchor. */
 export function PivotBox({
@@ -15,6 +15,7 @@ export function PivotBox({
   y,
   onEdit,
   onRemove,
+  onChangeFilters,
 }: {
   pivot: PivotTable;
   sheet: Sheet;
@@ -23,9 +24,42 @@ export function PivotBox({
   y: number;
   onEdit?: () => void;
   onRemove: () => void;
+  onChangeFilters?: (filters: PivotTable["filters"]) => void;
 }) {
   const t = useT();
   const [refreshToken, setRefreshToken] = useState(0);
+  const slicerCandidates = useMemo(
+    () => [...new Set([...pivot.rows, ...pivot.filters.map((f) => f.field)])],
+    [pivot.filters, pivot.rows],
+  );
+  const [selectedSlicerField, setSelectedSlicerField] = useState("");
+  const slicerField =
+    selectedSlicerField && slicerCandidates.includes(selectedSlicerField)
+      ? selectedSlicerField
+      : (slicerCandidates[0] ?? "");
+  const slicerValues = useMemo(
+    () => (slicerField ? pivotFieldUniqueValues(workbook, pivot, slicerField) : []),
+    [workbook, pivot, slicerField],
+  );
+  const activeValues = useMemo(() => {
+    if (!slicerField) return [];
+    return pivot.filters.find((f) => f.field.toUpperCase() === slicerField.toUpperCase())?.values ?? [];
+  }, [pivot.filters, slicerField]);
+
+  const toggleSlicerValue = (val: string) => {
+    if (!onChangeFilters || !slicerField) return;
+    const upper = val.toUpperCase();
+    const exists = activeValues.some((v) => v.toUpperCase() === upper);
+    const nextVals = exists ? activeValues.filter((v) => v.toUpperCase() !== upper) : [...activeValues, val];
+    const others = pivot.filters.filter((f) => f.field.toUpperCase() !== slicerField.toUpperCase());
+    onChangeFilters(nextVals.length > 0 ? [...others, { field: slicerField, values: nextVals }] : others);
+  };
+
+  const resetSlicer = () => {
+    if (!onChangeFilters || !slicerField) return;
+    onChangeFilters(pivot.filters.filter((f) => f.field.toUpperCase() !== slicerField.toUpperCase()));
+  };
+
   // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshToken forces explicit refresh; sheet keeps pivot live
   const result = useMemo(() => computePivot(workbook, pivot), [workbook, pivot, refreshToken, sheet]);
   return (
@@ -50,6 +84,56 @@ export function PivotBox({
           <Trash2 size={12} />
         </button>
       </div>
+      {onChangeFilters && slicerField && slicerValues.length > 0 ? (
+        <div
+          className="row"
+          data-testid="pivot-slicer"
+          style={{ flexWrap: "wrap", gap: 4, padding: "4px 8px", borderBottom: "1px solid var(--border)" }}
+        >
+          {slicerCandidates.length > 1 ? (
+            <select
+              className="input"
+              aria-label={t("calc.pivotSlicerField")}
+              value={slicerField}
+              onChange={(e) => setSelectedSlicerField(e.target.value)}
+              style={{ fontSize: 11, padding: "1px 4px", height: 22 }}
+            >
+              {slicerCandidates.map((field) => (
+                <option key={field} value={field}>
+                  {field}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="muted" style={{ fontSize: 11 }}>
+              {slicerField}:
+            </span>
+          )}
+          <button
+            type="button"
+            className={`btn ${activeValues.length === 0 ? "btn-primary" : "btn-soft"}`}
+            style={{ fontSize: 10, padding: "1px 6px" }}
+            onClick={resetSlicer}
+          >
+            {t("calc.pivotSlicerAll")}
+          </button>
+          {slicerValues.slice(0, 12).map((val) => {
+            const active = activeValues.some((v) => v.toUpperCase() === val.toUpperCase());
+            return (
+              <button
+                key={val}
+                type="button"
+                aria-pressed={active}
+                className={`btn ${active ? "btn-primary" : "btn-soft"}`}
+                style={{ fontSize: 10, padding: "1px 6px" }}
+                onClick={() => toggleSlicerValue(val)}
+              >
+                {val}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       {result ? (
         <table className="pivot-grid">
           <tbody>

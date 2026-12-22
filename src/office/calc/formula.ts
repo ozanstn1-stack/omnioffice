@@ -64,6 +64,7 @@ import {
   type EvalState,
   type EvalValue,
 } from "./lambda-eval";
+import { evaluateGroupBy, evaluatePercentOf, evaluatePivotBy, evaluateTrimRange } from "./group-eval";
 import { resolveStructuredReference, tableByName } from "./structured";
 import type { SpreadsheetTable } from "../../lib/office-types";
 
@@ -986,6 +987,10 @@ function evaluateBinary(node: Extract<Node, { type: "binary" }>, state: EvalStat
 function evaluateCall(node: Extract<Node, { type: "call" }>, state: EvalState): EvalValue {
   const special = dispatchSpecialCall(node, state, EVAL_OPS);
   if (special !== undefined) return special;
+  if (node.name === "PERCENTOF") return evaluatePercentOf(node, state, EVAL_OPS);
+  if (node.name === "TRIMRANGE") return evaluateTrimRange(node, state, EVAL_OPS);
+  if (node.name === "GROUPBY") return evaluateGroupBy(node, state, EVAL_OPS);
+  if (node.name === "PIVOTBY") return evaluatePivotBy(node, state, EVAL_OPS);
   const bound = state.bindings.get(node.name);
   if (isLambda(bound)) {
     const args = node.args.map((arg) => (arg.type === "omitted" ? OMITTED_SENTINEL : evaluateNode(arg, state)));

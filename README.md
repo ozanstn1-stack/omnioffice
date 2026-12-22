@@ -10,7 +10,7 @@ telemetry, AI is opt-in with your own provider, cloud sync is off until you
 configure it, and the app stays useful without an internet connection. Macros
 and embedded scripts in office files are never executed.
 
-**Version 9.2.0** · Platforms: Windows, Linux (`.deb` and `.AppImage` built by
+**Version 10.0.0** · Platforms: Windows, Linux (`.deb` and `.AppImage` built by
 CI) and Android (arm64-v8a, armeabi-v7a); Tauri also targets macOS and the
 desktop CI builds and tests all three, but only Windows, Linux and Android are
 packaged · UI languages: English, Turkish.
@@ -23,7 +23,7 @@ packaged · UI languages: English, Turkish.
   <img src="docs/screenshots/43-android-tools.png" alt="The Tools hub on Android" width="180">
 </p>
 
-## What's new in 9.2.0
+## What's new in 10.0.0
 
 - **PDF Reader Pro (`src/screens/Reader.tsx`, `src-tauri/src/recent.rs#update_recent_page`):** quick-highlight saves (keeping signatures), two-page spread mode with cover pairing, `lastPage` resume, and lazy-loaded `ReaderPage` keeping the `Reader` chunk under 12 KB gzip.
 - **Calc `LAMBDA` Family & PDF Export v3 (`src/office/calc/functions/lambda.ts`, `crates/officecore/src/layout_calc_hf.rs`):** 8 Excel 365 functions (`289` total) with `_xlpm.` XLSX/ODS round-trip, repeating `print_titles_cols`, conditional-format color scales/data bars, serial date formatting, and `&L&C&R` headers/footers.
@@ -35,14 +35,14 @@ Earlier in the 8.0–8.7 series: Calc Pivot v2, Excel 365 regex functions, nativ
 
 ## Download
 
-**Downloads (v9.2.0)** — Windows Setup/Portable, Linux .deb/.AppImage, Android
-APK/AAB and SHA-256 manifests: [Release v9.2.0](https://github.com/ozanstn1-stack/omnioffice/releases/tag/v9.2.0)
-· [Setup .exe](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.2.0/OmniOffice-Setup-9.2.0.exe)
-· [Portable .zip](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.2.0/OmniOffice-Portable-9.2.0.zip)
-· [Linux .deb](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.2.0/OmniOffice-Linux-9.2.0-amd64.deb)
-· [Linux .AppImage](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.2.0/OmniOffice-Linux-9.2.0-amd64.AppImage)
-· [APK arm64](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.2.0/OmniOffice-Android-9.2.0-arm64-v8a.apk)
-· [APK armv7](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.2.0/OmniOffice-Android-9.2.0-armeabi-v7a.apk)
+**Downloads (v10.0.0)** — Windows Setup/Portable, Linux .deb/.AppImage, Android
+APK/AAB and SHA-256 manifests: [Release v10.0.0](https://github.com/ozanstn1-stack/omnioffice/releases/tag/v10.0.0)
+· [Setup .exe](https://github.com/ozanstn1-stack/omnioffice/releases/download/v10.0.0/OmniOffice-Setup-10.0.0.exe)
+· [Portable .zip](https://github.com/ozanstn1-stack/omnioffice/releases/download/v10.0.0/OmniOffice-Portable-10.0.0.zip)
+· [Linux .deb](https://github.com/ozanstn1-stack/omnioffice/releases/download/v10.0.0/OmniOffice-Linux-10.0.0-amd64.deb)
+· [Linux .AppImage](https://github.com/ozanstn1-stack/omnioffice/releases/download/v10.0.0/OmniOffice-Linux-10.0.0-amd64.AppImage)
+· [APK arm64](https://github.com/ozanstn1-stack/omnioffice/releases/download/v10.0.0/OmniOffice-Android-10.0.0-arm64-v8a.apk)
+· [APK armv7](https://github.com/ozanstn1-stack/omnioffice/releases/download/v10.0.0/OmniOffice-Android-10.0.0-armeabi-v7a.apk)
 
 ## Release history
 
@@ -126,8 +126,9 @@ These were exercised on the built application and with automated tests:
 ### Calc (spreadsheet)
 - XLSX, ODS, CSV/TSV import/export · XLS import (read-only) · PDF export
 - Virtualised grid, name box and formula bar, multi-sheet workbooks
-- Formula engine with 289 functions, `LET`, `LAMBDA` (`MAP`, `REDUCE`, `SCAN`,
-  `MAKEARRAY`, `BYROW`, `BYCOL`, `ISOMITTED`), named ranges, inline arrays,
+- Formula engine with 293 functions, `LET`, `LAMBDA` (`MAP`, `REDUCE`, `SCAN`,
+  `MAKEARRAY`, `BYROW`, `BYCOL`, `ISOMITTED`), `GROUPBY`, `PIVOTBY`, `PERCENTOF`,
+  `TRIMRANGE`, named ranges, inline arrays,
   dynamic arrays with spill, explicit errors and circular-reference detection
 - Dependency graph with incremental recalculation
 - Formula autocomplete (functions, names, sheets, tables, columns, argument
@@ -773,10 +774,10 @@ Next (architecture prepared, not implemented):
 | Project statistics | Count |
 | --- | --- |
 | Screens | 56 |
-| Tauri commands | 268 |
-| Rust tests | 2052 |
-| TypeScript test files | 302 |
-| TypeScript test cases (approx.) | 2902 |
+| Tauri commands | 269 |
+| Rust tests | 2058 |
+| TypeScript test files | 310 |
+| TypeScript test cases (approx.) | 2925 |
 <!-- stats:end -->
 
 ## License

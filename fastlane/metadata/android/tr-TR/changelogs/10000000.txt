@@ -1,0 +1,6 @@
+OmniOffice 10.0.0:
+- PDF Okuyucu: sürekli/sayfa sayfa kaydırma ve satır içi AcroForm doldurma.
+- Calc: GROUPBY, PIVOTBY, PERCENTOF, TRIMRANGE (293 işlev), Durum Çözümlemesi, eğilim çizgileri + R² ve pivot dilimleyiciler.
+- Writer: kırmızı çizgili PDF, canlı mektup birleştirme önizlemesi ve LaTeX denklem blokları.
+- Impress: hizalama çubuğu, Sunucu Görünümü 2.0 ve tema paleti düzenleyici.
+- Android: S-Pen basınçlı mürekkep, avuç içi reddi, tablet liste-detay görünümü ve Arşiv kısayolu.

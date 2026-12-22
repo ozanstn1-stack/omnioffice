@@ -1001,11 +1001,17 @@ impl<'a> Renderer<'a> {
                 let baseline = self.y + (line.height * (line_spacing - 1.0)) / 2.0 + line.ascent;
                 let marker_x = self.column_x(self.column) + indent_left - marker_width;
                 let mut pending_links: Vec<(f64, f64, f64, f64, String)> = Vec::new();
+                let show_redline_bar = self.document.show_revisions && runs.iter().any(|run| run.revision.is_some());
+                let bar_x = (self.column_x(self.column) - 8.0).max(8.0);
+                let line_top = self.y;
                 {
                     let canvas = self.canvas();
                     if !marked_open {
                         canvas.begin_marked(&struct_tag, None);
                         marked_open = true;
+                    }
+                    if show_redline_bar {
+                        canvas.line(bar_x, line_top, bar_x, line_top + line_height, Rgb(185, 28, 28), 1.5, "solid");
                     }
                     if first_line && segment_index == 0 {
                         if let Some(marker) = list_marker.clone() {
@@ -1201,6 +1207,34 @@ impl<'a> Renderer<'a> {
                 crate::layout_writer_chart::render_writer_chart(self.canvas(), fonts, chart, x, y, w, h, caption);
                 self.y += total_h + 8.0;
             }
+            Block::Equation { latex, label, .. } => {
+                self.numbering.reset();
+                let box_h = 30.0;
+                if self.remaining() < box_h + 6.0 {
+                    self.next_column();
+                }
+                self.record_block_anchor();
+                let x = self.column_x(self.column);
+                let y = self.y;
+                let w = self.column_width;
+                let rendered = crate::latex_math::latex_to_unicode(latex);
+                let style = TextStyle { size_pt: 12.0, italic: true, color: Rgb(15, 23, 42), ..Default::default() };
+                let label_text = if label.trim().is_empty() { String::new() } else { format!("({})", label.trim()) };
+                let label_style = TextStyle { size_pt: 9.5, color: Rgb(100, 116, 139), ..Default::default() };
+                let tw = self.fonts.regular.advance_pt(&rendered, style.size_pt);
+                let lw = self.fonts.regular.advance_pt(&label_text, label_style.size_pt);
+                let canvas = self.canvas();
+                canvas.begin_marked("Formula", Some(&rendered));
+                canvas.fill_rect(x, y, w, box_h, Rgb(248, 250, 252), 1.0);
+                canvas.stroke_rect(x, y, w, box_h, Rgb(226, 232, 240), 0.6);
+                let tx = (x + (w - tw) / 2.0).max(x + 8.0);
+                canvas.text(tx, y + 19.0, &rendered, &style);
+                if !label_text.is_empty() {
+                    canvas.text((x + w - lw - 10.0).max(x + 8.0), y + 18.5, &label_text, &label_style);
+                }
+                canvas.end_marked();
+                self.y += box_h + 8.0;
+            }
             Block::PageBreak => {
                 self.numbering.reset();
                 self.next_column();
@@ -1299,6 +1333,7 @@ fn measure_blocks(fonts: &FontSet, document: &TextDocument, blocks: &[Block], wi
                 let (_, ch) = crate::layout_writer_chart::clamp_chart_box(*width_pt, *height_pt, width, 680.0);
                 height += ch + crate::layout_writer_chart::caption_extra_height(caption) + 8.0;
             }
+            Block::Equation { .. } => height += 38.0,
             Block::Rule => height += 14.0,
             Block::PageBreak => {}
             Block::SectionBreak { .. } => {}
@@ -1418,6 +1453,13 @@ fn draw_blocks_in_cell(renderer: &mut Renderer<'_>, blocks: &[Block], x: f64, y:
                     caption,
                 );
             }
+            Block::Equation { latex, label, .. } => {
+                let rendered = crate::latex_math::latex_to_unicode(latex);
+                let text = if label.trim().is_empty() { rendered } else { format!("{rendered} ({})", label.trim()) };
+                let style = TextStyle { size_pt: 9.5, italic: true, color: Rgb(15, 23, 42), ..Default::default() };
+                renderer.canvas().text(x + 2.0, cursor + 12.0, &text, &style);
+                cursor += 18.0;
+            }
             Block::Rule => {
                 let canvas = renderer.canvas();
                 canvas.line(x, cursor + 4.0, x + width, cursor + 4.0, Rgb(148, 163, 184), 0.8, "solid");
@@ -1435,6 +1477,32 @@ struct PassOutput {
     bookmark_anchors: std::collections::HashMap<String, (usize, f64)>,
     block_anchors: std::collections::HashMap<usize, (usize, f64)>,
     outlines: Vec<OutlineItem>,
+}
+
+fn collect_revisions(blocks: &[Block], out: &mut Vec<String>) {
+    for block in blocks {
+        match block {
+            Block::Paragraph { runs, .. } => {
+                for run in runs {
+                    if let Some(rev) = &run.revision {
+                        let snippet: String = run.text.trim().chars().take(60).collect();
+                        let author = if rev.author.trim().is_empty() { "Unknown" } else { rev.author.trim() };
+                        let date = rev.date.trim();
+                        let meta = if date.is_empty() { author.to_string() } else { format!("{author}, {date}") };
+                        out.push(format!("[{}] ({meta}) {snippet}", rev.kind));
+                    }
+                }
+            }
+            Block::Table { table } => {
+                for row in &table.rows {
+                    for cell in &row.cells {
+                        collect_revisions(&cell.blocks, out);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 fn render_pass(
@@ -1456,6 +1524,21 @@ fn render_pass(
         for bookmark in document.bookmarks.iter().filter(|bookmark| bookmark.block as usize == index) {
             renderer.bookmark_pages.insert(bookmark.name.clone(), anchor.0 as u32 + 1);
             renderer.bookmark_anchors.insert(bookmark.name.clone(), anchor);
+        }
+    }
+    if document.show_revisions {
+        let mut revisions = Vec::new();
+        collect_revisions(&document.blocks, &mut revisions);
+        if !revisions.is_empty() {
+            renderer.draw_block(&Block::Rule);
+            renderer.draw_block(&Block::heading("Revision Summary", 2));
+            let total_rev = revisions.len();
+            for entry in revisions.into_iter().take(50) {
+                renderer.draw_block(&Block::paragraph(&format!("• {entry}")));
+            }
+            if total_rev > 50 {
+                renderer.draw_block(&Block::paragraph(&format!("... +{} more", total_rev - 50)));
+            }
         }
     }
     renderer.finish_page();

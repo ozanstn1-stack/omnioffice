@@ -363,6 +363,7 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             scanner::office_scan_detect,
             scanner::office_scan_detect_batch,
             office::office_mail_merge,
+            office::office_mail_merge_preview,
             office::turkish_spellcheck,
             office::turkish_suggestions,
             office::office_clean,
