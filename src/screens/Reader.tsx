@@ -124,11 +124,13 @@ export function Reader({
   initialFiles,
   dragging,
   initialPage,
+  initialSearch,
   onNavigate,
 }: {
   initialFiles?: string[];
   dragging: boolean;
   initialPage?: number;
+  initialSearch?: string;
   onNavigate?: Navigate;
 }) {
   const t = useT();
@@ -378,6 +380,14 @@ export function Reader({
     }
     return undefined;
   }, [initialPage, scrollToPage, geometries.length]);
+
+  useEffect(() => {
+    if (initialSearch && initialSearch.trim() && docKey) {
+      const timer = setTimeout(() => setQuery(initialSearch.trim()), 0);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [docKey, initialSearch]);
 
   const applyZoom = (next: number | "fit") => setZoom(next);
   const zoomBy = (factor: number) => {

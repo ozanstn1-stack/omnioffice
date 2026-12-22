@@ -74,6 +74,8 @@ pub enum ScanFilter {
     Greyscale,
     /// Adaptive black and white, for text pages shot under uneven light.
     BlackWhite,
+    /// Local illumination flattening with vivid ink/stamp color preservation.
+    MagicColor,
 }
 
 impl ScanFilter {

@@ -229,6 +229,8 @@ export const commands = {
 	 *  page). Returns `None` when no QR is found, so the UI can say so plainly.
 	 */
 	officeReadInvoiceQr: (path: string, page: number | null) => typedError<InvoiceQr_Serialize | null, OfficeErrorPayload>(__TAURI_INVOKE("office_read_invoice_qr", { path, page })),
+	officeExportHybridInvoice: (invoicePath: string, model: Value, output: string) => typedError<HybridInvoiceExportReport, OfficeErrorPayload>(__TAURI_INVOKE("office_export_hybrid_invoice", { invoicePath, model, output })),
+	officeOpenHybridInvoice: (path: string) => typedError<InvoiceDocument_Serialize | null, OfficeErrorPayload>(__TAURI_INVOKE("office_open_hybrid_invoice", { path })),
 	/**
 	 *  Opens a KEP `.eml` message (read-only): headers, body and attachments. Each
 	 *  attachment is written to a temp directory so the UI can open it; the message
@@ -620,6 +622,10 @@ export const commands = {
 	trustStoreList: () => typedError<TrustedRootInfo[], PdfError>(__TAURI_INVOKE("trust_store_list")),
 	trustStoreAdd: (path: string) => typedError<TrustedRootInfo, PdfError>(__TAURI_INVOKE("trust_store_add", { path })),
 	trustStoreRemove: (fingerprint: string) => typedError<boolean, PdfError>(__TAURI_INVOKE("trust_store_remove", { fingerprint })),
+	pdfListAttachments: (path: string, password: string | null) => typedError<EmbeddedFileInfo[], PdfError>(__TAURI_INVOKE("pdf_list_attachments", { path, password })),
+	pdfExtractAttachment: (path: string, name: string, output: string, password: string | null) => typedError<string, PdfError>(__TAURI_INVOKE("pdf_extract_attachment", { path, name, output, password })),
+	pdfEmbedAttachment: (input: string, attachmentPath: string, output: string, description: string | null, relationship: string | null) => typedError<EmbeddedFileInfo[], PdfError>(__TAURI_INVOKE("pdf_embed_attachment", { input, attachmentPath, output, description, relationship })),
+	pdfRemoveAttachment: (input: string, name: string, output: string) => typedError<EmbeddedFileInfo[], PdfError>(__TAURI_INVOKE("pdf_remove_attachment", { input, name, output })),
 	sanitizePdf: (request: SanitizeRequest_Deserialize) => typedError<SanitizeReport, PdfError>(__TAURI_INVOKE("sanitize_pdf", { request })),
 	/**
 	 *  Repairs a damaged PDF: qpdf when it is available, otherwise (Android, or
@@ -2031,6 +2037,15 @@ export type EditableAnnotation = {
 	strokes: (([number, number])[])[],
 };
 
+/**  Metadata for one embedded file inside `/Names /EmbeddedFiles`. */
+export type EmbeddedFileInfo = {
+	name: string,
+	mimeType: string,
+	description: string,
+	sizeBytes: number,
+	relationship: string,
+};
+
 /**
  *  One font's outcome. `embedded` means "this conversion embedded a program
  *  now"; a font that already carried one is reported as skipped, not embedded.
@@ -2720,6 +2735,16 @@ export type HistoryEntry = {
 	title: string,
 	kind: string,
 	size: number,
+};
+
+/**  Result of exporting a PDF/A-3b hybrid e-Fatura carrying embedded UBL-TR XML. */
+export type HybridInvoiceExportReport = {
+	path: string,
+	embeddedXmlName: string,
+	pdfaValid: boolean,
+	checksPassed: number,
+	checksTotal: number,
+	warnings: string[],
 };
 
 export type ImageFormat = "jpeg" | "png";
@@ -5067,7 +5092,7 @@ export type ScanDetection = {
 };
 
 /**  Post-processing for a corrected page. */
-export type ScanFilter = "colour" | "greyscale" | "blackWhite";
+export type ScanFilter = "colour" | "greyscale" | "blackWhite" | "magicColor";
 
 /**
  *  One captured page: an image file plus the four page corners the user tapped
@@ -5111,11 +5136,15 @@ export type ScanRequest = ScanRequest_Serialize | ScanRequest_Deserialize;
 export type ScanRequest_Deserialize = {
 	pages: ScanPage_Deserialize[],
 	output: string,
+	runOcr?: boolean,
+	ocrLanguages?: string[] | null,
 };
 
 export type ScanRequest_Serialize = {
 	pages: ScanPage_Serialize[],
 	output: string,
+	runOcr: boolean,
+	ocrLanguages: string[] | null,
 };
 
 export type ScanResult = {
@@ -5123,6 +5152,7 @@ export type ScanResult = {
 	pages: number,
 	corrected: number,
 	warnings: string[],
+	ocrApplied: boolean,
 };
 
 export type SearchResponse = {
@@ -6013,6 +6043,8 @@ export type VaultAskRequest_Deserialize = {
 	question: string,
 	maxSources?: number | null,
 	folderFilter?: string | null,
+	collectionId?: string | null,
+	history?: VaultChatTurn[],
 	requestId?: string | null,
 	consent?: boolean,
 	embeddingConsent?: boolean,
@@ -6022,6 +6054,8 @@ export type VaultAskRequest_Serialize = {
 	question: string,
 	maxSources: number | null,
 	folderFilter: string | null,
+	collectionId: string | null,
+	history: VaultChatTurn[],
 	requestId: string | null,
 	consent: boolean,
 	embeddingConsent: boolean,
@@ -6045,6 +6079,30 @@ export type VaultAskResponse_Serialize = {
 	retrievalMode: string,
 };
 
+export type VaultChatTurn = {
+	role: string,
+	content: string,
+};
+
+/**  Saved folder/tag collection used to scope Vault RAG questions. */
+export type VaultCollection = VaultCollection_Serialize | VaultCollection_Deserialize;
+
+/**  Saved folder/tag collection used to scope Vault RAG questions. */
+export type VaultCollection_Deserialize = {
+	id: string,
+	name: string,
+	folders?: string[],
+	tags?: string[],
+};
+
+/**  Saved folder/tag collection used to scope Vault RAG questions. */
+export type VaultCollection_Serialize = {
+	id: string,
+	name: string,
+	folders: string[],
+	tags: string[],
+};
+
 export type VaultConfig = VaultConfig_Serialize | VaultConfig_Deserialize;
 
 export type VaultConfig_Deserialize = {
@@ -6054,6 +6112,7 @@ export type VaultConfig_Deserialize = {
 	includeOffice?: boolean,
 	maxFileMb?: number,
 	ocrScannedPdfs?: boolean,
+	collections?: VaultCollection_Deserialize[],
 	updatedAt?: string,
 };
 
@@ -6064,6 +6123,7 @@ export type VaultConfig_Serialize = {
 	includeOffice: boolean,
 	maxFileMb: number,
 	ocrScannedPdfs: boolean,
+	collections: VaultCollection_Serialize[],
 	updatedAt: string,
 };
 

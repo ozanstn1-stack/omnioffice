@@ -780,6 +780,19 @@ pub fn convert_pdfa(
     progress: &ProgressCallback,
     cancel: &CancelToken,
 ) -> PdfResult<PdfaReport> {
+    convert_pdfa_with_attachments(input, output, level, &[], progress, cancel)
+}
+
+/// Like [`convert_pdfa`], but also embeds `attachments` (with `/Catalog /AF`)
+/// when `level` is [`PdfaLevel::A3b`] before saving and re-validating.
+pub fn convert_pdfa_with_attachments(
+    input: &Path,
+    output: &Path,
+    level: PdfaLevel,
+    attachments: &[crate::embedded_files::EmbedFileRequest],
+    progress: &ProgressCallback,
+    cancel: &CancelToken,
+) -> PdfResult<PdfaReport> {
     cancel.check()?;
     let mut doc = docutil::load_document(input, None)?;
     let reporter = ProgressReporter::new(progress);
@@ -787,7 +800,7 @@ pub fn convert_pdfa(
 
     let sanitize_options = SanitizeOptions {
         remove_javascript: true,
-        remove_embedded_files: true,
+        remove_embedded_files: level != PdfaLevel::A3b,
         remove_actions: true,
         remove_metadata: false,
         remove_open_action: true,
@@ -802,6 +815,11 @@ pub fn convert_pdfa(
     write_xmp_metadata(&mut doc, level, &title)?;
     write_output_intent(&mut doc)?;
     remove_need_appearances(&mut doc);
+    if level == PdfaLevel::A3b {
+        for req in attachments {
+            crate::embedded_files::embed_file_in_document(&mut doc, req)?;
+        }
+    }
     reporter.emit_step("pdfa.convert", 2, 5);
 
     // Address the main PDF/A failure mode: fonts the file only names get a

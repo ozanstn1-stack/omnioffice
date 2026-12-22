@@ -28,6 +28,7 @@ export interface ScannerPage {
 
 const FILTERS: { value: ScanFilter; key: string }[] = [
   { value: "colour", key: "scanner.filterColour" },
+  { value: "magicColor", key: "scanner.filterMagicColor" },
   { value: "greyscale", key: "scanner.filterGrey" },
   { value: "blackWhite", key: "scanner.filterBlackWhite" },
 ];

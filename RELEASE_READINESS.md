@@ -1,4 +1,4 @@
-# Release Readiness — OmniOffice 9.1.0
+# Release Readiness — OmniOffice 9.2.0
 
 This file states what is actually implemented, tested and benchmarked, and
 what is not. It is deliberately conservative: nothing is claimed as released,
@@ -11,6 +11,20 @@ the test that proves it (or an explicit `(no test: …)` reason);
 test cannot leave an unsupported claim behind. Since v6.0.1 the CI jobs that
 run the suites also verify the markers against the test output
 (`--rust-log` / `--junit`), so a claim cannot outlive its passing test.
+
+## Implemented (this cycle, 9.2.0) - PDF Embedded Attachments, PDF/A-3b Hybrid e-Fatura, Scanner 2.0 & Vault RAG 2.0
+
+- **PDF Embedded Attachments Manager (`crates/pdfcore/src/embedded_files.rs`, `src-tauri/src/pdf_attachments.rs`, `src/screens/reader/{ReaderAttachmentsTab,ReaderSidePanel}.tsx`, `src/screens/studio/PdfAttachmentsPanel.tsx`, `src/screens/PdfStudio.tsx`):** parses and edits `/Names /EmbeddedFiles` (including recursive `/Kids` name trees), `/AF`, and `/AFRelationship` via `pdf_{list,extract,embed,remove}_attachment` commands, exposed through lazy `ReaderAttachmentsTab` and `PdfAttachmentsPanel` UIs (`test:crates/pdfcore/src/embedded_files_tests.rs#embed_list_read_and_remove_attachments_round_trip`, `test:crates/pdfcore/src/embedded_files_tests.rs#list_embedded_files_traverses_kids_name_tree`, `test:src-tauri/src/pdf_attachments.rs#guess_mime_maps_common_attachment_types`, `test:src/screens/studio/PdfAttachmentsPanel.test.tsx#lists, embeds, extracts, and removes PDF attachments`).
+- **PDF/A-3b + UBL-TR Hybrid e-Fatura (`crates/pdfcore/src/pdfa.rs`, `src-tauri/src/invoice_hybrid.rs`, `src/lib/office-api.ts`, `src/screens/Invoices.tsx`):** extends `convert_pdfa_with_attachments` to retain embedded attachments strictly for `PdfaLevel::A3b`, adds `office_{export,open}_hybrid_invoice` to round-trip `fatura.xml` inside valid PDF/A-3b invoices, and auto-detects hybrid PDFs plus offers `"PDF/A-3b Hybrid (XML)"` export in `Invoices.tsx` (`test:src-tauri/src/invoice_hybrid.rs#hybrid_invoice_round_trips_pdfa3b_and_recovers_ubl_xml`, `test:src/screens/Invoices.test.tsx#recovers embedded UBL-TR XML from hybrid PDF/A-3b and exports hybrid invoice`).
+- **Scanner 2.0 (`crates/pdfcore/src/page_detect.rs`, `crates/pdfcore/src/page_detect/filter.rs`, `src-tauri/src/scanner.rs`, `src/lib/scan-detect.ts`, `src/screens/{scanner-page-list,Scanner}.tsx`):** adds `ScanFilter::MagicColor` integral-image background whitening that preserves colored ink and adds one-click searchable OCR (`run_ocr`, `ocr_languages`) with graceful Tesseract-missing warning fallback (`test:crates/pdfcore/src/page_detect/tests.rs#magic_color_brightens_shadowed_paper_while_preserving_colored_ink`, `test:src-tauri/src/scanner.rs#magic_color_page_goes_through_the_scan_path`, `test:src-tauri/src/scanner.rs#scan_with_run_ocr_produces_valid_pdf_with_graceful_fallback`, `test:src/screens/Scanner.test.tsx#applies magicColor filter and one-click searchable OCR option when building PDF`).
+- **Vault RAG 2.0 (`src-tauri/src/{vault,ai_vault}.rs`, `src/screens/vault/{VaultAskPanel,vault-report}.*`, `src/screens/{Vault,Reader}.tsx`, `src/lib/nav.ts`, `src/App.tsx`):** adds bounded multi-turn RAG history rejecting `"system"`/unknown roles, saved folder/tag `VaultCollection` filtering, highlighted citation jumps into Reader `initialSearch`, and Writer Markdown report export (`test:src-tauri/src/vault.rs#vault_config_collections_round_trip_and_filter_hits`, `test:src-tauri/src/ai_vault.rs#rag_messages_include_bounded_history_and_reject_system_role`, `test:src/screens/vault/vault-report.test.ts#extracts clean search phrase from citation snippet`, `test:src/screens/vault/vault-report.test.ts#formats multi-turn conversation and citations as Writer Markdown`, `test:src/screens/vault/VaultAskPanel.test.tsx#supports multi-turn history, collection filter, highlighted citation jump, and Writer report export`).
+
+### Not done / Known limitations (9.2.0)
+
+- Scanner one-click OCR requires Tesseract to be available locally; when absent, scanning still completes cleanly and sets `ocr_applied = false` with a warning.
+  (no test: graceful fallback behavior verified above.)
+- Windows installer Authenticode signing & IzzyOnDroid catalogue listing remain owner-gated (`release.yml`, `android.yml`, `fastlane`).
+  (no test: requires external accounts/secrets.)
 
 ## Implemented (this cycle, 9.1.0) - UYAP `.udf` e-İmza Verification, PDF Tables to Calc, Impress SVG/PNG UI, Reader Slimming & Compatibility Matrix
 

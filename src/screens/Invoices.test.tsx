@@ -98,6 +98,17 @@ const invoke = vi.fn(async (command: string, payload?: { paths?: string[]; path?
     case "office_save_document":
     case "office_export_pdf":
       return { path: String(payload?.path ?? ""), warnings: [] };
+    case "office_open_hybrid_invoice":
+      return payload?.path === "C:/invoices/hybrid.pdf" ? invoice : null;
+    case "office_export_hybrid_invoice":
+      return {
+        path: String(payload?.path ?? "C:/out/hybrid.pdf"),
+        embeddedXmlName: "fatura.xml",
+        pdfaValid: true,
+        checksPassed: 10,
+        checksTotal: 10,
+        warnings: [],
+      };
     default:
       return null;
   }
@@ -228,5 +239,25 @@ describe("invoice screen", () => {
     expect(cleanBtn).toBeInTheDocument();
     await user.click(cleanBtn);
     expect(screen.queryByText(duplicatesFound(1))).not.toBeInTheDocument();
+  });
+
+  it("recovers embedded UBL-TR XML from hybrid PDF/A-3b and exports hybrid invoice", async () => {
+    const user = userEvent.setup();
+    const hybridView = render(<Invoices initialFiles={["C:/invoices/hybrid.pdf"]} />);
+    expect(await screen.findByText("GIB2026000000001")).toBeInTheDocument();
+    expect(screen.getByText(en["invoices.hybridBadge"])).toBeInTheDocument();
+    hybridView.unmount();
+
+    // Now mount a plain UBL XML invoice and export it as PDF/A-3b hybrid.
+    render(<Invoices initialFiles={["C:/invoices/fatura.xml"]} />);
+    expect(await screen.findByText("GIB2026000000001")).toBeInTheDocument();
+    const exportBtn = await screen.findByRole("button", { name: en["invoices.saveHybridPdfa3b"] });
+    await user.click(exportBtn);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        "office_export_hybrid_invoice",
+        expect.objectContaining({ invoicePath: "C:/invoices/fatura.xml" }),
+      ),
+    );
   });
 });

@@ -14,9 +14,9 @@ use crate::ai::edit as ai_edit;
 #[cfg(target_os = "android")]
 use crate::android_update;
 use crate::{
-    ai, ai_vault, android_intent, android_share, commands, diagnostics, evidence, file_dirs, files, jobs, lan_sync,
-    launch, links, oauth, office, office_pdfa, office_tools, pdf_form_builder, pdf_v3, person_cards, plugin,
-    provenance, recent, recipes, scanner, sign, signatures, sync, trust_store, update, vault,
+    ai, ai_vault, android_intent, android_share, commands, diagnostics, evidence, file_dirs, files, invoice_hybrid,
+    jobs, lan_sync, launch, links, oauth, office, office_pdfa, office_tools, pdf_attachments, pdf_form_builder, pdf_v3,
+    person_cards, plugin, provenance, recent, recipes, scanner, sign, signatures, sync, trust_store, update, vault,
 };
 use tauri::ipc::Invoke;
 use tauri::Wry;
@@ -190,6 +190,10 @@ domain! {
         trust_store::trust_store_list,
         trust_store::trust_store_add,
         trust_store::trust_store_remove,
+        pdf_attachments::pdf_list_attachments,
+        pdf_attachments::pdf_extract_attachment,
+        pdf_attachments::pdf_embed_attachment,
+        pdf_attachments::pdf_remove_attachment,
     }
 }
 
@@ -209,6 +213,8 @@ domain! {
         office::office_invoice_summary,
         office::office_vat_rates,
         office::office_read_invoice_qr,
+        invoice_hybrid::office_export_hybrid_invoice,
+        invoice_hybrid::office_open_hybrid_invoice,
         office::office_open_eml,
         scanner::office_scan_pages,
         scanner::office_scan_preview,
@@ -446,5 +452,5 @@ mod tests {
     }
 
     /// The number of entries in the domain lists, Android-only ones included.
-    const TOTAL: usize = 258;
+    const TOTAL: usize = 264;
 }

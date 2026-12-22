@@ -27,6 +27,7 @@ mod diagnostics;
 mod evidence;
 mod file_dirs;
 mod files;
+mod invoice_hybrid;
 mod ipc;
 mod jobs;
 mod lan_sync;
@@ -41,6 +42,7 @@ mod office_tools;
 mod paths;
 mod paths_policy;
 mod paths_read;
+mod pdf_attachments;
 mod pdf_form_builder;
 mod pdf_tables;
 mod pdf_v3;
@@ -353,6 +355,8 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             office::office_invoice_summary,
             office::office_vat_rates,
             office::office_read_invoice_qr,
+            invoice_hybrid::office_export_hybrid_invoice,
+            invoice_hybrid::office_open_hybrid_invoice,
             office::office_open_eml,
             scanner::office_scan_pages,
             scanner::office_scan_preview,
@@ -499,6 +503,10 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             trust_store::trust_store_list,
             trust_store::trust_store_add,
             trust_store::trust_store_remove,
+            pdf_attachments::pdf_list_attachments,
+            pdf_attachments::pdf_extract_attachment,
+            pdf_attachments::pdf_embed_attachment,
+            pdf_attachments::pdf_remove_attachment,
             pdf_v3::sanitize_pdf,
             pdf_v3::pdf_repair,
             pdf_v3::pdf_linearize,

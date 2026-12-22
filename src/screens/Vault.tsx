@@ -40,6 +40,7 @@ import { errorMessage, useToasts } from "../lib/store";
 import { cancelJob, onProgress, toAppError, vaultScan } from "../lib/api";
 import { formatBytes, formatDate } from "../lib/format";
 import { isAndroid, openAnyFile, pickOfficeFiles } from "../lib/mobile";
+import type { Navigate } from "../lib/nav";
 import type { ProgressPayload } from "../lib/types";
 
 // The vault's wire types come from the Rust structs (tauri-specta, #316):
@@ -63,6 +64,7 @@ const DEFAULT_CONFIG: VaultConfig = {
   includeOffice: true,
   maxFileMb: 25,
   ocrScannedPdfs: false,
+  collections: [],
   updatedAt: "",
 };
 
@@ -80,7 +82,7 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-export function Vault({ initialFiles }: { initialFiles?: string[] } = {}) {
+export function Vault({ initialFiles, onNavigate }: { initialFiles?: string[]; onNavigate?: Navigate } = {}) {
   const t = useT();
   // Android cannot browse folders: the user imports documents instead and the
   // backend indexes the app-private copies. `status` carries the platform
@@ -611,7 +613,21 @@ export function Vault({ initialFiles }: { initialFiles?: string[] } = {}) {
               <VaultAskPanel
                 folderFilter={folderFilter}
                 embeddingConsent={embeddingConsent}
-                onOpenCitation={(path) => void openFile(path)}
+                collections={config.collections ?? []}
+                folders={config.folders}
+                onSaveCollections={(collections) => saveConfig({ ...config, collections })}
+                onNavigate={onNavigate}
+                onOpenCitation={(path, page, highlightQuery) => {
+                  if (onNavigate && /\.pdf$/i.test(path)) {
+                    onNavigate("reader", {
+                      files: [path],
+                      targetPage: page ?? 1,
+                      ...(highlightQuery ? { initialSearch: highlightQuery } : {}),
+                    });
+                  } else {
+                    void openFile(path);
+                  }
+                }}
                 disabled={busy}
               />
             </Suspense>

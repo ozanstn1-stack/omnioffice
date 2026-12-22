@@ -332,4 +332,25 @@ describe("scanner end-to-end hooks", () => {
     await user.click(screen.getByTestId("scanner-build"));
     await waitFor(() => expect(invoke.mock.calls.some(([command]) => command === "file_token_save")).toBe(true));
   });
+
+  it("applies magicColor filter and one-click searchable OCR option when building PDF", async () => {
+    const user = userEvent.setup();
+    render(<Scanner initialFiles={["C:/pages/a.png"]} />);
+    expect(await screen.findByText("a.png")).toBeInTheDocument();
+    await user.click(screen.getByTestId("scanner-filter-magicColor"));
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByTestId("scanner-build"));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        "office_scan_pages",
+        expect.objectContaining({
+          request: expect.objectContaining({
+            pages: [expect.objectContaining({ path: "C:/pages/a.png", filter: "magicColor" })],
+            runOcr: true,
+            ocrLanguages: ["tur", "eng"],
+          }),
+        }),
+      ),
+    );
+  });
 });

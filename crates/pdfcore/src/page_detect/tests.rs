@@ -178,3 +178,24 @@ fn a_filtered_page_is_written_through_the_scan_path() {
     assert!(!prepare_page_filtered(&source, None, ScanFilter::Colour, &plain).unwrap());
     assert!(!plain.exists());
 }
+
+#[test]
+fn magic_color_brightens_shadowed_paper_while_preserving_colored_ink() {
+    let mut image = RgbaImage::new(80, 60);
+    for (x, y, pixel) in image.enumerate_pixels_mut() {
+        // Shadowed gray paper background.
+        *pixel = Rgba([150, 150, 145, 255]);
+        // Blue stamp region in the center.
+        if (34..46).contains(&x) && (24..36).contains(&y) {
+            *pixel = Rgba([30, 80, 210, 255]);
+        }
+    }
+    let out = apply_filter(&image, ScanFilter::MagicColor);
+    let bg = out.get_pixel(5, 5).0;
+    let stamp = out.get_pixel(40, 30).0;
+    assert!(bg[0] >= 240 && bg[1] >= 240 && bg[2] >= 240, "expected brightened paper background, got {bg:?}");
+    assert!(
+        stamp[2] > stamp[0] + 50 && stamp[2] > stamp[1] + 40,
+        "expected blue stamp chroma preserved, got {stamp:?}"
+    );
+}

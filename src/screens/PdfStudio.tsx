@@ -6,7 +6,7 @@
  * unknown (this build has no system trust store). Revocation is a separate,
  * opt-in online check.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call } from "../lib/typed-call";
 import { listen } from "@tauri-apps/api/event";
 import { pickDocumentToken, pickSaveToken } from "../lib/file-tokens";
@@ -15,6 +15,7 @@ import {
   FileCheck2,
   Layers,
   Move,
+  Paperclip,
   PenLine,
   RefreshCw,
   RotateCcw,
@@ -61,11 +62,14 @@ import {
 } from "../lib/api";
 import { SignaturesPanel } from "./studio/SignaturesPanel";
 import { FormBuilderPanel } from "./studio/FormBuilderPanel";
+const PdfAttachmentsPanel = lazy(() =>
+  import("./studio/PdfAttachmentsPanel").then((m) => ({ default: m.PdfAttachmentsPanel })),
+);
 import type { PdfInfo } from "../lib/types";
 import { useScreenReady } from "../lib/screen-ready";
 import { isAndroid, pickAndroidFiles, pickAndroidSaveTarget, publishOutputs, type AndroidTarget } from "../lib/mobile";
 
-type StudioTab = "sanitize" | "repair" | "flatten" | "pdfa" | "signatures" | "objects" | "textruns";
+type StudioTab = "sanitize" | "repair" | "flatten" | "pdfa" | "attachments" | "signatures" | "objects" | "textruns";
 
 import {
   displayedPageSize,
@@ -878,6 +882,7 @@ export function PdfStudio({ initialFiles, dragging }: { initialFiles?: string[];
     { id: "repair", label: t("studio.repair"), icon: <Wrench size={14} /> },
     { id: "flatten", label: t("studio.flatten"), icon: <Layers size={14} /> },
     { id: "pdfa", label: t("studio.pdfa"), icon: <FileCheck2 size={14} /> },
+    { id: "attachments", label: t("studio.attachmentsTab"), icon: <Paperclip size={14} /> },
     { id: "signatures", label: t("studio.signatures"), icon: <PenLine size={14} /> },
     { id: "objects", label: t("studio.objects"), icon: <Move size={14} /> },
     { id: "textruns", label: t("studio.textRuns"), icon: <TypeIcon size={14} /> },
@@ -1175,6 +1180,12 @@ export function PdfStudio({ initialFiles, dragging }: { initialFiles?: string[];
             </div>
           ) : null}
         </Card>
+      ) : null}
+
+      {tab === "attachments" ? (
+        <Suspense fallback={null}>
+          <PdfAttachmentsPanel input={input} onUpdated={() => setDataVersion((v) => v + 1)} />
+        </Suspense>
       ) : null}
 
       {tab === "signatures" ? (

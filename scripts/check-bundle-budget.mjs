@@ -163,7 +163,13 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // tree-shaken in 9.0.0) into `ImpressEditor` and UYAP `.udf` acceptance brings
 // total JS to 605.3 / 607 KB gzip while `Reader` shrank from 11.93 KB to
 // 10.21 / 12 KB gzip and `entry` stays 60.5 / 62 KB.
-const TOTAL_BUDGET_KB = 607;
+// Raised to 613 in 9.2.0: lazy `ReaderAttachmentsTab` (1.1 KB), lazy
+// `PdfAttachmentsPanel` (1.7 KB), `VaultAskPanel` multi-turn/collections
+// controls, hybrid PDF/A-3b invoice UI, and Scanner Magic Color / OCR controls
+// bring total JS to 610.4 / 613 KB gzip; every per-route cap holds (`entry`
+// 60.6 / 62 KB, `Reader` 10.3 / 12 KB, `PdfStudio` 11.0 / 12 KB, `Invoices`
+// 8.1 / 10 KB).
+const TOTAL_BUDGET_KB = 613;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);

@@ -62,6 +62,7 @@ export default function App() {
   const [selectionText, setSelectionText] = useState("");
   const [aiPack, setAiPack] = useState<TaskPackId | null>(null);
   const [readerPage, setReaderPage] = useState<number | undefined>(undefined);
+  const [readerSearch, setReaderSearch] = useState<string | undefined>(undefined);
   const [pageToolTab, setPageToolTab] = useState<PageToolTab>("extract");
   const [convertTab, setConvertTab] = useState<"pdfToImages" | "imagesToPdf">("pdfToImages");
   const [securityTab, setSecurityTab] = useState<"protect" | "unlock">("protect");
@@ -98,6 +99,7 @@ export default function App() {
     if (options?.pageToolsTab) setPageToolTab(options.pageToolsTab);
     if (options?.targetPage) setReaderPage(options.targetPage);
     else setReaderPage(undefined);
+    setReaderSearch(options?.initialSearch);
     if (next === "pdfToImages") {
       setConvertTab("pdfToImages");
       setScreen("pdfToImages");
@@ -561,7 +563,13 @@ export default function App() {
         />
       ),
       reader: (
-        <Screens.Reader initialFiles={files} dragging={dragging} initialPage={readerPage} onNavigate={navigate} />
+        <Screens.Reader
+          initialFiles={files}
+          dragging={dragging}
+          initialPage={readerPage}
+          initialSearch={readerSearch}
+          onNavigate={navigate}
+        />
       ),
       ai: <Screens.Ai initialFiles={files} dragging={dragging} onNavigate={navigate} />,
       aiLibrary: <Screens.AiLibrary onOpenAi={() => navigate("ai")} />,
@@ -623,7 +631,7 @@ export default function App() {
       planner: <Screens.PlannerScreen />,
       data: <Screens.DataScreen />,
       pdfForms: <Screens.PdfFormsScreen />,
-      vault: <Screens.Vault initialFiles={files} />,
+      vault: <Screens.Vault initialFiles={files} onNavigate={navigate} />,
       pdfStudio: <Screens.PdfStudio initialFiles={files} dragging={dragging} />,
       compat: <Screens.CompatibilityScreen />,
       jobs: <Screens.JobsScreen />,
@@ -640,7 +648,19 @@ export default function App() {
       verify: <Screens.VerifyScreen initialFiles={files} dragging={dragging} />,
       tools: <Screens.ToolsScreen onNavigate={navigate} />,
     }),
-    [aiPack, convertTab, dragging, files, homeDrop, navigate, pageToolTab, readerPage, securityTab, selectionText],
+    [
+      aiPack,
+      convertTab,
+      dragging,
+      files,
+      homeDrop,
+      navigate,
+      pageToolTab,
+      readerPage,
+      readerSearch,
+      securityTab,
+      selectionText,
+    ],
   );
 
   const renderSecondaryScreen = useCallback(

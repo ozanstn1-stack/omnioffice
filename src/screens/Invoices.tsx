@@ -27,7 +27,9 @@ import { aiSaveOutput } from "../lib/api";
 import { generateKdvDeclarationReport } from "../lib/kdv-declaration";
 import { detectDuplicateInvoices } from "../lib/duplicate-invoices";
 import {
+  exportHybridInvoice,
   exportPdf,
+  openHybridInvoice,
   openInvoice,
   openInvoicePackage,
   invoiceSummary,
@@ -43,7 +45,7 @@ const PeriodAuditModal = lazy(() =>
 );
 
 type Entry =
-  | { id: string; path: string; kind: "ubl"; document: InvoiceDocument }
+  | { id: string; path: string; kind: "ubl"; document: InvoiceDocument; hybridPdf?: boolean }
   | { id: string; path: string; kind: "pdf"; qr: InvoiceQr | null; error?: string };
 
 function money(value: number, currency: string) {
@@ -112,7 +114,18 @@ export function Invoices({ initialFiles = [] }: { initialFiles?: string[] }) {
               reportError(error, t);
             }
           } else {
-            loaded.push({ id: path, path, kind: "pdf", qr: null });
+            const hybrid = await openHybridInvoice(path).catch(() => null);
+            if (hybrid) {
+              loaded.push({
+                id: `${path}#${hybrid.invoice.ettn || hybrid.invoice.number || "hybrid"}`,
+                path,
+                kind: "ubl",
+                document: hybrid,
+                hybridPdf: true,
+              });
+            } else {
+              loaded.push({ id: path, path, kind: "pdf", qr: null });
+            }
           }
         }
         setEntries((current) => [...loaded, ...current.filter((entry) => !paths.includes(entry.path))]);
@@ -146,7 +159,18 @@ export function Invoices({ initialFiles = [] }: { initialFiles?: string[] }) {
             reportError(error, t);
           }
         } else {
-          loaded.push({ id: path, path, kind: "pdf", qr: null });
+          const hybrid = await openHybridInvoice(path).catch(() => null);
+          if (hybrid) {
+            loaded.push({
+              id: `${path}#${hybrid.invoice.ettn || hybrid.invoice.number || "hybrid"}`,
+              path,
+              kind: "ubl",
+              document: hybrid,
+              hybridPdf: true,
+            });
+          } else {
+            loaded.push({ id: path, path, kind: "pdf", qr: null });
+          }
         }
       }
       if (!cancelled && loaded.length) {
@@ -181,6 +205,38 @@ export function Invoices({ initialFiles = [] }: { initialFiles?: string[] }) {
       setEntries((current) =>
         current.map((candidate) => (candidate.id === entry.id ? { ...candidate, kind: "pdf", qr: null } : candidate)),
       );
+    }
+  };
+
+  const saveHybridPdf = async (sourcePath: string, document: InvoiceDocument) => {
+    const defaultName = `${document.invoice.number || "e-fatura"}-hybrid.pdf`;
+    setBusy(true);
+    try {
+      if (isAndroid()) {
+        const tempPath = await join(await appCacheDir(), defaultName);
+        const report = await exportHybridInvoice(sourcePath, document.model, tempPath);
+        const saved = await saveFileOnAndroid(tempPath, defaultName);
+        if (saved) {
+          useToasts.getState().push({
+            kind: report.pdfaValid ? "success" : "info",
+            title: report.pdfaValid ? t("invoices.hybridSavedValid") : t("invoices.hybridSavedWarn"),
+            detail: saved,
+          });
+        }
+        return;
+      }
+      const target = await pickSaveToken(fileBaseName(defaultName), ["pdf"]).catch(() => null);
+      if (!target) return;
+      const report = await exportHybridInvoice(sourcePath, document.model, target.token);
+      useToasts.getState().push({
+        kind: report.pdfaValid ? "success" : "info",
+        title: report.pdfaValid ? t("invoices.hybridSavedValid") : t("invoices.hybridSavedWarn"),
+        detail: target.path ?? target.name,
+      });
+    } catch (error) {
+      reportError(error, t);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -495,9 +551,20 @@ export function Invoices({ initialFiles = [] }: { initialFiles?: string[] }) {
                 <strong>{invoice.number || entry.path}</strong>
                 {invoice.profile ? <Badge>{invoice.profile}</Badge> : null}
                 {invoice.typeCode ? <Badge>{invoice.typeCode}</Badge> : null}
+                {entry.hybridPdf ? <Badge tone="ok">{t("invoices.hybridBadge")}</Badge> : null}
                 <Button size="sm" variant="ghost" onClick={() => void savePdf(entry.document)}>
                   <Save size={14} /> {t("invoices.savePdf")}
                 </Button>
+                {!entry.hybridPdf ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => void saveHybridPdf(entry.path, entry.document)}
+                  >
+                    <Save size={14} /> {t("invoices.saveHybridPdfa3b")}
+                  </Button>
+                ) : null}
               </div>
               <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
                 <div>

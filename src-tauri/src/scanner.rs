@@ -33,6 +33,7 @@ pub enum ScanFilter {
     Colour,
     Greyscale,
     BlackWhite,
+    MagicColor,
 }
 
 impl From<ScanFilter> for pdfcore::page_detect::ScanFilter {
@@ -41,6 +42,7 @@ impl From<ScanFilter> for pdfcore::page_detect::ScanFilter {
             ScanFilter::Colour => Self::Colour,
             ScanFilter::Greyscale => Self::Greyscale,
             ScanFilter::BlackWhite => Self::BlackWhite,
+            ScanFilter::MagicColor => Self::MagicColor,
         }
     }
 }
@@ -51,6 +53,10 @@ impl From<ScanFilter> for pdfcore::page_detect::ScanFilter {
 pub struct ScanRequest {
     pub pages: Vec<ScanPage>,
     pub output: String,
+    #[serde(default)]
+    pub run_ocr: bool,
+    #[serde(default)]
+    pub ocr_languages: Option<Vec<String>>,
 }
 
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
@@ -63,6 +69,7 @@ pub struct ScanResult {
     #[cfg_attr(feature = "bindings", specta(type = specta_typescript::Number))]
     pub corrected: usize,
     pub warnings: Vec<String>,
+    pub ocr_applied: bool,
 }
 
 /// The corner picker's view of one page photo (see `pdfcore::scan::preview`).
@@ -236,16 +243,50 @@ fn scan_pages(request: ScanRequest) -> Result<ScanResult, OfficeErrorPayload> {
     }
     let silent = |_| ();
     let cancel = pdfcore::CancelToken::new();
+    let raw_pdf = if request.run_ocr { temp.path().join("scan-raw.pdf") } else { output.clone() };
     pdfcore::images::images_to_pdf(
         &items,
         &Default::default(),
-        &output,
+        &raw_pdf,
         pdfcore::docutil::OverwritePolicy::Replace,
         &silent,
         &cancel,
     )
     .map_err(|error| payload(OfficeError::internal(error.to_string())))?;
-    Ok(ScanResult { output: output.to_string_lossy().to_string(), pages: items.len(), corrected, warnings })
+    let mut ocr_applied = false;
+    if request.run_ocr {
+        if pdfcore::ocr::tesseract_available() {
+            let languages =
+                request.ocr_languages.filter(|v| !v.is_empty()).unwrap_or_else(|| vec!["tur".into(), "eng".into()]);
+            let options =
+                pdfcore::ocr::OcrOptions { languages, output_mode: "searchable_pdf".into(), ..Default::default() };
+            match pdfcore::ocr::ocr_pdf(
+                &raw_pdf,
+                &output,
+                &options,
+                pdfcore::docutil::OverwritePolicy::Replace,
+                None,
+                &silent,
+                &cancel,
+            ) {
+                Ok(_) => ocr_applied = true,
+                Err(error) => {
+                    std::fs::copy(&raw_pdf, &output).map_err(|e| payload(OfficeError::internal(e.to_string())))?;
+                    warnings.push(format!("OCR failed; saved image-only PDF: {error}"));
+                }
+            }
+        } else {
+            std::fs::copy(&raw_pdf, &output).map_err(|e| payload(OfficeError::internal(e.to_string())))?;
+            warnings.push("OCR engine unavailable; saved image-only PDF.".into());
+        }
+    }
+    Ok(ScanResult {
+        output: output.to_string_lossy().to_string(),
+        pages: items.len(),
+        corrected,
+        warnings,
+        ocr_applied,
+    })
 }
 
 #[cfg(test)]
@@ -285,6 +326,8 @@ mod scan_tests {
                 ScanPage { path: second.to_string_lossy().to_string(), corners: None, filter: None },
             ],
             output: output.to_string_lossy().to_string(),
+            run_ocr: false,
+            ocr_languages: None,
         };
         let result = scan_pages(request).expect("scan");
         assert_eq!(result.pages, 2);
@@ -417,6 +460,8 @@ mod scan_tests {
                 filter: Some(ScanFilter::BlackWhite),
             }],
             output: output.to_string_lossy().to_string(),
+            run_ocr: false,
+            ocr_languages: None,
         };
         let result = scan_pages(request).expect("scan");
         assert_eq!(result.corrected, 1);
@@ -426,7 +471,55 @@ mod scan_tests {
     #[test]
     fn scan_rejects_an_empty_page_list() {
         let dir = tempfile::tempdir().unwrap();
-        let request = ScanRequest { pages: Vec::new(), output: dir.path().join("x.pdf").to_string_lossy().to_string() };
+        let request = ScanRequest {
+            pages: Vec::new(),
+            output: dir.path().join("x.pdf").to_string_lossy().to_string(),
+            run_ocr: false,
+            ocr_languages: None,
+        };
         assert!(scan_pages(request).is_err());
+    }
+
+    #[test]
+    fn magic_color_page_goes_through_the_scan_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let page = dir.path().join("page.png");
+        write_page(&page, 80, 60);
+        let output = dir.path().join("magic.pdf");
+        let request = ScanRequest {
+            pages: vec![ScanPage {
+                path: page.to_string_lossy().to_string(),
+                corners: Some(vec![[0.0, 0.0], [80.0, 0.0], [80.0, 60.0], [0.0, 60.0]]),
+                filter: Some(ScanFilter::MagicColor),
+            }],
+            output: output.to_string_lossy().to_string(),
+            run_ocr: false,
+            ocr_languages: None,
+        };
+        let result = scan_pages(request).expect("magic color scan");
+        assert_eq!(result.corrected, 1);
+        assert!(!result.ocr_applied);
+        assert!(std::fs::read(&output).expect("pdf written").starts_with(b"%PDF"));
+    }
+
+    #[test]
+    fn scan_with_run_ocr_produces_valid_pdf_with_graceful_fallback() {
+        let dir = tempfile::tempdir().unwrap();
+        let page = dir.path().join("page.png");
+        write_page(&page, 80, 60);
+        let output = dir.path().join("ocr-scan.pdf");
+        let request = ScanRequest {
+            pages: vec![ScanPage {
+                path: page.to_string_lossy().to_string(),
+                corners: None,
+                filter: Some(ScanFilter::Colour),
+            }],
+            output: output.to_string_lossy().to_string(),
+            run_ocr: true,
+            ocr_languages: Some(vec!["tur".into(), "eng".into()]),
+        };
+        let result = scan_pages(request).expect("scan with ocr");
+        assert!(std::fs::read(&output).expect("pdf written").starts_with(b"%PDF"));
+        assert!(result.ocr_applied || !result.warnings.is_empty());
     }
 }

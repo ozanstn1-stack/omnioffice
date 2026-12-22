@@ -15,6 +15,7 @@ export type Navigate = (
     files?: string[];
     pageToolsTab?: PageToolsTab["tab"];
     targetPage?: number;
+    initialSearch?: string;
     pack?: TaskPackId;
     selectionText?: string;
   },
