@@ -259,4 +259,24 @@ describe("Reader search highlights, navigation, themes, and rotation", () => {
       if (baseImpl) invoke.mockImplementation(baseImpl);
     }
   });
+
+  it("toggles between continuous scroll and single-page mode", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(<Reader initialFiles={["C:/a.pdf"]} dragging={false} />);
+    await waitFor(() => expect(document.querySelector('[data-page="1"]')).not.toBeNull());
+    await waitFor(() => expect(document.querySelector('[data-page="2"]')).not.toBeNull());
+
+    const toggle = await screen.findByTestId("reader-scroll-mode");
+    expect(document.querySelector(".reader-scroll")?.getAttribute("data-scroll-mode")).toBe("continuous");
+
+    await user.click(toggle);
+    await waitFor(() => {
+      expect(document.querySelector(".reader-scroll")?.getAttribute("data-scroll-mode")).toBe("paged");
+      expect(document.querySelector('[data-page="1"]')).not.toBeNull();
+      expect(document.querySelector('[data-page="2"]')).toBeNull();
+    });
+    expect(window.localStorage.getItem("omnioffice.reader.prefs.v1")).toContain('"scrollMode":"paged"');
+    window.localStorage.clear();
+  });
 });

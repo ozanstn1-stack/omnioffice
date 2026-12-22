@@ -221,6 +221,7 @@ domain! {
         scanner::office_scan_detect,
         scanner::office_scan_detect_batch,
         office::office_mail_merge,
+        office::office_mail_merge_preview,
         office::turkish_spellcheck,
         office::turkish_suggestions,
         office::office_clean,
@@ -452,5 +453,5 @@ mod tests {
     }
 
     /// The number of entries in the domain lists, Android-only ones included.
-    const TOTAL: usize = 264;
+    const TOTAL: usize = 265;
 }

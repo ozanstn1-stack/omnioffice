@@ -43,6 +43,12 @@ import {
   toAppError,
 } from "../lib/api";
 import { useToasts } from "../lib/store";
+import {
+  buildVariableWidthSvgPath,
+  effectiveInkWidth,
+  shouldRejectInkPointer,
+  smoothInkSamples,
+} from "./annotate/stylus-ink";
 import { fileBaseName, fileStem, joinPath, uid } from "../lib/format";
 import type { Annotation, AnnotationEditItem, AnnotationKind, EditableAnnotation } from "../lib/types";
 import { pointToDisplay, strokesToPaths } from "./annotate/geometry";
@@ -165,10 +171,14 @@ export function Annotate({ initialFiles, dragging }: { initialFiles?: string[]; 
   const [draftH, setDraftH] = useState(0);
   const [movePreview, setMovePreview] = useState<{ key: string; dx: number; dy: number } | null>(null);
   const [inkPoints, setInkPoints] = useState<[number, number][] | null>(null);
+  const [inkSamples, setInkSamples] = useState<{ x: number; y: number; pressure: number }[] | null>(null);
+  const [palmRejection, setPalmRejection] = useState(false);
   const [dragRect, setDragRect] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 
   const canvasRef = useRef<HTMLDivElement>(null);
   const inkRef = useRef<[number, number][] | null>(null);
+  const inkSamplesRef = useRef<{ x: number; y: number; pressure: number }[] | null>(null);
+  const hasSeenPenRef = useRef(false);
   const dragRectRef = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const moveRef = useRef<{ key: string; startX: number; startY: number } | null>(null);
   const originalsRef = useRef(new Map<string, EditableAnnotation>());
@@ -451,12 +461,14 @@ export function Annotate({ initialFiles, dragging }: { initialFiles?: string[]; 
     );
   };
 
-  const addInkStroke = (stroke: [number, number][]) => {
+  const addInkStroke = (stroke: [number, number][], samples?: { x: number; y: number; pressure: number }[]) => {
     if (!geometry || stroke.length < 2) return;
     const xs = stroke.map(([x]) => x);
     const ys = stroke.map(([, y]) => y);
     const x = Math.min(...xs);
     const y = Math.min(...ys);
+    const smoothed = samples && samples.length >= 2 ? smoothInkSamples(samples) : null;
+    const widthPt = smoothed ? effectiveInkWidth(lineWidth, smoothed) : lineWidth;
     setAnnotations((previous) => [
       ...previous,
       {
@@ -472,38 +484,53 @@ export function Annotate({ initialFiles, dragging }: { initialFiles?: string[]; 
         color,
         opacity: 1,
         image_path: null,
-        line_width_pt: lineWidth,
+        line_width_pt: widthPt,
         x2: null,
         y2: null,
-        strokes: [stroke],
+        strokes: [smoothed ? smoothed.map((s) => [s.x, s.y] as [number, number]) : stroke],
       },
     ]);
   };
 
   const handleInkDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "pen" && !hasSeenPenRef.current) {
+      hasSeenPenRef.current = true;
+      setPalmRejection(true);
+    }
+    if (shouldRejectInkPointer(event.pointerType, palmRejection, hasSeenPenRef.current)) return;
     event.stopPropagation();
     const point = displayPoint(event);
     if (!point) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
+    const pressure = event.pressure > 0 ? event.pressure : 0.5;
     inkRef.current = [[point.x, point.y]];
+    inkSamplesRef.current = [{ x: point.x, y: point.y, pressure }];
     setInkPoints(inkRef.current);
+    setInkSamples(inkSamplesRef.current);
   };
 
   const handleInkMove = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!inkRef.current) return;
+    if (shouldRejectInkPointer(event.pointerType, palmRejection, hasSeenPenRef.current)) return;
     event.stopPropagation();
     const point = displayPoint(event);
     if (!point) return;
+    const pressure = event.pressure > 0 ? event.pressure : 0.5;
     inkRef.current = [...inkRef.current, [point.x, point.y]];
+    inkSamplesRef.current = [...(inkSamplesRef.current ?? []), { x: point.x, y: point.y, pressure }];
     setInkPoints(inkRef.current);
+    setInkSamples(inkSamplesRef.current);
   };
 
   const handleInkUp = (event: React.PointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
     const stroke = inkRef.current;
+    const samples = inkSamplesRef.current;
     inkRef.current = null;
+    inkSamplesRef.current = null;
     setInkPoints(null);
-    if (stroke) addInkStroke(stroke);
+    setInkSamples(null);
+    if (stroke) addInkStroke(stroke, samples ?? undefined);
   };
 
   const handleBoxDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -865,14 +892,18 @@ export function Annotate({ initialFiles, dragging }: { initialFiles?: string[]; 
                               preserveAspectRatio="none"
                               aria-hidden
                             >
-                              <path
-                                d={strokesToPaths([inkPoints])[0] ?? ""}
-                                fill="none"
-                                stroke={color}
-                                strokeWidth={lineWidth}
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
+                              {inkSamples && inkSamples.length >= 2 ? (
+                                <path d={buildVariableWidthSvgPath(inkSamples, lineWidth)} fill={color} stroke="none" />
+                              ) : (
+                                <path
+                                  d={strokesToPaths([inkPoints])[0] ?? ""}
+                                  fill="none"
+                                  stroke={color}
+                                  strokeWidth={lineWidth}
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              )}
                             </svg>
                           ) : null}
                           {dragRect ? (
@@ -1026,6 +1057,11 @@ export function Annotate({ initialFiles, dragging }: { initialFiles?: string[]; 
                 <Field label={t("annotate.lineWidth")}>
                   <Slider value={lineWidth} min={1} max={10} onChange={setLineWidth} />
                 </Field>
+              ) : null}
+              {kind === "ink" ? (
+                <div data-testid="annotate-palm-rejection">
+                  <Toggle checked={palmRejection} onChange={setPalmRejection} label={t("annotate.palmRejection")} />
+                </div>
               ) : null}
               <Field label={t("common.color")}>
                 <ColorInput value={color} onChange={setColor} />

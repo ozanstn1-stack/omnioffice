@@ -6,6 +6,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [10.0.0] - 2026-12-22
+
+### Added
+
+- **PDF Reader 10.0:** adds continuous vs. paged scroll mode toggle persisted in `ReaderPrefs` (`reader.scrollContinuous`/`reader.scrollPaged`) and lazy inline AcroForm filling overlay/bar (`ReaderFormOverlay`, `ReaderFormBar`) reusing `pdfListFormFields`, `pdfValidateForm`, and `pdfFillForm`.
+- **Calc 10.0:** adds `PERCENTOF`, `TRIMRANGE`, `GROUPBY`, and `PIVOTBY` dynamic array functions (`289 -> 293` catalogue entries, `_xlfn.` XLSX/ODS round-trip via `group-eval.ts`), What-If Analysis (`WhatIfDialog` with Scenario Manager and 1D/2D Data Tables), linear & exponential Chart Trendlines with `R²` in both SVG UI and PDF (`pdfchart/trendline.rs`), and interactive Pivot Slicer chips (`PivotPanel`).
+- **Writer 10.0:** adds Redline PDF export (`layout.rs` 1.5 pt left-margin change bars + end-of-document Revision Summary, `compat_writer.rs` PDF `trackChanges: Partial`, `exportRedlinePdf` ribbon button), Mail Merge Live Preview wizard (`office_mail_merge_preview` IPC + row navigator + missing-field warnings in `MailMerge.tsx`), and LaTeX Equation blocks (`Block::Equation`, `latex_math.rs`, XSS-safe `latex-math.ts`, lazy `WriterEquationBlock.tsx`).
+- **Impress 10.0:** adds `ImpressArrangeBar` (6 align + 2 distribute modes gated by selection count), Presenter View 2.0 (timer pause/reset, live wall clock, Blackout `K`/Whiteout `W` overlays, notes font zoom `A-`/`A+`, progress bar & quick-jump strip), and Theme Palette Editor (`CustomSlideTheme` in `model.rs`/`layout_impress.rs` + lazy `ThemePaletteDialog.tsx`).
+- **Android Tablet, Stylus & Shortcuts 10.0:** adds pressure-sensitive S-Pen/stylus ink smoothing & palm rejection (`stylus-ink.ts`, `Annotate.tsx`), responsive `TabletMasterDetail` layouts adopted in `Invoices.tsx` and `Vault.tsx`, `vault_search` static launcher shortcut (`shortcuts.xml`, `MainActivity.kt`, `App.tsx`), and all 8 Turkish shortcut translations in `values-tr/strings.xml`.
+
+### Changed
+
+- **ACL & IPC Surface (`10.0.0`):** registered `office_mail_merge_preview` (`TOTAL = 265`, `office: 48 -> 49`).
+- **Bundle Budget (`10.0.0`):** raised `TOTAL_BUDGET_KB` from `613` to `630 KB` gzip (`total` measured `627.0 KB`) for the new lazy Reader form, Writer equation, Impress theme editor, Calc analytics, and stylus/master-detail chunks while keeping every per-route cap unchanged (`entry` `60.8 / 62 KB`, `Reader` `10.8 / 12 KB`, `CalcEditor` `49.7 / 52 KB`, `WriterEditor` `32.4 / 35 KB`, `ImpressEditor` `27.2 / 30 KB`, `calc-functions` `26.1 / 27 KB`, `Invoices` `8.4 / 10 KB`).
+
 ## [9.2.0] - 2026-12-22
 
 ### Added

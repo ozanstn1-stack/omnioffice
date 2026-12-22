@@ -1,6 +1,7 @@
 /** The SVG drawings inside a Calc chart box: cartesian, ring and scatter plots. */
 import type { ReactNode } from "react";
 import type { ChartData } from "../../../lib/office-types";
+import { fitTrendline, type TrendlineKind } from "../trendline";
 import {
   formatTick,
   holeSizeOf,
@@ -105,6 +106,8 @@ export function ScatterPlot({
   const bottom = plot.top + plot.height;
   const px = (value: number) => plot.left + ((value - xScale.min) / (xScale.max - xScale.min || 1)) * plot.width;
   const py = (value: number) => bottom - ((value - yScale.min) / (yScale.max - yScale.min || 1)) * plot.height;
+  const trendKind = (chart.trendline ?? "none") as TrendlineKind;
+  const fit = drawn[0] ? fitTrendline(drawn[0], trendKind) : null;
 
   return (
     <>
@@ -155,6 +158,29 @@ export function ScatterPlot({
           </g>
         );
       })}
+      {fit ? (
+        <g data-testid="chart-trendline">
+          <polyline
+            points={fit.points.map((pt) => `${px(pt.x)},${py(pt.y)}`).join(" ")}
+            fill="none"
+            stroke="#475569"
+            strokeWidth={1.5}
+            strokeDasharray="4 2"
+          />
+          {chart.showR2 ? (
+            <text
+              x={plot.left + plot.width - 4}
+              y={plot.top + 10}
+              fontSize={9}
+              fontWeight={600}
+              textAnchor="end"
+              fill="#334155"
+            >
+              {`${fit.equation}  (R² = ${fit.r2.toFixed(3)})`}
+            </text>
+          ) : null}
+        </g>
+      ) : null}
     </>
   );
 }

@@ -264,6 +264,7 @@ mod tests {
             series_values_cache: vec![vec![3.0, 9.0]],
             hole_size: None,
             scatter_style: if kind == "scatter" { Some("smoothMarker".into()) } else { None },
+            ..Default::default()
         }
     }
 

@@ -4,6 +4,7 @@ mod bars;
 mod cartesian;
 mod pie;
 mod resolve;
+mod trendline;
 
 use crate::layout_calc::truncate_to_width;
 use crate::model::{ChartData, Sheet};

@@ -22,6 +22,7 @@ fn cached_chart(kind: &str) -> ChartData {
         series_values_cache: vec![vec![10.0, 25.0, 18.0, 32.0], vec![6.0, 12.0, 15.0, 20.0]],
         hole_size: if kind == "doughnut" { Some(55) } else { None },
         scatter_style: if kind == "scatter" { Some("smoothMarker".into()) } else { None },
+        ..Default::default()
     }
 }
 

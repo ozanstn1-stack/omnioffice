@@ -159,6 +159,7 @@ mod tests {
             series_values_cache: vec![vec![5.0, 12.0]],
             hole_size: if kind == "doughnut" { Some(65) } else { None },
             scatter_style: if kind == "scatter" { Some("line".into()) } else { None },
+            ..Default::default()
         }
     }
 

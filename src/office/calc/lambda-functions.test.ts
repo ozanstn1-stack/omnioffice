@@ -11,8 +11,8 @@ const ctx = {
 };
 
 describe("Excel 365 LAMBDA family", () => {
-  it("registers all 8 lambda family functions in the catalogue (289 total)", () => {
-    expect(functionCount()).toBe(289);
+  it("registers all lambda and grouping family functions in the catalogue (293 total)", () => {
+    expect(functionCount()).toBe(293);
     for (const name of ["LAMBDA", "ISOMITTED", "MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY"]) {
       expect(suggestFunctions(name, 20)).toContain(name);
     }

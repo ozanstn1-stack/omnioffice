@@ -43,3 +43,20 @@ registerFunction("MAKEARRAY", () => ERR.value(), 3, 3, true, {
   ...SPECIAL_META,
   signature: "MAKEARRAY(rows, cols, lambda)",
 });
+registerFunction("PERCENTOF", () => ERR.value(), 2, 2, true, {
+  ...SPECIAL_META,
+  signature: "PERCENTOF(data_subset, data_all)",
+});
+registerFunction("TRIMRANGE", () => ERR.value(), 1, 3, true, {
+  ...SPECIAL_META,
+  signature: "TRIMRANGE(range, [trim_rows], [trim_cols])",
+});
+registerFunction("GROUPBY", () => ERR.value(), 3, 7, true, {
+  ...SPECIAL_META,
+  signature: "GROUPBY(row_fields, values, function, [field_headers], [total_depth], [sort_order], [filter_array])",
+});
+registerFunction("PIVOTBY", () => ERR.value(), 4, 10, true, {
+  ...SPECIAL_META,
+  signature:
+    "PIVOTBY(row_fields, col_fields, values, function, [field_headers], [row_total_depth], [row_sort_order], [col_total_depth], [col_sort_order], [filter_array])",
+});

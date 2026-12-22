@@ -47,6 +47,24 @@ export function pivotFields(workbook: Workbook, sourceSheet: string, source: str
   return fields;
 }
 
+/** Unique non-empty text values for `field` inside `pivot`'s source range, sorted for slicer chips. */
+export function pivotFieldUniqueValues(workbook: Workbook, pivot: PivotTable, field: string): string[] {
+  const sheet = workbook.sheets.find((candidate) => candidate.name === pivot.sourceSheet);
+  const parts = parseRange(pivot.source);
+  if (!sheet || !parts) return [];
+  const fields = pivotFields(workbook, pivot.sourceSheet, pivot.source);
+  const index = fields.findIndex((candidate) => candidate.toUpperCase() === field.toUpperCase());
+  if (index < 0) return [];
+  const values = computeWorkbookValues(workbook);
+  const seen = new Set<string>();
+  for (let row = parts.start.row + 1; row <= parts.end.row; row += 1) {
+    const raw = values.get(`${sheet.name}!${formatAddress(row, parts.start.col + index)}`) ?? "";
+    const text = toText(raw).trim();
+    if (text !== "") seen.add(text);
+  }
+  return [...seen].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
+}
+
 /**
  * Computes the pivot grid, or null when the definition cannot be read (the
  * source range is gone, the fields do not exist, nothing is configured).

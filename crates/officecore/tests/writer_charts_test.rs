@@ -52,6 +52,7 @@ fn chart_block(
             series_values_cache,
             hole_size,
             scatter_style: scatter_style.map(str::to_string),
+            ..Default::default()
         },
         width_pt: 420.0,
         height_pt: 250.0,

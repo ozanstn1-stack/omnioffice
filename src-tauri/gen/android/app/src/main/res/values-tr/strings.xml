@@ -6,6 +6,14 @@
     <string name="background_work_channel_description">OCR, sıkıştırma ve dönüştürme gibi uzun görevleri OmniOffice arka plandayken de çalışır durumda tutar.</string>
     <string name="background_work_title">OmniOffice çalışıyor</string>
     <string name="background_work_text">Belgeleriniz bu cihazda işleniyor</string>
+    <string name="shortcut_scan_short">Tara</string>
+    <string name="shortcut_scan_long">Belge tara</string>
+    <string name="shortcut_new_short">Yeni belge</string>
+    <string name="shortcut_new_long">Yeni Writer belgesi başlat</string>
+    <string name="shortcut_recent_short">Son dosyalar</string>
+    <string name="shortcut_recent_long">Son bir dosyayı aç</string>
+    <string name="shortcut_vault_short">Arşiv</string>
+    <string name="shortcut_vault_long">Arşiv belgelerinde ara</string>
     <string name="lan_share_channel_name">Yerel ağ eşitleme</string>
     <string name="lan_share_channel_description">OmniOffice arka plandayken paylaşılan klasörün eşleşmiş cihazlara açık kalmasını sağlar.</string>
     <string name="lan_share_title">Yerel ağ paylaşımı açık</string>

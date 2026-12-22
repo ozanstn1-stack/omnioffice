@@ -268,6 +268,8 @@ export const commands = {
 	 *  written.
 	 */
 	officeMailMerge: (request: MailMergeRequest_Deserialize) => typedError<MailMergeReport, OfficeErrorPayload>(__TAURI_INVOKE("office_mail_merge", { request })),
+	/**  Previews a single merged row from a Writer template and CSV without writing output files. */
+	officeMailMergePreview: (request: MailMergePreviewRequest_Deserialize) => typedError<MailMergePreviewResult, OfficeErrorPayload>(__TAURI_INVOKE("office_mail_merge_preview", { request })),
 	/**
 	 *  Offline Turkish spell checker command. Async + `spawn_blocking`: a long
 	 *  document must never block the UI thread while the analyzer walks it.
@@ -3154,6 +3156,30 @@ export type LtvReport = {
 export type MailMergeError = {
 	row: number,
 	message: string,
+};
+
+export type MailMergePreviewRequest = MailMergePreviewRequest_Serialize | MailMergePreviewRequest_Deserialize;
+
+export type MailMergePreviewRequest_Deserialize = {
+	template: string,
+	data: string,
+	rowIndex?: number,
+};
+
+export type MailMergePreviewRequest_Serialize = {
+	template: string,
+	data: string,
+	rowIndex: number,
+};
+
+export type MailMergePreviewResult = {
+	placeholders: string[],
+	headers: string[],
+	rowCount: number,
+	rowIndex: number,
+	missingFields: string[],
+	previewText: string,
+	rowValues: ([string, string])[],
 };
 
 export type MailMergeReport = {

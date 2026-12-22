@@ -1,15 +1,17 @@
-import type { ReaderLayoutMode, ReaderTheme } from "./reader-search";
+import type { ReaderLayoutMode, ReaderScrollMode, ReaderTheme } from "./reader-search";
 
 export const READER_PREFS_KEY = "omnioffice.reader.prefs.v1";
 
 export interface ReaderPrefs {
   theme?: ReaderTheme;
   layoutMode?: ReaderLayoutMode;
+  scrollMode?: ReaderScrollMode;
   coverAlone?: boolean;
 }
 
 const VALID_THEMES = new Set<ReaderTheme>(["paper", "sepia", "night"]);
 const VALID_LAYOUTS = new Set<ReaderLayoutMode>(["single", "spread"]);
+const VALID_SCROLL_MODES = new Set<ReaderScrollMode>(["continuous", "paged"]);
 
 /** Reads global (path-free) PDF Reader view preferences from localStorage. */
 export function readReaderPrefs(): ReaderPrefs {
@@ -24,6 +26,9 @@ export function readReaderPrefs(): ReaderPrefs {
     }
     if (typeof parsed.layoutMode === "string" && VALID_LAYOUTS.has(parsed.layoutMode as ReaderLayoutMode)) {
       prefs.layoutMode = parsed.layoutMode as ReaderLayoutMode;
+    }
+    if (typeof parsed.scrollMode === "string" && VALID_SCROLL_MODES.has(parsed.scrollMode as ReaderScrollMode)) {
+      prefs.scrollMode = parsed.scrollMode as ReaderScrollMode;
     }
     if (typeof parsed.coverAlone === "boolean") {
       prefs.coverAlone = parsed.coverAlone;

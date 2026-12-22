@@ -28,6 +28,7 @@ commands.allow = [
   "office_scan_detect",
   "office_scan_detect_batch",
   "office_mail_merge",
+  "office_mail_merge_preview",
   "turkish_spellcheck",
   "turkish_suggestions",
   "office_clean",

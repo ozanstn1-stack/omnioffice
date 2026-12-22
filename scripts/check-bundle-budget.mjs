@@ -169,7 +169,16 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // bring total JS to 610.4 / 613 KB gzip; every per-route cap holds (`entry`
 // 60.6 / 62 KB, `Reader` 10.3 / 12 KB, `PdfStudio` 11.0 / 12 KB, `Invoices`
 // 8.1 / 10 KB).
-const TOTAL_BUDGET_KB = 613;
+// Raised to 630 in 10.0.0 (Paket C): lazy `ReaderFormBar` (1.7 KB),
+// `ReaderFormOverlay` (1.4 KB), `WriterEquationBlock` (2.4 KB),
+// `ThemePaletteDialog` (1.1 KB), `CalcDialogsBundle` What-If dialog,
+// `group-eval.ts` (`GROUPBY`/`PIVOTBY`/`PERCENTOF`/`TRIMRANGE`), trendlines,
+// Pivot Slicer, `ImpressArrangeBar`, Presenter View 2.0, `MailMerge` preview,
+// `stylus-ink.ts`, and `TabletMasterDetail` bring total JS to 627.0 / 630 KB
+// gzip; every per-route cap holds (`entry` 60.8 / 62 KB, `Reader` 10.8 / 12 KB,
+// `CalcEditor` 49.7 / 52 KB, `WriterEditor` 32.4 / 35 KB, `ImpressEditor`
+// 27.2 / 30 KB, `calc-functions` 26.1 / 27 KB, `Invoices` 8.4 / 10 KB).
+const TOTAL_BUDGET_KB = 630;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);

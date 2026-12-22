@@ -521,6 +521,11 @@ fn write_block(
                 escape_rtf(&crate::ooxml_chart::chart_text_summary(chart, caption))
             ));
         }
+        Block::Equation { latex, label, .. } => {
+            let rendered = crate::latex_math::latex_to_unicode(latex);
+            let text = if label.trim().is_empty() { rendered } else { format!("{rendered} ({})", label.trim()) };
+            out.push_str(&format!("\\pard\\qc\\i {}\\i0\\par\n", escape_rtf(&text)));
+        }
         Block::Toc { entries } => {
             for entry in entries {
                 let text =

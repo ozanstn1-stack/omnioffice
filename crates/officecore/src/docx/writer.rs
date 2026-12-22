@@ -769,6 +769,14 @@ fn write_block(state: &mut DocxState, writer: &mut XmlWriter, block: &Block, dep
                 caption,
             );
         }
+        Block::Equation { latex, label, .. } => {
+            let rendered = crate::latex_math::latex_to_unicode(latex);
+            let text = if label.trim().is_empty() { rendered } else { format!("{rendered} ({})", label.trim()) };
+            let props =
+                ParaProps { align: "center".into(), space_before_pt: 6.0, space_after_pt: 6.0, ..Default::default() };
+            let run = Run { text, italic: true, ..Default::default() };
+            write_paragraph(state, writer, &props, &[run], None);
+        }
         Block::PageBreak => {
             writer.raw("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>");
         }

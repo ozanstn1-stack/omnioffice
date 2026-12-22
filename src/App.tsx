@@ -479,6 +479,11 @@ export default function App() {
         setScreen("home");
         return;
       }
+      if (actionToken === "__action:vault_search") {
+        recordOpenWith("route:vault");
+        setScreen("vault");
+        return;
+      }
       // The Android shell queues `__error:<reason>:<name>` for a refused file;
       // say why instead of doing nothing (any real paths still open).
       const incomingError = firstIncomingError(paths);

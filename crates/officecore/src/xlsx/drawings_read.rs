@@ -236,6 +236,7 @@ fn read_xlsx_chart(xml: &str, warnings: &mut Vec<String>) -> Option<ChartData> {
         series_values_cache,
         hole_size,
         scatter_style,
+        ..Default::default()
     })
 }
 

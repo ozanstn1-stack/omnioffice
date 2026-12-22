@@ -753,6 +753,13 @@ fn write_block(writer: &mut String, block: &Block, cursor: &mut usize) {
             let run = Run { text: crate::ooxml_chart::chart_text_summary(chart, caption), ..Default::default() };
             write_paragraph(writer, &ParaProps::default(), &[run], cursor);
         }
+        Block::Equation { latex, label, .. } => {
+            let rendered = crate::latex_math::latex_to_unicode(latex);
+            let text = if label.trim().is_empty() { rendered } else { format!("{rendered} ({})", label.trim()) };
+            let props = ParaProps { align: "center".into(), ..Default::default() };
+            let run = Run { text, italic: true, ..Default::default() };
+            write_paragraph(writer, &props, &[run], cursor);
+        }
         _ => {}
     }
 }

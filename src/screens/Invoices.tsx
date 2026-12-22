@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { Badge, Button, Card, Modal } from "../components/ui";
 import { Screen } from "../components/layout";
+import { TabletMasterDetail } from "../components/tablet-master-detail";
+import { useTabletLayout } from "../lib/viewport";
 import { useT } from "../lib/i18n";
 import { flagEnabled } from "../lib/flags";
 import { reportError, useSettings, useToasts } from "../lib/store";
@@ -95,6 +97,8 @@ export function Invoices({ initialFiles = [] }: { initialFiles?: string[] }) {
   const [showKdvModal, setShowKdvModal] = useState(false);
   const [kdvPeriod, setKdvPeriod] = useState("");
   const [showAudit, setShowAudit] = useState(false);
+  const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+  const tablet = useTabletLayout();
   const ownTaxId = useSettings((state) => state.settings.ownTaxId);
 
   const initialKey = initialFiles.join("|");
@@ -463,201 +467,240 @@ export function Invoices({ initialFiles = [] }: { initialFiles?: string[] }) {
           </Card>
         ) : null}
 
-        {entries.map((entry) => {
-          if (entry.kind === "pdf") {
-            const qr = entry.qr;
-            const invoice = qr ? matchingInvoice(qr) : undefined;
-            const mismatches = qr && invoice ? compareQrWithInvoice(qr.payload, invoice) : [];
-            return (
-              <Card key={entry.id} className="p-5 flex flex-col gap-3">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <QrCode size={16} style={{ color: "var(--accent)" }} />
-                  <strong>{fileBaseName(entry.path)}</strong>
-                  <Button size="sm" variant="ghost" onClick={() => void readQr(entry)}>
-                    {t("invoices.qr.read")}
-                  </Button>
-                </div>
-                {!qr ? (
-                  <p className="muted text-sm">{t("invoices.qr.none")}</p>
-                ) : (
-                  <>
-                    <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
-                      <div>
-                        <span className="label">{t("invoices.number")}</span>
-                        <div>{qr.payload.no || "—"}</div>
-                      </div>
-                      <div>
-                        <span className="label">{t("invoices.date")}</span>
-                        <div>{qr.payload.tarih || "—"}</div>
-                      </div>
-                      <div>
-                        <span className="label">{t("invoices.qr.sender")}</span>
-                        <div>
-                          {qr.payload.vknTckn}{" "}
-                          {qr.taxIdValid ? (
-                            <Badge tone="ok">{t("invoices.qr.validTaxId")}</Badge>
-                          ) : (
-                            <Badge tone="danger">{t("invoices.qr.invalidTaxId")}</Badge>
-                          )}
-                        </div>
-                      </div>
-                      <div>
-                        <span className="label">{t("invoices.payable")}</span>
-                        <div>{qr.payload.odenecek || "—"}</div>
-                      </div>
+        {(() => {
+          const useMasterDetail = tablet && entries.length > 1;
+          const activeEntry = entries.find((candidate) => candidate.id === selectedEntryId) ?? entries[0];
+          const shownEntries = useMasterDetail && activeEntry ? [activeEntry] : entries;
+          const renderCards = () =>
+            shownEntries.map((entry) => {
+              if (entry.kind === "pdf") {
+                const qr = entry.qr;
+                const invoice = qr ? matchingInvoice(qr) : undefined;
+                const mismatches = qr && invoice ? compareQrWithInvoice(qr.payload, invoice) : [];
+                return (
+                  <Card key={entry.id} className="p-5 flex flex-col gap-3">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <QrCode size={16} style={{ color: "var(--accent)" }} />
+                      <strong>{fileBaseName(entry.path)}</strong>
+                      <Button size="sm" variant="ghost" onClick={() => void readQr(entry)}>
+                        {t("invoices.qr.read")}
+                      </Button>
                     </div>
-                    <div className="text-xs muted">
-                      {t("invoices.ettn")}: {qr.payload.ettn || "—"} · {t("invoices.qr.page", { page: qr.page })}
-                    </div>
-                    {invoice ? (
-                      mismatches.length === 0 ? (
-                        <p className="text-sm flex items-center gap-2">
-                          <CheckCircle2 size={16} style={{ color: "var(--ok, #16a34a)" }} /> {t("invoices.qr.match")}
-                        </p>
-                      ) : (
-                        <div className="flex flex-col gap-1">
-                          <strong className="flex items-center gap-2">
-                            <AlertTriangle size={16} style={{ color: "var(--danger, #dc2626)" }} />{" "}
-                            {t("invoices.qr.mismatch")}
-                          </strong>
-                          <ul className="text-sm" style={{ color: "var(--danger, #dc2626)" }}>
-                            {mismatches.map((mismatch) => (
-                              <li key={mismatch.field}>
-                                {mismatch.field}: {t("invoices.qr.qrValue")} “{mismatch.qr}” ≠{" "}
-                                {t("invoices.qr.invoiceValue")} “{mismatch.invoice}”
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )
+                    {!qr ? (
+                      <p className="muted text-sm">{t("invoices.qr.none")}</p>
                     ) : (
-                      <p className="text-xs muted">{t("invoices.qr.noInvoiceToCompare")}</p>
+                      <>
+                        <div
+                          className="grid gap-2"
+                          style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}
+                        >
+                          <div>
+                            <span className="label">{t("invoices.number")}</span>
+                            <div>{qr.payload.no || "—"}</div>
+                          </div>
+                          <div>
+                            <span className="label">{t("invoices.date")}</span>
+                            <div>{qr.payload.tarih || "—"}</div>
+                          </div>
+                          <div>
+                            <span className="label">{t("invoices.qr.sender")}</span>
+                            <div>
+                              {qr.payload.vknTckn}{" "}
+                              {qr.taxIdValid ? (
+                                <Badge tone="ok">{t("invoices.qr.validTaxId")}</Badge>
+                              ) : (
+                                <Badge tone="danger">{t("invoices.qr.invalidTaxId")}</Badge>
+                              )}
+                            </div>
+                          </div>
+                          <div>
+                            <span className="label">{t("invoices.payable")}</span>
+                            <div>{qr.payload.odenecek || "—"}</div>
+                          </div>
+                        </div>
+                        <div className="text-xs muted">
+                          {t("invoices.ettn")}: {qr.payload.ettn || "—"} · {t("invoices.qr.page", { page: qr.page })}
+                        </div>
+                        {invoice ? (
+                          mismatches.length === 0 ? (
+                            <p className="text-sm flex items-center gap-2">
+                              <CheckCircle2 size={16} style={{ color: "var(--ok, #16a34a)" }} />{" "}
+                              {t("invoices.qr.match")}
+                            </p>
+                          ) : (
+                            <div className="flex flex-col gap-1">
+                              <strong className="flex items-center gap-2">
+                                <AlertTriangle size={16} style={{ color: "var(--danger, #dc2626)" }} />{" "}
+                                {t("invoices.qr.mismatch")}
+                              </strong>
+                              <ul className="text-sm" style={{ color: "var(--danger, #dc2626)" }}>
+                                {mismatches.map((mismatch) => (
+                                  <li key={mismatch.field}>
+                                    {mismatch.field}: {t("invoices.qr.qrValue")} “{mismatch.qr}” ≠{" "}
+                                    {t("invoices.qr.invoiceValue")} “{mismatch.invoice}”
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )
+                        ) : (
+                          <p className="text-xs muted">{t("invoices.qr.noInvoiceToCompare")}</p>
+                        )}
+                        {qr.warnings.map((warning) => (
+                          <p key={warning} className="text-xs muted">
+                            {warning}
+                          </p>
+                        ))}
+                      </>
                     )}
-                    {qr.warnings.map((warning) => (
-                      <p key={warning} className="text-xs muted">
-                        {warning}
-                      </p>
-                    ))}
-                  </>
-                )}
-              </Card>
-            );
-          }
-          const invoice = entry.document.invoice;
+                  </Card>
+                );
+              }
+              const invoice = entry.document.invoice;
+              return (
+                <Card key={entry.id} className="p-5 flex flex-col gap-3">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Receipt size={16} style={{ color: "var(--accent)" }} />
+                    <strong>{invoice.number || entry.path}</strong>
+                    {invoice.profile ? <Badge>{invoice.profile}</Badge> : null}
+                    {invoice.typeCode ? <Badge>{invoice.typeCode}</Badge> : null}
+                    {entry.hybridPdf ? <Badge tone="ok">{t("invoices.hybridBadge")}</Badge> : null}
+                    <Button size="sm" variant="ghost" onClick={() => void savePdf(entry.document)}>
+                      <Save size={14} /> {t("invoices.savePdf")}
+                    </Button>
+                    {!entry.hybridPdf ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => void saveHybridPdf(entry.path, entry.document)}
+                      >
+                        <Save size={14} /> {t("invoices.saveHybridPdfa3b")}
+                      </Button>
+                    ) : null}
+                  </div>
+                  <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+                    <div>
+                      <span className="label">{t("invoices.date")}</span>
+                      <div>
+                        {invoice.issueDate} {invoice.issueTime}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="label">{t("invoices.supplier")}</span>
+                      <div>{invoice.supplier.name || "—"}</div>
+                      <div className="text-xs muted">
+                        {invoice.supplier.taxIdScheme} {invoice.supplier.taxId}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="label">{t("invoices.customer")}</span>
+                      <div>{invoice.customer.name || "—"}</div>
+                      <div className="text-xs muted">
+                        {invoice.customer.taxIdScheme} {invoice.customer.taxId}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="label">{t("invoices.payable")}</span>
+                      <div>
+                        <strong>{money(invoice.payableAmount, invoice.currency)}</strong>
+                      </div>
+                      <div className="text-xs muted">
+                        {t("invoices.vat")}: {money(invoice.taxAmount, invoice.currency)}
+                      </div>
+                    </div>
+                  </div>
+                  {invoice.ettn ? (
+                    <div className="text-xs muted">
+                      {t("invoices.ettn")}: {invoice.ettn}
+                    </div>
+                  ) : null}
+
+                  <div className="overflow-x-auto">
+                    <table className="text-sm" style={{ width: "100%" }}>
+                      <thead>
+                        <tr>
+                          <th>{t("invoices.line.name")}</th>
+                          <th>{t("invoices.line.qty")}</th>
+                          <th>{t("invoices.line.unitPrice")}</th>
+                          <th>{t("invoices.line.total")}</th>
+                          <th>{t("invoices.line.vatRate")}</th>
+                          <th>{t("invoices.line.vat")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {invoice.lines.map((line) => (
+                          <tr key={line.id || line.name}>
+                            <td>{line.name}</td>
+                            <td>
+                              {line.quantity} {line.unit}
+                            </td>
+                            <td>{money(line.unitPrice, invoice.currency)}</td>
+                            <td>{money(line.lineTotal, invoice.currency)}</td>
+                            <td>%{line.vatRate}</td>
+                            <td>{money(line.vatAmount, invoice.currency)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {entry.document.issues.length === 0 ? (
+                    <p className="text-sm flex items-center gap-2">
+                      <CheckCircle2 size={16} style={{ color: "var(--ok, #16a34a)" }} /> {t("invoices.issuesNone")}
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-1">
+                      <strong className="flex items-center gap-2">
+                        <AlertTriangle size={16} style={{ color: "var(--warn, #d97706)" }} /> {t("invoices.issues")}
+                      </strong>
+                      <ul className="text-sm muted">
+                        {entry.document.issues.map((issue) => (
+                          <li key={issue.field}>
+                            {issue.message} ({issue.field}: {issue.expected} ≠ {issue.found})
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {entry.document.warnings.map((warning) => (
+                    <p key={warning} className="text-xs muted">
+                      {warning}
+                    </p>
+                  ))}
+                </Card>
+              );
+            });
+          if (!useMasterDetail) return renderCards();
           return (
-            <Card key={entry.id} className="p-5 flex flex-col gap-3">
-              <div className="flex items-center gap-2 flex-wrap">
-                <Receipt size={16} style={{ color: "var(--accent)" }} />
-                <strong>{invoice.number || entry.path}</strong>
-                {invoice.profile ? <Badge>{invoice.profile}</Badge> : null}
-                {invoice.typeCode ? <Badge>{invoice.typeCode}</Badge> : null}
-                {entry.hybridPdf ? <Badge tone="ok">{t("invoices.hybridBadge")}</Badge> : null}
-                <Button size="sm" variant="ghost" onClick={() => void savePdf(entry.document)}>
-                  <Save size={14} /> {t("invoices.savePdf")}
-                </Button>
-                {!entry.hybridPdf ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => void saveHybridPdf(entry.path, entry.document)}
+            <TabletMasterDetail
+              active
+              master={entries.map((entry) => {
+                const active = activeEntry?.id === entry.id;
+                const title =
+                  entry.kind === "ubl"
+                    ? entry.document.invoice.number || fileBaseName(entry.path)
+                    : fileBaseName(entry.path);
+                const sub =
+                  entry.kind === "ubl"
+                    ? `${entry.document.invoice.supplier.name || "—"} · ${money(entry.document.invoice.payableAmount, entry.document.invoice.currency)}`
+                    : t("invoices.qr.read");
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    className={`card p-3 text-left flex flex-col gap-1 ${active ? "ring-2 ring-blue-500" : ""}`}
+                    onClick={() => setSelectedEntryId(entry.id)}
                   >
-                    <Save size={14} /> {t("invoices.saveHybridPdfa3b")}
-                  </Button>
-                ) : null}
-              </div>
-              <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
-                <div>
-                  <span className="label">{t("invoices.date")}</span>
-                  <div>
-                    {invoice.issueDate} {invoice.issueTime}
-                  </div>
-                </div>
-                <div>
-                  <span className="label">{t("invoices.supplier")}</span>
-                  <div>{invoice.supplier.name || "—"}</div>
-                  <div className="text-xs muted">
-                    {invoice.supplier.taxIdScheme} {invoice.supplier.taxId}
-                  </div>
-                </div>
-                <div>
-                  <span className="label">{t("invoices.customer")}</span>
-                  <div>{invoice.customer.name || "—"}</div>
-                  <div className="text-xs muted">
-                    {invoice.customer.taxIdScheme} {invoice.customer.taxId}
-                  </div>
-                </div>
-                <div>
-                  <span className="label">{t("invoices.payable")}</span>
-                  <div>
-                    <strong>{money(invoice.payableAmount, invoice.currency)}</strong>
-                  </div>
-                  <div className="text-xs muted">
-                    {t("invoices.vat")}: {money(invoice.taxAmount, invoice.currency)}
-                  </div>
-                </div>
-              </div>
-              {invoice.ettn ? (
-                <div className="text-xs muted">
-                  {t("invoices.ettn")}: {invoice.ettn}
-                </div>
-              ) : null}
-
-              <div className="overflow-x-auto">
-                <table className="text-sm" style={{ width: "100%" }}>
-                  <thead>
-                    <tr>
-                      <th>{t("invoices.line.name")}</th>
-                      <th>{t("invoices.line.qty")}</th>
-                      <th>{t("invoices.line.unitPrice")}</th>
-                      <th>{t("invoices.line.total")}</th>
-                      <th>{t("invoices.line.vatRate")}</th>
-                      <th>{t("invoices.line.vat")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {invoice.lines.map((line) => (
-                      <tr key={line.id || line.name}>
-                        <td>{line.name}</td>
-                        <td>
-                          {line.quantity} {line.unit}
-                        </td>
-                        <td>{money(line.unitPrice, invoice.currency)}</td>
-                        <td>{money(line.lineTotal, invoice.currency)}</td>
-                        <td>%{line.vatRate}</td>
-                        <td>{money(line.vatAmount, invoice.currency)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {entry.document.issues.length === 0 ? (
-                <p className="text-sm flex items-center gap-2">
-                  <CheckCircle2 size={16} style={{ color: "var(--ok, #16a34a)" }} /> {t("invoices.issuesNone")}
-                </p>
-              ) : (
-                <div className="flex flex-col gap-1">
-                  <strong className="flex items-center gap-2">
-                    <AlertTriangle size={16} style={{ color: "var(--warn, #d97706)" }} /> {t("invoices.issues")}
-                  </strong>
-                  <ul className="text-sm muted">
-                    {entry.document.issues.map((issue) => (
-                      <li key={issue.field}>
-                        {issue.message} ({issue.field}: {issue.expected} ≠ {issue.found})
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {entry.document.warnings.map((warning) => (
-                <p key={warning} className="text-xs muted">
-                  {warning}
-                </p>
-              ))}
-            </Card>
+                    <strong className="text-sm truncate">{title}</strong>
+                    <span className="text-xs muted truncate">{sub}</span>
+                  </button>
+                );
+              })}
+              detail={renderCards()}
+            />
           );
-        })}
+        })()}
 
         {rates.length ? (
           <Card className="p-5 flex flex-col gap-2">

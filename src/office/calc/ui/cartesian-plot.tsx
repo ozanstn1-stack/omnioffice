@@ -1,6 +1,7 @@
 /** Column, bar, line and area charts: values against categories, side by side or stacked (4.1c). */
 import { formatTick } from "../chart-geometry";
 import { STACKABLE, spanRange, valueSpans } from "../chart-stack";
+import { fitTrendline, type TrendlineKind } from "../trendline";
 import { AXIS_COLOR, LABEL_COLOR, colorOf, type Plot, type Series } from "./chart-plots";
 
 /** Room an axis title takes beside the plot. */
@@ -26,6 +27,8 @@ export function CartesianPlot({
   showLabels = false,
   xTitle = "",
   yTitle = "",
+  trendline = "none",
+  showR2 = false,
 }: {
   kind: string;
   plot: Plot;
@@ -35,6 +38,8 @@ export function CartesianPlot({
   showLabels?: boolean;
   xTitle?: string;
   yTitle?: string;
+  trendline?: TrendlineKind | string | null;
+  showR2?: boolean;
 }) {
   const stack = stacked && STACKABLE.has(kind);
   const spans = valueSpans(
@@ -59,6 +64,14 @@ export function CartesianPlot({
     index * band + band * 0.15 + (stack ? 0 : seriesIndex * thick);
   const leftTitle = horizontal ? xTitle : yTitle;
   const bottomTitle = horizontal ? yTitle : xTitle;
+
+  const fit =
+    !bars && !stack && series[0]
+      ? fitTrendline(
+          series[0].values.map((y, index) => ({ x: index, y })),
+          (trendline ?? "none") as TrendlineKind,
+        )
+      : null;
 
   return (
     <>
@@ -97,6 +110,29 @@ export function CartesianPlot({
               </g>
             );
           })}
+      {fit ? (
+        <g data-testid="chart-trendline">
+          <polyline
+            points={fit.points.map((pt) => `${pointX(pt.x)},${along(pt.y)}`).join(" ")}
+            fill="none"
+            stroke="#475569"
+            strokeWidth={1.5}
+            strokeDasharray="4 2"
+          />
+          {showR2 ? (
+            <text
+              x={plot.left + plot.width - 4}
+              y={plot.top + 10}
+              fontSize={9}
+              fontWeight={600}
+              textAnchor="end"
+              fill="#334155"
+            >
+              {`${fit.equation}  (R² = ${fit.r2.toFixed(3)})`}
+            </text>
+          ) : null}
+        </g>
+      ) : null}
       {showLabels
         ? series.flatMap((entry, seriesIndex) =>
             spans[seriesIndex].map(({ from, to }, index) => {

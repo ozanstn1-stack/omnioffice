@@ -38,4 +38,15 @@
             android:targetClass="io.github.ozanstn1.pdfswissarmyknife.MainActivity"
             android:targetPackage="io.github.ozanstn1.pdfswissarmyknife" />
     </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="vault_search"
+        android:shortcutLongLabel="@string/shortcut_vault_long"
+        android:shortcutShortLabel="@string/shortcut_vault_short">
+        <intent
+            android:action="io.github.ozanstn1.pdfswissarmyknife.VAULT_SEARCH"
+            android:targetClass="io.github.ozanstn1.pdfswissarmyknife.MainActivity"
+            android:targetPackage="io.github.ozanstn1.pdfswissarmyknife" />
+    </shortcut>
 </shortcuts>

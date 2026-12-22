@@ -272,6 +272,7 @@ pub(super) fn read_ods_chart(
                 }
                 .to_string()
             }),
+            ..Default::default()
         },
         anchor,
         width_px: size("width", 480.0),

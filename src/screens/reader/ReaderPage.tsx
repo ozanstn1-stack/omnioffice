@@ -1,4 +1,4 @@
-import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Spinner } from "../../components/ui";
 import { pagePreview, type TextRunInfo } from "../../lib/api";
 import { previewPixelRatio, previewRasterWidth } from "../../lib/format";
@@ -30,6 +30,7 @@ export const ReaderPage = memo(function ReaderPage({
   searchQuery,
   matchCase,
   activeMatchOnPage,
+  formOverlay,
 }: {
   docId: string;
   path: string;
@@ -51,6 +52,7 @@ export const ReaderPage = memo(function ReaderPage({
   searchQuery?: string;
   matchCase?: boolean;
   activeMatchOnPage?: number | null;
+  formOverlay?: ReactNode;
 }) {
   const t = useT();
   const rot = rotation ?? 0;
@@ -177,6 +179,7 @@ export const ReaderPage = memo(function ReaderPage({
           />
         </Suspense>
       ) : null}
+      {formOverlay ?? null}
       {highlight ? (
         <div
           className="px-3 py-1.5 text-[12px] muted border-t"

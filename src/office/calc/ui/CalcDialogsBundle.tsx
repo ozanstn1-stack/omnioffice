@@ -9,3 +9,4 @@ export { InsertTableDialog, TablesPanel } from "./TablesUi";
 export { ValidationDialog } from "./ValidationDialog";
 export { GoalSeekDialog } from "./GoalSeekDialog";
 export { SparklineDialog } from "./SparklineDialog";
+export { WhatIfDialog } from "./WhatIfDialog";

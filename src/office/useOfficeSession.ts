@@ -344,6 +344,7 @@ export function useOfficeSession(tab: OfficeTab) {
     async (options?: {
       kindOverride?: OfficeKind | "impress_notes" | "impress_handout_2" | "impress_handout_4" | "impress_handout_6";
       suffix?: string;
+      modelOverride?: unknown;
     }): Promise<string | null> => {
       const defaultFile = `${tab.title}${options?.suffix ?? ""}.pdf`;
       const exportKind = options?.kindOverride ?? tab.kind;
@@ -375,7 +376,7 @@ export function useOfficeSession(tab: OfficeTab) {
             });
           }
         }
-        const result = await api.exportPdf(exportKind, tab.model, outputToken ?? path);
+        const result = await api.exportPdf(exportKind, options?.modelOverride ?? tab.model, outputToken ?? path);
         if (isAndroid()) {
           const failures = await publishOutputs([result.path], androidTarget ? { file: androidTarget } : undefined);
           if (failures.length) {

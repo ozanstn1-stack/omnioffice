@@ -31,6 +31,7 @@ import {
   Toggle,
 } from "../components/ui";
 import { OptionCard, Screen, TwoColumn } from "../components/layout";
+import { TabletMasterDetail } from "../components/tablet-master-detail";
 import { useT } from "../lib/i18n";
 import { HitRow } from "./vault-hits";
 import { useScreenReady } from "../lib/screen-ready";
@@ -657,54 +658,97 @@ export function Vault({ initialFiles, onNavigate }: { initialFiles?: string[]; o
                   }
                 />
               ) : result.hits.length ? (
-                <Card className="p-4 flex flex-col gap-3">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Badge tone="accent">{t("vault.resultCount", { count: result.total })}</Badge>
-                    <span className="text-xs muted">{t("vault.tookMs", { ms: result.tookMs })}</span>
-                    {result.retrievalMode ? <Badge>{result.retrievalMode}</Badge> : null}
-                  </div>
-                  <div
-                    className="flex flex-col gap-2"
-                    data-testid="vault-hits"
-                    data-total={result.total}
-                    data-mode={result.retrievalMode ?? ""}
-                  >
-                    {result.hits.map((entry) => (
-                      <HitRow
-                        key={entry.documentId}
-                        hit={entry}
-                        active={hit?.documentId === entry.documentId}
-                        onSelect={(next) => void selectHit(next)}
-                      />
-                    ))}
-                  </div>
-                  {result.total > limit ? (
-                    <div
-                      className="flex items-center justify-between pt-2 border-t"
-                      style={{ borderColor: "var(--border)" }}
-                    >
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={searching || offset === 0}
-                        onClick={() => void runSearch(Math.max(0, offset - limit))}
+                <TabletMasterDetail
+                  active={Boolean(hit)}
+                  master={
+                    <Card className="p-4 flex flex-col gap-3">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Badge tone="accent">{t("vault.resultCount", { count: result.total })}</Badge>
+                        <span className="text-xs muted">{t("vault.tookMs", { ms: result.tookMs })}</span>
+                        {result.retrievalMode ? <Badge>{result.retrievalMode}</Badge> : null}
+                      </div>
+                      <div
+                        className="flex flex-col gap-2"
+                        data-testid="vault-hits"
+                        data-total={result.total}
+                        data-mode={result.retrievalMode ?? ""}
                       >
-                        <span aria-hidden="true">←</span> {t("vault.pagePrevious")}
-                      </Button>
-                      <span className="text-xs muted tabular-nums">
-                        {offset + 1}–{Math.min(result.total, offset + result.hits.length)} / {result.total}
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={searching || offset + limit >= result.total}
-                        onClick={() => void runSearch(offset + limit)}
-                      >
-                        {t("vault.pageNext")} <span aria-hidden="true">→</span>
-                      </Button>
-                    </div>
-                  ) : null}
-                </Card>
+                        {result.hits.map((entry) => (
+                          <HitRow
+                            key={entry.documentId}
+                            hit={entry}
+                            active={hit?.documentId === entry.documentId}
+                            onSelect={(next) => void selectHit(next)}
+                          />
+                        ))}
+                      </div>
+                      {result.total > limit ? (
+                        <div
+                          className="flex items-center justify-between pt-2 border-t"
+                          style={{ borderColor: "var(--border)" }}
+                        >
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={searching || offset === 0}
+                            onClick={() => void runSearch(Math.max(0, offset - limit))}
+                          >
+                            <span aria-hidden="true">←</span> {t("vault.pagePrevious")}
+                          </Button>
+                          <span className="text-xs muted tabular-nums">
+                            {offset + 1}–{Math.min(result.total, offset + result.hits.length)} / {result.total}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={searching || offset + limit >= result.total}
+                            onClick={() => void runSearch(offset + limit)}
+                          >
+                            {t("vault.pageNext")} <span aria-hidden="true">→</span>
+                          </Button>
+                        </div>
+                      ) : null}
+                    </Card>
+                  }
+                  detail={
+                    hit ? (
+                      <Card className="p-4 flex flex-col gap-3">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <FileText size={15} className="muted" />
+                          <span className="font-semibold text-[13.5px] truncate">{hit.fileName}</span>
+                          <Badge>{hit.extension.toUpperCase()}</Badge>
+                          <div className="ml-auto flex items-center gap-2">
+                            <Button size="sm" icon={<ExternalLink size={14} />} onClick={() => void openFile(hit.path)}>
+                              {t("common.openFile")}
+                            </Button>
+                            <IconButton label={t("common.close")} onClick={() => setHit(null)}>
+                              <X size={15} />
+                            </IconButton>
+                          </div>
+                        </div>
+                        {previewLoading ? (
+                          <div className="flex items-center gap-2 text-xs muted">
+                            <Spinner size={14} /> {t("vault.previewLoading")}
+                          </div>
+                        ) : previewError ? (
+                          <p className="text-xs" style={{ color: "var(--danger)" }}>
+                            {previewError}
+                          </p>
+                        ) : preview ? (
+                          <pre
+                            data-testid="vault-preview"
+                            className="text-xs whitespace-pre-wrap break-words max-h-[420px] overflow-auto p-3 rounded-lg"
+                            style={{ background: "var(--surface-2)", color: "var(--text-1)" }}
+                          >
+                            {preview}
+                          </pre>
+                        ) : (
+                          <p className="text-xs muted">{t("vault.previewEmpty")}</p>
+                        )}
+                      </Card>
+                    ) : null
+                  }
+                />
               ) : (
                 <EmptyState icon={<Search size={22} />} title={t("vault.noResults")} />
               )
@@ -714,43 +758,6 @@ export function Vault({ initialFiles, onNavigate }: { initialFiles?: string[]; o
                 title={t("vault.searchEmpty")}
                 hint={t("vault.searchEmptyHint")}
               />
-            ) : null}
-
-            {hit ? (
-              <Card className="p-4 flex flex-col gap-3">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <FileText size={15} className="muted" />
-                  <span className="font-semibold text-[13.5px] truncate">{hit.fileName}</span>
-                  <Badge>{hit.extension.toUpperCase()}</Badge>
-                  <div className="ml-auto flex items-center gap-2">
-                    <Button size="sm" icon={<ExternalLink size={14} />} onClick={() => void openFile(hit.path)}>
-                      {t("common.openFile")}
-                    </Button>
-                    <IconButton label={t("common.close")} onClick={() => setHit(null)}>
-                      <X size={15} />
-                    </IconButton>
-                  </div>
-                </div>
-                {previewLoading ? (
-                  <div className="flex items-center gap-2 text-xs muted">
-                    <Spinner size={14} /> {t("vault.previewLoading")}
-                  </div>
-                ) : previewError ? (
-                  <p className="text-xs" style={{ color: "var(--danger)" }}>
-                    {previewError}
-                  </p>
-                ) : preview ? (
-                  <pre
-                    data-testid="vault-preview"
-                    className="text-xs whitespace-pre-wrap break-words max-h-[420px] overflow-auto p-3 rounded-lg"
-                    style={{ background: "var(--surface-2)", color: "var(--text-1)" }}
-                  >
-                    {preview}
-                  </pre>
-                ) : (
-                  <p className="text-xs muted">{t("vault.previewEmpty")}</p>
-                )}
-              </Card>
             ) : null}
           </>
         }

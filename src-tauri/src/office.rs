@@ -1533,6 +1533,92 @@ fn mail_merge(request: MailMergeRequest) -> Result<MailMergeReport, OfficeErrorP
     Ok(MailMergeReport { produced, errors })
 }
 
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MailMergePreviewRequest {
+    pub template: String,
+    pub data: String,
+    #[serde(default)]
+    pub row_index: usize,
+}
+
+#[cfg_attr(feature = "bindings", derive(specta::Type))]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MailMergePreviewResult {
+    pub placeholders: Vec<String>,
+    pub headers: Vec<String>,
+    pub row_count: usize,
+    pub row_index: usize,
+    pub missing_fields: Vec<String>,
+    pub preview_text: String,
+    pub row_values: Vec<(String, String)>,
+}
+
+/// Previews a single merged row from a Writer template and CSV without writing output files.
+#[tauri::command]
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub async fn office_mail_merge_preview(
+    request: MailMergePreviewRequest,
+) -> Result<MailMergePreviewResult, OfficeErrorPayload> {
+    let _permit = crate::concurrency::acquire().await;
+    let task = tauri::async_runtime::spawn_blocking(move || mail_merge_preview(request));
+    task.await.map_err(|error| payload(OfficeError::internal(format!("worker thread failed: {error}"))))?
+}
+
+fn mail_merge_preview(request: MailMergePreviewRequest) -> Result<MailMergePreviewResult, OfficeErrorPayload> {
+    let template_path = input_path(&request.template)?;
+    let opened = open_path(&template_path)?;
+    let template: officecore::model::TextDocument = serde_json::from_value(opened.model)
+        .map_err(|error| payload(OfficeError::invalid(format!("The template is not a Writer document: {error}"))))?;
+    let data_path = input_path(&request.data)?;
+    let data_bytes = std::fs::read(data_path.as_path())
+        .map_err(|error| payload(OfficeError::from_io(error, data_path.as_path())))?;
+    let rows = officecore::mailmerge::parse_rows(&data_bytes);
+    build_mail_merge_preview(&template, &rows, request.row_index)
+}
+
+fn build_mail_merge_preview(
+    template: &officecore::model::TextDocument,
+    rows: &[std::collections::BTreeMap<String, String>],
+    requested_index: usize,
+) -> Result<MailMergePreviewResult, OfficeErrorPayload> {
+    let placeholders: Vec<String> = officecore::mailmerge::placeholders(template).into_iter().collect();
+    if rows.is_empty() {
+        return Ok(MailMergePreviewResult {
+            placeholders,
+            headers: Vec::new(),
+            row_count: 0,
+            row_index: 0,
+            missing_fields: Vec::new(),
+            preview_text: template
+                .blocks
+                .iter()
+                .map(officecore::model::Block::plain_text)
+                .collect::<Vec<_>>()
+                .join("\n"),
+            row_values: Vec::new(),
+        });
+    }
+    let row_index = requested_index.min(rows.len() - 1);
+    let row = &rows[row_index];
+    let headers: Vec<String> = row.keys().cloned().collect();
+    let missing_fields = officecore::mailmerge::missing_fields(template, row);
+    let merged = officecore::mailmerge::merge_document(template, row);
+    let preview_text = merged.blocks.iter().map(officecore::model::Block::plain_text).collect::<Vec<_>>().join("\n");
+    let row_values: Vec<(String, String)> = row.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    Ok(MailMergePreviewResult {
+        placeholders,
+        headers,
+        row_count: rows.len(),
+        row_index,
+        missing_fields,
+        preview_text,
+        row_values,
+    })
+}
+
 /// Opens a KEP `.eml` message (read-only): headers, body and attachments. Each
 /// attachment is written to a temp directory so the UI can open it; the message
 /// itself is never modified and nothing is sent anywhere.
@@ -2511,5 +2597,30 @@ mod mailmerge_tests {
         assert!(report.produced.is_empty());
         assert_eq!(report.errors.len(), 1);
         assert!(report.errors[0].message.contains("soyad"), "{}", report.errors[0].message);
+    }
+
+    #[test]
+    fn mail_merge_preview_returns_placeholders_and_missing_fields() {
+        let mut template = officecore::model::TextDocument::new_blank("Preview");
+        template.blocks = vec![officecore::model::Block::Paragraph {
+            props: Default::default(),
+            runs: vec![officecore::model::Run { text: "Merhaba {{ad}} {{soyad}}!".into(), ..Default::default() }],
+        }];
+        let mut r1 = std::collections::BTreeMap::new();
+        r1.insert("ad".into(), "Ayşe".into());
+        r1.insert("soyad".into(), "Yılmaz".into());
+        let mut r2 = std::collections::BTreeMap::new();
+        r2.insert("ad".into(), "Mehmet".into());
+
+        let first = build_mail_merge_preview(&template, &[r1.clone(), r2.clone()], 0).unwrap();
+        assert_eq!(first.row_count, 2);
+        assert_eq!(first.placeholders, vec!["ad", "soyad"]);
+        assert_eq!(first.missing_fields, Vec::<String>::new());
+        assert_eq!(first.preview_text, "Merhaba Ayşe Yılmaz!");
+
+        let second = build_mail_merge_preview(&template, &[r1, r2], 5).unwrap();
+        assert_eq!(second.row_index, 1);
+        assert_eq!(second.missing_fields, vec!["soyad"]);
+        assert_eq!(second.preview_text, "Merhaba Mehmet {{soyad}}!");
     }
 }

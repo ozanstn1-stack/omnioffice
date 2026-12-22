@@ -14,6 +14,10 @@ pub(crate) fn default_center() -> String {
     "center".into()
 }
 
+pub(crate) fn default_true() -> bool {
+    true
+}
+
 /// The style catalogue every Writer document starts with (fully original design).
 pub fn default_styles() -> Vec<ParaStyle> {
     let mut list = Vec::new();

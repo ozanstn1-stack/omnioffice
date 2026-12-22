@@ -179,6 +179,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
   const [conditionalDialog, setConditionalDialog] = useState(false);
   const [validationDialog, setValidationDialog] = useState(false);
   const [goalSeekOpen, setGoalSeekOpen] = useState(false);
+  const [whatIfOpen, setWhatIfOpen] = useState(false);
   const [sparklineOpen, setSparklineOpen] = useState(false);
   const [nameDialog, setNameDialog] = useState(false);
   const [printDialog, setPrintDialog] = useState(false);
@@ -1814,6 +1815,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
           openConditional: () => setConditionalDialog(true),
           openValidation: () => setValidationDialog(true),
           openGoalSeek: () => setGoalSeekOpen(true),
+          openWhatIf: () => setWhatIfOpen(true),
           openSparkline: () => setSparklineOpen(true),
           sort: (ascending) => sortByColumn(selection.focus.col, ascending),
           openSort: openSortDialog,
@@ -2155,6 +2157,14 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
                   x={columnX(position.col)}
                   y={HEADER_HEIGHT + rowLayout.offsetOf(position.row)}
                   onEdit={() => setPivotEditor(pivot)}
+                  onChangeFilters={(filters) =>
+                    updateSheet((current) => ({
+                      ...current,
+                      pivotTables: (current.pivotTables ?? []).map((candidate) =>
+                        candidate.id === pivot.id ? { ...candidate, filters } : candidate,
+                      ),
+                    }))
+                  }
                   onRemove={() =>
                     updateSheet((current) => ({
                       ...current,
@@ -2288,6 +2298,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
         <CalcAnalyticsDialogs
           goalSeekOpen={goalSeekOpen}
           sparklineOpen={sparklineOpen}
+          whatIfOpen={whatIfOpen}
           defaultCell={nameBox}
           defaultRange={`${formatAddress(selectionBounds.start.row, selectionBounds.start.col)}:${formatAddress(selectionBounds.end.row, selectionBounds.end.col)}`}
           workbook={workbook}
@@ -2295,6 +2306,13 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
           sheetIndex={sheetIndex}
           onCloseGoalSeek={() => setGoalSeekOpen(false)}
           onCloseSparkline={() => setSparklineOpen(false)}
+          onCloseWhatIf={() => setWhatIfOpen(false)}
+          onWriteWhatIf={(anchorCell, table) => {
+            const pos = parseAddress(anchorCell);
+            if (!pos) return;
+            const rows = [table.headers.map(String), ...table.rows.map((r) => r.map(String))];
+            update((wb) => applyCellEdits(wb, sheetIndex, pos, rows));
+          }}
           onApplyValue={(addr, val) => {
             const pos = parseAddress(addr);
             if (pos) update((wb) => applyCellEdit(wb, sheetIndex, pos.row, pos.col, String(val)));

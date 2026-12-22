@@ -201,6 +201,7 @@ pub(crate) fn read_chart_xml(xml: &str, warnings: &mut Vec<String>) -> Option<Ch
         series_values_cache,
         hole_size,
         scatter_style,
+        ..Default::default()
     })
 }
 
@@ -227,6 +228,7 @@ mod tests {
             series_values_cache: vec![vec![10.5, 25.0]],
             hole_size: if kind == "doughnut" { Some(65) } else { None },
             scatter_style: scatter_style.map(str::to_string),
+            ..Default::default()
         }
     }
 

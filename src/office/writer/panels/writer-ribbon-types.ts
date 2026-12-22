@@ -42,6 +42,7 @@ export interface WriterRibbonActions {
   startAi: (task: WriterAiTask) => void;
   insertImageBlock: () => void;
   insertChartBlock?: () => void;
+  insertEquationBlock?: () => void;
   openTableDialog: () => void;
   insertLink: () => void;
   openSymbols?: () => void;
@@ -71,6 +72,7 @@ export interface WriterRibbonActions {
   jumpToRevision: (next: boolean) => void;
   acceptAllRevisions: () => void;
   rejectAllRevisions: () => void;
+  exportRedlinePdf?: () => void;
   toggleComments: () => void;
   runSpellCheck: () => void;
   runRegulationCheck: () => void;

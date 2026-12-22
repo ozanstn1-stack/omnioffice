@@ -261,6 +261,7 @@ export type Block =
       wrap?: string;
     }
   | { type: "chart"; chart: ChartData; widthPt: number; heightPt: number; align: string; caption: string }
+  | { type: "equation"; latex: string; display?: boolean; label?: string }
   | { type: "pageBreak" }
   | { type: "rule" }
   | { type: "toc"; entries: TocEntry[] }
@@ -471,6 +472,10 @@ export interface ChartData {
   seriesValuesCache?: number[][];
   /** Doughnut hole as a percentage of the radius (10..90); absent or null is 50. */
   holeSize?: number | null;
+  /** Optional regression trendline: `"none" | "linear" | "exponential"`. */
+  trendline?: "none" | "linear" | "exponential" | null;
+  /** Display `R²` coefficient beside the trendline equation when enabled. */
+  showR2?: boolean;
   /**
    * Scatter flavour, spelled like `c:scatterStyle`: `lineMarker`, `line`,
    * `smoothMarker` or `smooth`. Absent or null is markers only.
@@ -943,6 +948,15 @@ export interface Deck {
   lang?: string | null;
   /** Footer/date/slide-number settings; null/undefined means all off. */
   footer?: SlideFooter | null;
+  /** Optional custom theme palette override edited by ThemePaletteDialog. */
+  customTheme?: Partial<{
+    background: string;
+    title: string;
+    body: string;
+    accent: string;
+    titleColor: string;
+    bodyColor: string;
+  }> | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1385,6 +1399,8 @@ export function blockText(block: Block): string {
       return block.caption;
     case "chart":
       return [block.chart.title, block.caption].filter(Boolean).join(" ");
+    case "equation":
+      return block.latex;
     case "pageBreak":
     case "sectionBreak":
       return "";

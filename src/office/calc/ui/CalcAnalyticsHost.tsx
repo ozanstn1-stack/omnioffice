@@ -3,11 +3,13 @@ import type { Sheet, Sparkline, Workbook } from "../../../lib/office-types";
 import { addressesInRange, parseAddress } from "../formula";
 import { applyCellEdit, computeSheetValues } from "../cells";
 import { solveGoalSeek } from "../goal-seek";
+import type { WhatIfTable } from "../what-if";
 import { SparklineCell } from "./SparklineCell";
 
 const loadCalcDialogs = () => import("./CalcDialogsBundle");
 const GoalSeekDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.GoalSeekDialog })));
 const SparklineDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.SparklineDialog })));
+const WhatIfDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.WhatIfDialog })));
 
 export function renderCellSparkline(
   sheet: Sheet,
@@ -41,6 +43,7 @@ export function renderCellSparkline(
 export function CalcAnalyticsDialogs({
   goalSeekOpen,
   sparklineOpen,
+  whatIfOpen = false,
   defaultCell,
   defaultRange,
   workbook,
@@ -48,11 +51,14 @@ export function CalcAnalyticsDialogs({
   sheetIndex,
   onCloseGoalSeek,
   onCloseSparkline,
+  onCloseWhatIf,
+  onWriteWhatIf,
   onApplyValue,
   onAddSparkline,
 }: {
   goalSeekOpen: boolean;
   sparklineOpen: boolean;
+  whatIfOpen?: boolean;
   defaultCell: string;
   defaultRange: string;
   workbook: Workbook;
@@ -60,10 +66,12 @@ export function CalcAnalyticsDialogs({
   sheetIndex: number;
   onCloseGoalSeek: () => void;
   onCloseSparkline: () => void;
+  onCloseWhatIf?: () => void;
+  onWriteWhatIf?: (anchorCell: string, table: WhatIfTable) => void;
   onApplyValue: (address: string, value: number) => void;
   onAddSparkline: (sparkline: Sparkline) => void;
 }) {
-  if (!goalSeekOpen && !sparklineOpen) return null;
+  if (!goalSeekOpen && !sparklineOpen && !whatIfOpen) return null;
   return (
     <Suspense fallback={null}>
       {goalSeekOpen ? (
@@ -102,6 +110,15 @@ export function CalcAnalyticsDialogs({
           defaultRange={defaultRange}
           onAdd={onAddSparkline}
           onClose={onCloseSparkline}
+        />
+      ) : null}
+      {whatIfOpen && onCloseWhatIf && onWriteWhatIf ? (
+        <WhatIfDialog
+          workbook={workbook}
+          sheetIndex={sheetIndex}
+          defaultCell={defaultCell}
+          onWriteTable={onWriteWhatIf}
+          onClose={onCloseWhatIf}
         />
       ) : null}
     </Suspense>

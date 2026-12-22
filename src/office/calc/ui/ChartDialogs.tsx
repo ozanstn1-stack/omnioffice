@@ -119,6 +119,33 @@ export function ChartProperties({
           />
           <span>{t("calc.chartLabels")}</span>
         </label>
+        {!ring && draft.kind !== "bar" ? (
+          <div className="row" style={{ alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <label className="field" style={{ flex: 1, minWidth: 140 }}>
+              <span>{t("calc.chartTrendline")}</span>
+              <select
+                className="input"
+                aria-label={t("calc.chartTrendline")}
+                value={draft.trendline ?? "none"}
+                onChange={(event) => patch({ trendline: event.target.value as "none" | "linear" | "exponential" })}
+              >
+                <option value="none">{t("calc.trendline_none")}</option>
+                <option value="linear">{t("calc.trendline_linear")}</option>
+                <option value="exponential">{t("calc.trendline_exponential")}</option>
+              </select>
+            </label>
+            {draft.trendline && draft.trendline !== "none" ? (
+              <label className="row" style={{ alignSelf: "flex-end", paddingBottom: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(draft.showR2)}
+                  onChange={(event) => patch({ showR2: event.target.checked })}
+                />
+                <span>{t("calc.chartShowR2")}</span>
+              </label>
+            ) : null}
+          </div>
+        ) : null}
         {STACKABLE.has(draft.kind) ? (
           <label className="row">
             <input

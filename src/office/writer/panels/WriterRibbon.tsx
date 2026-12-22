@@ -161,6 +161,13 @@ function WriterReviewTab({ state, actions }: { state: WriterRibbonState; actions
         <ToolButton label={t("writer.nextChange")} onClick={() => actions.jumpToRevision(true)} />
         <ToolButton label={t("writer.acceptAll")} onClick={actions.acceptAllRevisions} />
         <ToolButton label={t("writer.rejectAll")} onClick={actions.rejectAllRevisions} />
+        {actions.exportRedlinePdf ? (
+          <ToolButton
+            icon={<FileDown size={16} />}
+            label={t("writer.exportRedlinePdf")}
+            onClick={actions.exportRedlinePdf}
+          />
+        ) : null}
       </RibbonGroup>
       <RibbonGroup label={t("writer.comments")}>
         <ToolButton icon={<MessageSquare size={16} />} label={t("writer.addComment")} onClick={actions.addComment} />

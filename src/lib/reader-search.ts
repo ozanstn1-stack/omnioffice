@@ -4,6 +4,7 @@ import type { TextLayerGeometry } from "./reader-text";
 export type ReaderTheme = "paper" | "sepia" | "night";
 export type ReaderRotation = 0 | 90 | 180 | 270;
 export type ReaderLayoutMode = "single" | "spread";
+export type ReaderScrollMode = "continuous" | "paged";
 
 export interface SearchHighlightBox {
   left: number;

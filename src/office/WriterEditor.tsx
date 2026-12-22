@@ -1947,6 +1947,12 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
           startAi,
           insertImageBlock,
           insertChartBlock: openInsertChart,
+          insertEquationBlock: () => {
+            const eq: Block = { type: "equation", latex: "E = mc^2", display: true, label: "" };
+            const index = activeIndex();
+            if (index !== null) insertBlockAfter(index, eq);
+            else update((doc) => ({ ...doc, blocks: [...doc.blocks, eq] }));
+          },
           openTableDialog: () => setInsertTable(true),
           insertLink,
           insertPageBreak,
@@ -1994,6 +2000,8 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
             setActiveRevision(null);
             setLayoutVersion((version) => version + 1);
           },
+          exportRedlinePdf: () =>
+            void session.exportPdf({ suffix: "_redline", modelOverride: { ...document, showRevisions: true } }),
           toggleComments: () => setCommentsOpen(!commentsOpen),
           runSpellCheck: () => void runSpellCheck(),
           runRegulationCheck,

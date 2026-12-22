@@ -127,6 +127,7 @@ mod tests {
             series_values_cache: vec![vec![12.0, 28.0, 19.0], vec![8.0, 14.0, 24.0]],
             hole_size: if kind == "doughnut" { Some(60) } else { None },
             scatter_style: scatter_style.map(str::to_string),
+            ..Default::default()
         }
     }
 
