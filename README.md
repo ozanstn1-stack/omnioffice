@@ -10,7 +10,7 @@ telemetry, AI is opt-in with your own provider, cloud sync is off until you
 configure it, and the app stays useful without an internet connection. Macros
 and embedded scripts in office files are never executed.
 
-**Version 9.0.0** · Platforms: Windows, Linux (`.deb` and `.AppImage` built by
+**Version 9.1.0** · Platforms: Windows, Linux (`.deb` and `.AppImage` built by
 CI) and Android (arm64-v8a, armeabi-v7a); Tauri also targets macOS and the
 desktop CI builds and tests all three, but only Windows, Linux and Android are
 packaged · UI languages: English, Turkish.
@@ -23,7 +23,7 @@ packaged · UI languages: English, Turkish.
   <img src="docs/screenshots/43-android-tools.png" alt="The Tools hub on Android" width="180">
 </p>
 
-## What's new in 9.0.0
+## What's new in 9.1.0
 
 - **PDF Reader Pro (`src/screens/Reader.tsx`, `src-tauri/src/recent.rs#update_recent_page`):** quick-highlight saves (keeping signatures), two-page spread mode with cover pairing, `lastPage` resume, and lazy-loaded `ReaderPage` keeping the `Reader` chunk under 12 KB gzip.
 - **Calc `LAMBDA` Family & PDF Export v3 (`src/office/calc/functions/lambda.ts`, `crates/officecore/src/layout_calc_hf.rs`):** 8 Excel 365 functions (`289` total) with `_xlpm.` XLSX/ODS round-trip, repeating `print_titles_cols`, conditional-format color scales/data bars, serial date formatting, and `&L&C&R` headers/footers.
@@ -35,14 +35,14 @@ Earlier in the 8.0–8.7 series: Calc Pivot v2, Excel 365 regex functions, nativ
 
 ## Download
 
-**Downloads (v9.0.0)** — Windows Setup/Portable, Linux .deb/.AppImage, Android
-APK/AAB and SHA-256 manifests: [Release v9.0.0](https://github.com/ozanstn1-stack/omnioffice/releases/tag/v9.0.0)
-· [Setup .exe](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.0.0/OmniOffice-Setup-9.0.0.exe)
-· [Portable .zip](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.0.0/OmniOffice-Portable-9.0.0.zip)
-· [Linux .deb](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.0.0/OmniOffice-Linux-9.0.0-amd64.deb)
-· [Linux .AppImage](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.0.0/OmniOffice-Linux-9.0.0-amd64.AppImage)
-· [APK arm64](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.0.0/OmniOffice-Android-9.0.0-arm64-v8a.apk)
-· [APK armv7](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.0.0/OmniOffice-Android-9.0.0-armeabi-v7a.apk)
+**Downloads (v9.1.0)** — Windows Setup/Portable, Linux .deb/.AppImage, Android
+APK/AAB and SHA-256 manifests: [Release v9.1.0](https://github.com/ozanstn1-stack/omnioffice/releases/tag/v9.1.0)
+· [Setup .exe](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.1.0/OmniOffice-Setup-9.1.0.exe)
+· [Portable .zip](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.1.0/OmniOffice-Portable-9.1.0.zip)
+· [Linux .deb](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.1.0/OmniOffice-Linux-9.1.0-amd64.deb)
+· [Linux .AppImage](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.1.0/OmniOffice-Linux-9.1.0-amd64.AppImage)
+· [APK arm64](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.1.0/OmniOffice-Android-9.1.0-arm64-v8a.apk)
+· [APK armv7](https://github.com/ozanstn1-stack/omnioffice/releases/download/v9.1.0/OmniOffice-Android-9.1.0-armeabi-v7a.apk)
 
 ## Release history
 
@@ -774,9 +774,9 @@ Next (architecture prepared, not implemented):
 | --- | --- |
 | Screens | 56 |
 | Tauri commands | 262 |
-| Rust tests | 2036 |
+| Rust tests | 2043 |
 | TypeScript test files | 300 |
-| TypeScript test cases (approx.) | 2894 |
+| TypeScript test cases (approx.) | 2896 |
 <!-- stats:end -->
 
 ## License

@@ -77,16 +77,16 @@ const OID_SIGNED_DATA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.
 const OID_ENCRYPTED_DATA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.7.6");
 
 const OID_ATTR_CONTENT_TYPE: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.3");
-const OID_ATTR_MESSAGE_DIGEST: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.4");
-const OID_ATTR_SIGNING_TIME: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.5");
+pub(crate) const OID_ATTR_MESSAGE_DIGEST: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.4");
+pub(crate) const OID_ATTR_SIGNING_TIME: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.5");
 
-const OID_SHA1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.14.3.2.26");
+pub(crate) const OID_SHA1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.14.3.2.26");
 const OID_SHA256: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.1");
 const OID_SHA384: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.2");
 const OID_SHA512: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.3");
 
 const OID_RSA_ENCRYPTION: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
-const OID_SHA1_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.5");
+pub(crate) const OID_SHA1_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.5");
 const OID_SHA256_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.11");
 const OID_SHA384_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.12");
 const OID_SHA512_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.13");
@@ -360,7 +360,7 @@ pub(crate) fn to_hex_upper(bytes: &[u8]) -> String {
     out
 }
 
-fn fingerprint_hex(bytes: &[u8]) -> String {
+pub(crate) fn fingerprint_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     digest.iter().map(|byte| format!("{byte:02X}")).collect::<Vec<_>>().join(":")
 }
@@ -409,7 +409,7 @@ fn internal(err: impl std::fmt::Display) -> PdfError {
 
 /// Private key material supported for signing. RSA uses PKCS#1 v1.5 (the
 /// scheme behind `rsaEncryption` in CMS) and P-256 uses ECDSA/SHA-256.
-enum KeyMaterial {
+pub(crate) enum KeyMaterial {
     Rsa(RsaPrivateKey),
     P256(Box<p256::ecdsa::SigningKey>),
 }
@@ -453,7 +453,7 @@ impl KeyMaterial {
 }
 
 /// Parses a private key in PKCS#8 (preferred) or PKCS#1 (RSA only) form.
-fn parse_signing_key(key_der: &[u8]) -> PdfResult<KeyMaterial> {
+pub(crate) fn parse_signing_key(key_der: &[u8]) -> PdfResult<KeyMaterial> {
     // PKCS#8 PrivateKeyInfo / OneAsymmetricKey. `pkcs8` also tolerates the
     // optional attributes field that Windows CNG exports include.
     let pkcs8_error = match pkcs8::PrivateKeyInfo::try_from(key_der) {
@@ -567,7 +567,7 @@ pub(crate) fn certificate_is_ca(cert: &Certificate) -> bool {
 }
 
 /// Builds the serializable certificate summary used everywhere in the report.
-fn certificate_info(cert: &Certificate, der: &[u8]) -> CertificateInfo {
+pub(crate) fn certificate_info(cert: &Certificate, der: &[u8]) -> CertificateInfo {
     let serial_bytes = cert.tbs_certificate.serial_number.as_bytes();
     // Drop the DER sign padding (a leading zero keeps the integer positive).
     let mut trimmed = serial_bytes;
@@ -625,7 +625,7 @@ fn certificate_signed_by(child: &Certificate, parent: &Certificate) -> bool {
     )
 }
 
-fn certificate_is_self_signed(cert: &Certificate) -> bool {
+pub(crate) fn certificate_is_self_signed(cert: &Certificate) -> bool {
     cert.tbs_certificate.issuer == cert.tbs_certificate.subject && certificate_signed_by(cert, cert)
 }
 
@@ -697,7 +697,7 @@ pub(crate) fn hash_with_oid(oid: ObjectIdentifier, data: &[u8]) -> Option<Vec<u8
     }
 }
 
-fn digest_name(oid: ObjectIdentifier) -> String {
+pub(crate) fn digest_name(oid: ObjectIdentifier) -> String {
     match oid {
         OID_SHA1 => "SHA-1".to_string(),
         OID_SHA256 => "SHA-256".to_string(),
@@ -707,7 +707,7 @@ fn digest_name(oid: ObjectIdentifier) -> String {
     }
 }
 
-fn signature_algorithm_name(oid: ObjectIdentifier) -> String {
+pub(crate) fn signature_algorithm_name(oid: ObjectIdentifier) -> String {
     match oid {
         OID_RSA_ENCRYPTION => "RSA PKCS#1 v1.5".to_string(),
         OID_SHA1_WITH_RSA => "RSA PKCS#1 v1.5 (SHA-1)".to_string(),
@@ -725,7 +725,7 @@ fn signature_algorithm_name(oid: ObjectIdentifier) -> String {
 // Detached CMS SignedData (hand encoded)
 // ---------------------------------------------------------------------------
 
-struct SigningMoment {
+pub(crate) struct SigningMoment {
     /// DER encoded UTCTime/GeneralizedTime for the signed attribute.
     der_time: Vec<u8>,
     /// `D:YYYYMMDDHHMMSSZ` for the PDF `/M` entry.
@@ -734,7 +734,7 @@ struct SigningMoment {
     display: String,
 }
 
-fn signing_moment_now() -> PdfResult<SigningMoment> {
+pub(crate) fn signing_moment_now() -> PdfResult<SigningMoment> {
     let now = time::OffsetDateTime::now_utc();
     let datetime =
         der::DateTime::new(now.year() as u16, now.month() as u8, now.day(), now.hour(), now.minute(), now.second())
@@ -776,7 +776,7 @@ fn signing_moment_now() -> PdfResult<SigningMoment> {
 ///   requires the tag to be `SET OF`, not the `[0] IMPLICIT` form used inside
 ///   SignerInfo);
 /// * the signer certificate and the provided chain are embedded.
-enum SignerBackend<'a> {
+pub(crate) enum SignerBackend<'a> {
     Key(&'a KeyMaterial),
     External(SignerAlgorithm, &'a DigestSigner<'a>),
 }
@@ -805,7 +805,7 @@ impl SignerBackend<'_> {
     }
 }
 
-fn build_detached_cms(
+pub(crate) fn build_detached_cms(
     message_digest: &[u8],
     moment: &SigningMoment,
     signer_der: &[u8],
@@ -1964,7 +1964,7 @@ fn inspect_signature(pdf: &[u8], dict: &Dictionary, field_name: String) -> Inspe
 }
 
 /// Finds the certificate referenced by the SignerInfo identifier.
-fn select_signer_certificate(
+pub(crate) fn select_signer_certificate(
     embedded: &[(Vec<u8>, Certificate)],
     sid: &cms::signed_data::SignerIdentifier,
 ) -> Option<(Vec<u8>, Certificate)> {
@@ -2003,7 +2003,7 @@ fn select_signer_certificate(
 
 /// Orders the embedded certificates as a path: signer, then each issuer, then
 /// whatever is left.
-fn order_chain(
+pub(crate) fn order_chain(
     embedded: &[(Vec<u8>, Certificate)],
     signer_der: &[u8],
     signer_cert: &Certificate,
@@ -2034,7 +2034,7 @@ fn order_chain(
 
 /// Every adjacent pair in `chain` must link (issuer name plus a valid
 /// certificate signature).
-fn chain_is_linked(embedded: &[(Vec<u8>, Certificate)], chain: &[CertificateInfo]) -> bool {
+pub(crate) fn chain_is_linked(embedded: &[(Vec<u8>, Certificate)], chain: &[CertificateInfo]) -> bool {
     if chain.len() < 2 {
         return true;
     }

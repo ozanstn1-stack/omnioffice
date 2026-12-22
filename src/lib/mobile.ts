@@ -97,8 +97,10 @@ export function mimeForName(name: string): string {
   return "application/octet-stream";
 }
 
-function mimeFilters(accept: "pdf" | "image" | "any" | "document"): string[] {
+function mimeFilters(accept: "pdf" | "signed" | "image" | "any" | "document"): string[] {
   if (accept === "pdf") return ["application/pdf"];
+  if (accept === "signed")
+    return ["application/pdf", "application/x-udf", "application/octet-stream", "application/zip"];
   if (accept === "image") return ["image/*"];
   // `any` is the Home picker and `document` the AI assistant: both accept the
   // office formats the open-with intent filter accepts.
@@ -206,7 +208,7 @@ async function importPickedUris(picked: AndroidFs.FsUri[], fallbackName: string)
 /** Picks documents through the system picker and imports them as local paths. */
 export async function pickAndroidFiles(options: {
   multiple: boolean;
-  accept: "pdf" | "image" | "any" | "document";
+  accept: "pdf" | "signed" | "image" | "any" | "document";
 }): Promise<string[]> {
   const picked = await AndroidFs.showOpenFilePicker({
     multiple: options.multiple,

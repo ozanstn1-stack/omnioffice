@@ -1703,6 +1703,28 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
             onExportHandout={(n) =>
               void session.exportPdf({ kindOverride: `impress_handout_${n}`, suffix: `_handout_${n}up` })
             }
+            onExportSvg={() =>
+              void import("./impress/slide-export").then((m) =>
+                m.downloadSlideSvg(
+                  slide,
+                  `${tab.title}_slide_${slideIndex + 1}`,
+                  deck.size.widthPt,
+                  deck.size.heightPt,
+                ),
+              )
+            }
+            onExportPng={() =>
+              void import("./impress/slide-export")
+                .then((m) =>
+                  m.downloadSlidePng(
+                    slide,
+                    `${tab.title}_slide_${slideIndex + 1}`,
+                    deck.size.widthPt,
+                    deck.size.heightPt,
+                  ),
+                )
+                .catch((err) => reportError(err, t))
+            }
           />
         ) : null}
 

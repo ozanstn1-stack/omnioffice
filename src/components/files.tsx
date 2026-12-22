@@ -53,49 +53,51 @@ export function DropZone({
   dragging: boolean;
   compact?: boolean;
   multiple?: boolean;
-  accept?: "pdf" | "image" | "any";
+  accept?: "pdf" | "signed" | "image" | "any";
 }) {
   const t = useT();
   const filters =
     accept === "pdf"
       ? [{ name: "PDF", extensions: ["pdf"] }]
-      : accept === "image"
-        ? [{ name: "Images", extensions: ["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"] }]
-        : [
-            {
-              name: "Documents & images",
-              extensions: [
-                "pdf",
-                "docx",
-                "docm",
-                "dotx",
-                "odt",
-                ...(flagEnabled("experimentalUdf") ? ["udf"] : []),
-                "rtf",
-                "txt",
-                "md",
-                "html",
-                "xlsx",
-                "xlsm",
-                "xls",
-                "ods",
-                "csv",
-                "tsv",
-                "pptx",
-                "pptm",
-                "odp",
-                "oswk",
-                "jpg",
-                "jpeg",
-                "png",
-                "webp",
-                "bmp",
-                "tif",
-                "tiff",
-                "gif",
-              ],
-            },
-          ];
+      : accept === "signed"
+        ? [{ name: "PDF / UYAP UDF", extensions: ["pdf", "udf"] }]
+        : accept === "image"
+          ? [{ name: "Images", extensions: ["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"] }]
+          : [
+              {
+                name: "Documents & images",
+                extensions: [
+                  "pdf",
+                  "docx",
+                  "docm",
+                  "dotx",
+                  "odt",
+                  ...(flagEnabled("experimentalUdf") ? ["udf"] : []),
+                  "rtf",
+                  "txt",
+                  "md",
+                  "html",
+                  "xlsx",
+                  "xlsm",
+                  "xls",
+                  "ods",
+                  "csv",
+                  "tsv",
+                  "pptx",
+                  "pptm",
+                  "odp",
+                  "oswk",
+                  "jpg",
+                  "jpeg",
+                  "png",
+                  "webp",
+                  "bmp",
+                  "tif",
+                  "tiff",
+                  "gif",
+                ],
+              },
+            ];
 
   const handleBrowse = async () => {
     if (isAndroid()) {

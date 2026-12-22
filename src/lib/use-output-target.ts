@@ -28,7 +28,7 @@ export interface OutputTarget {
 export function useOutputTarget(options: {
   input: string | null;
   suffix: string;
-  accept: "pdf" | "image" | "document" | "any";
+  accept: "pdf" | "signed" | "image" | "document" | "any";
   isMultiOutput: boolean;
   defaultOutputDir: string;
 }): OutputTarget {

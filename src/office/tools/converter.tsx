@@ -46,6 +46,7 @@ export function ConverterScreen() {
 
   const hasPdfInput = files.some((file) => /\.pdf$/i.test(fileBaseName(file)));
   const showTablesHint = hasPdfInput && target === "docx";
+  const showCalcTablesHint = hasPdfInput && ["xlsx", "ods", "csv", "oswk"].includes(target);
 
   const pickFiles = async () => {
     let list: string[] = [];
@@ -234,6 +235,7 @@ export function ConverterScreen() {
           </div>
         ) : null}
         {showTablesHint ? <p className="muted small">{t("converter.tablesHint")}</p> : null}
+        {showCalcTablesHint ? <p className="muted small">{t("converter.calcTablesHint")}</p> : null}
         <ul className="file-pick-list">
           {files.map((file) => (
             <li key={file}>{file}</li>

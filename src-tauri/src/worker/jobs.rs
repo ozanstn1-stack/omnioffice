@@ -90,7 +90,12 @@ pub fn execute(job: &Job) -> Result<String, String> {
                 return Err(PdfError::InvalidInput("file exceeds 2 GiB verification limit".into()).to_string());
             }
             let bytes = std::fs::read(path).map_err(|error| PdfError::from_io(error).to_string())?;
-            to_json(&pdfcore::sign::verify_signatures(&bytes))
+            let report = if crate::udf_sign::is_udf_path_or_zip(path, &bytes) {
+                crate::udf_sign::verify_udf_bytes(&bytes, &[])
+            } else {
+                pdfcore::sign::verify_signatures(&bytes)
+            };
+            to_json(&report)
         }
         Job::PdfDetectSensitive { path, page } => {
             let cancel = pdfcore::progress::CancelToken::new();

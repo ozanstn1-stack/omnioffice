@@ -3573,5 +3573,8 @@
   "verify.trustStoreHint": "İmza doğrulamada kullanılan özel kök sertifikaları (PEM/DER/CER) yönetin.",
   "verify.trustStoreAdd": "Sertifika ekle",
   "verify.trustStoreRemove": "Kaldır",
-  "verify.trustStoreEmpty": "Yüklü özel güvenilir kök sertifika yok."
+  "verify.trustStoreEmpty": "Yüklü özel güvenilir kök sertifika yok.",
+  "impress.exportSlideSvg": "SVG indir",
+  "impress.exportSlidePng": "PNG indir",
+  "converter.calcTablesHint": "Algılanan PDF tabloları Türkçe/uluslararası sayı, yüzde ve para birimi biçimleriyle ayrı çalışma sayfaları olarak aktarılır."
 }

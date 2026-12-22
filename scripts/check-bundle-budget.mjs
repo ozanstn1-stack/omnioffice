@@ -159,7 +159,11 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // add ~11.1 KB across lazy chunks (total measured 602.8 KB gzip; `entry`
 // 61.96 / 62 KB, `CalcEditor` 49.24 / 52 KB, `Reader` 11.93 / 12 KB, and all
 // route caps hold).
-const TOTAL_BUDGET_KB = 605;
+// Raised to 607 in 9.1.0: wiring `slide-export.ts` (+1.1 KB gzip, previously
+// tree-shaken in 9.0.0) into `ImpressEditor` and UYAP `.udf` acceptance brings
+// total JS to 605.3 / 607 KB gzip while `Reader` shrank from 11.93 KB to
+// 10.21 / 12 KB gzip and `entry` stays 60.5 / 62 KB.
+const TOTAL_BUDGET_KB = 607;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);

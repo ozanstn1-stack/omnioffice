@@ -1,18 +1,33 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  BadgeCheck,
   BookOpen,
   CaseSensitive,
   ChevronDown,
   ChevronUp,
   Columns2,
   Contrast,
+  Copy,
+  ExternalLink,
   File,
   Moon,
+  Pause,
+  Play,
   RotateCw,
+  Share2,
+  Square,
   Sun,
+  Volume2,
 } from "lucide-react";
 import { IconButton } from "../../components/ui";
+import { pageText, redactCertificateVerify, type TextRunInfo } from "../../lib/api";
 import { useT } from "../../lib/i18n";
+import { isAndroid, openAnyFile } from "../../lib/mobile";
+import { shareWithCheck } from "../../lib/presend-gate";
 import type { ReaderLayoutMode, ReaderTheme } from "../../lib/reader-search";
+import { clampSpeechRate, pageTextFromRuns, speechSupported, type SpeechWindow } from "../../lib/reader-text";
+import { reportError, useToasts } from "../../lib/store";
+import { copyText } from "./reader-pro-helpers";
 
 export function ReaderSearchControls({
   matchCase,
@@ -96,6 +111,164 @@ export function ReaderViewControls({
       <IconButton label={t("reader.rotateView")} onClick={onRotate}>
         <RotateCw size={15} />
       </IconButton>
+    </>
+  );
+}
+
+export function ReaderCertButton({ path }: { path: string }) {
+  const t = useT();
+  const pushToast = useToasts((s) => s.push);
+  const verifyCertificate = async () => {
+    try {
+      const result = await redactCertificateVerify(path);
+      if (!result.present) {
+        pushToast({ kind: "info", title: t("reader.certificateNone") });
+        return;
+      }
+      const id = result.certificate?.id ?? "";
+      const createdAt = result.certificate?.createdAt ?? "";
+      if (result.contentMatches) {
+        pushToast({ kind: "success", title: t("reader.certificateOk", { id }), detail: createdAt });
+      } else {
+        pushToast({
+          kind: "error",
+          title: t("reader.certificateBad", { id }),
+          detail: t("reader.certificateBadHint"),
+        });
+      }
+    } catch (error) {
+      reportError(error, t);
+    }
+  };
+  return (
+    <IconButton label={t("reader.certificate")} onClick={() => void verifyCertificate()}>
+      <BadgeCheck size={15} />
+    </IconButton>
+  );
+}
+
+export function ReaderToolbarExtras({
+  path,
+  password,
+  currentPage,
+  currentRuns,
+  docKey,
+  onCopiedPage,
+}: {
+  path: string;
+  password?: string;
+  currentPage: number;
+  currentRuns?: TextRunInfo[];
+  docKey: string;
+  onCopiedPage: (page: number | null) => void;
+}) {
+  const t = useT();
+  const pushToast = useToasts((s) => s.push);
+  const [speechRate, setSpeechRate] = useState(1);
+  const [speechState, setSpeechState] = useState<"idle" | "speaking" | "paused">("idle");
+  const canSpeak = useMemo(
+    () => speechSupported(typeof window === "undefined" ? undefined : (window as unknown as SpeechWindow)),
+    [],
+  );
+  const stopSpeaking = useCallback(() => {
+    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+    setSpeechState("idle");
+  }, []);
+  const speakPage = useCallback(() => {
+    if (typeof window === "undefined" || !speechSupported(window as unknown as SpeechWindow)) return;
+    const text = currentRuns ? pageTextFromRuns(currentRuns) : "";
+    if (!text.trim()) {
+      pushToast({ kind: "info", title: t("reader.noTextLayerShort") });
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "tr-TR";
+    utterance.rate = clampSpeechRate(speechRate);
+    utterance.onend = () => setSpeechState("idle");
+    utterance.onerror = () => setSpeechState("idle");
+    setSpeechState("speaking");
+    window.speechSynthesis.speak(utterance);
+  }, [currentRuns, pushToast, speechRate, t]);
+  const togglePause = useCallback(() => {
+    if (typeof window === "undefined" || !window.speechSynthesis) return;
+    if (window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+      setSpeechState("speaking");
+    } else {
+      window.speechSynthesis.pause();
+      setSpeechState("paused");
+    }
+  }, []);
+  useEffect(() => () => stopSpeaking(), [docKey, stopSpeaking]);
+
+  const copyPage = async () => {
+    try {
+      const text = await pageText(path, currentPage, password);
+      if (!text.trim()) {
+        pushToast({ kind: "info", title: t("reader.noTextLayerShort") });
+        return;
+      }
+      const ok = await copyText(text.trim());
+      if (ok) {
+        onCopiedPage(currentPage);
+        pushToast({ kind: "success", title: t("reader.copied", { page: currentPage }) });
+        setTimeout(() => onCopiedPage(null), 1800);
+      }
+    } catch (error) {
+      reportError(error, t);
+    }
+  };
+
+  return (
+    <>
+      {canSpeak ? (
+        <>
+          <select
+            className="text-xs rounded border bg-transparent px-1 py-0.5"
+            style={{ borderColor: "var(--border)" }}
+            value={speechRate}
+            onChange={(event) => setSpeechRate(clampSpeechRate(Number(event.target.value)))}
+            title={t("reader.speechRate")}
+            aria-label={t("reader.speechRate")}
+          >
+            {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
+              <option key={rate} value={rate}>{`${rate}\u00d7`}</option>
+            ))}
+          </select>
+          {speechState === "idle" ? (
+            <IconButton label={t("reader.readAloud")} onClick={() => speakPage()}>
+              <Volume2 size={15} />
+            </IconButton>
+          ) : (
+            <>
+              <IconButton
+                label={speechState === "paused" ? t("reader.resume") : t("reader.pause")}
+                onClick={() => togglePause()}
+              >
+                {speechState === "paused" ? <Play size={15} /> : <Pause size={15} />}
+              </IconButton>
+              <IconButton label={t("reader.stopReading")} onClick={() => stopSpeaking()}>
+                <Square size={15} />
+              </IconButton>
+            </>
+          )}
+        </>
+      ) : null}
+      <IconButton label={t("reader.copyText")} onClick={() => void copyPage()}>
+        <Copy size={15} />
+      </IconButton>
+      <IconButton label={t("reader.openExternal")} onClick={() => void openAnyFile(path).catch(() => undefined)}>
+        <ExternalLink size={15} />
+      </IconButton>
+      {isAndroid() ? (
+        <IconButton
+          label={t("reader.share")}
+          onClick={() => void shareWithCheck(path, t("reader.share")).catch(() => undefined)}
+        >
+          <Share2 size={15} />
+        </IconButton>
+      ) : null}
     </>
   );
 }

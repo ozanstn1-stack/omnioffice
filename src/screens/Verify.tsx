@@ -201,7 +201,7 @@ const TrustStoreDrawer = lazy(() =>
 
 export function VerifyScreen({ initialFiles = [], dragging = false }: { initialFiles?: string[]; dragging?: boolean }) {
   const t = useT();
-  const session = useTool({ suffix: "_verified", accept: "pdf", loadInfo: false, initialPaths: initialFiles });
+  const session = useTool({ suffix: "_verified", accept: "signed", loadInfo: false, initialPaths: initialFiles });
   const onlineEnabled = useSettings((state) => state.settings.onlineRevocationCheck);
   const [report, setReport] = useState<SignatureReport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -288,7 +288,7 @@ export function VerifyScreen({ initialFiles = [], dragging = false }: { initialF
           <DropZone
             onPaths={(paths) => void session.addPaths(paths)}
             dragging={dragging}
-            accept="pdf"
+            accept="signed"
             title={t("verify.dropTitle")}
             hint={t("verify.dropHint")}
           />

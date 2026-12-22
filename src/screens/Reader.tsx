@@ -1,29 +1,20 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  BadgeCheck,
   BookOpen,
   ChevronLeft,
   ChevronRight,
-  Copy,
-  ExternalLink,
   Eye,
   EyeOff,
   Maximize2,
   Minimize2,
-  Pause,
-  Play,
   Search,
-  Share2,
   ShieldCheck,
   Sparkles,
-  Square,
-  Volume2,
   X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { isAndroid, openAnyFile } from "../lib/mobile";
-import { shareWithCheck } from "../lib/presend-gate";
+import { isAndroid } from "../lib/mobile";
 import { type EdevletVerification } from "../lib/edevlet";
 import { openExternalLink } from "../office/calc/open-link";
 import { Badge, Button, IconButton, Spinner, useDebounced } from "../components/ui";
@@ -32,16 +23,7 @@ import { LoadError } from "../components/load-error";
 import { Screen } from "../components/layout";
 import { useT } from "../lib/i18n";
 import { useTool } from "../lib/useTool";
-import {
-  pageText,
-  pdfReaderTextRuns,
-  redactCertificateVerify,
-  searchDocument,
-  toAppError,
-  type TextRunInfo,
-} from "../lib/api";
-import { clampSpeechRate, pageTextFromRuns, speechSupported } from "../lib/reader-text";
-import type { SpeechWindow } from "../lib/reader-text";
+import { pageText, pdfReaderTextRuns, searchDocument, toAppError, type TextRunInfo } from "../lib/api";
 import { readReaderPrefs, writeReaderPrefs } from "../lib/reader-prefs";
 import {
   nextReaderTheme,
@@ -52,7 +34,7 @@ import {
   type ReaderRotation,
   type ReaderTheme,
 } from "../lib/reader-search";
-import { computeReaderLayoutRows, copyText, useReaderPageMemory } from "./reader/reader-pro-helpers";
+import { computeReaderLayoutRows, useReaderPageMemory } from "./reader/reader-pro-helpers";
 import type { CapturedHighlightSelection } from "./reader/reader-highlight-save";
 import { clamp, uid } from "../lib/format";
 import { computeVirtualPageRange, pageOffsetTop } from "../lib/virtual-pages";
@@ -71,6 +53,12 @@ const ReaderSearchNav = lazy(() =>
 );
 const ReaderViewToolbar = lazy(() =>
   import("./reader/ReaderViewControls").then((module) => ({ default: module.ReaderViewControls })),
+);
+const ReaderCertButton = lazy(() =>
+  import("./reader/ReaderViewControls").then((module) => ({ default: module.ReaderCertButton })),
+);
+const ReaderToolbarExtras = lazy(() =>
+  import("./reader/ReaderViewControls").then((module) => ({ default: module.ReaderToolbarExtras })),
 );
 const LazyReaderSelectionBar = lazy(() => import("./reader/ReaderSelectionBar"));
 const LazyReaderQuickActions = lazy(() => import("./reader/ReaderQuickActions"));
@@ -161,8 +149,6 @@ export function Reader({
   // PDF has none, and that is not an error.
   const [runsByPage, setRunsByPage] = useState<Map<number, TextRunInfo[]>>(() => new Map());
   const [showTextLayer, setShowTextLayer] = useState(true);
-  const [speechRate, setSpeechRate] = useState(1);
-  const [speechState, setSpeechState] = useState<"idle" | "speaking" | "paused">("idle");
   const currentPageRef = useRef(1);
   const framePending = useRef(false);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
@@ -648,52 +634,6 @@ export function Reader({
     [activeMatchIndex, scrollToPage, searchResult],
   );
 
-  const copyPage = async () => {
-    if (!session.primary) return;
-    try {
-      const text = await pageText(session.primary.path, currentPage, session.password || undefined);
-      if (!text.trim()) {
-        pushToast({ kind: "info", title: t("reader.noTextLayerShort") });
-        return;
-      }
-      const ok = await copyText(text.trim());
-      if (ok) {
-        setCopiedPage(currentPage);
-        pushToast({ kind: "success", title: t("reader.copied", { page: currentPage }) });
-        setTimeout(() => setCopiedPage(null), 1800);
-      }
-    } catch (error) {
-      reportError(error, t);
-    }
-  };
-  /**
-   * Verifies the redaction certificate a PDF carries (A6): the file is
-   * re-hashed with the certificate stripped, so an edit after certification
-   * shows up as a failure instead of a green check.
-   */
-  const verifyCertificate = async () => {
-    if (!session.primary) return;
-    try {
-      const result = await redactCertificateVerify(session.primary.path);
-      if (!result.present) {
-        pushToast({ kind: "info", title: t("reader.certificateNone") });
-        return;
-      }
-      const id = result.certificate?.id ?? "";
-      const createdAt = result.certificate?.createdAt ?? "";
-      if (result.contentMatches) {
-        pushToast({ kind: "success", title: t("reader.certificateOk", { id }), detail: createdAt });
-      } else {
-        pushToast({
-          kind: "error",
-          title: t("reader.certificateBad", { id }),
-          detail: t("reader.certificateBadHint"),
-        });
-      }
-    } catch (error) {
-      reportError(error, t);
-    }
-  };
   // The text layer is loaded once per document. A scanned PDF simply has no
   // runs, which is not an error: the Reader then offers the OCR hint instead.
   useEffect(() => {
@@ -724,44 +664,8 @@ export function Reader({
     };
   }, [session.primary, session.password]);
 
-  const canSpeak = useMemo(
-    () => speechSupported(typeof window === "undefined" ? undefined : (window as unknown as SpeechWindow)),
-    [],
-  );
   const currentRuns = runsByPage.get(currentPage);
   const hasTextLayer = Boolean(currentRuns && currentRuns.length > 0);
-  const stopSpeaking = useCallback(() => {
-    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
-    setSpeechState("idle");
-  }, []);
-  const speakPage = useCallback(() => {
-    if (typeof window === "undefined" || !speechSupported(window as unknown as SpeechWindow)) return;
-    const text = currentRuns ? pageTextFromRuns(currentRuns) : "";
-    if (!text.trim()) {
-      pushToast({ kind: "info", title: t("reader.noTextLayerShort") });
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "tr-TR";
-    utterance.rate = clampSpeechRate(speechRate);
-    utterance.onend = () => setSpeechState("idle");
-    utterance.onerror = () => setSpeechState("idle");
-    setSpeechState("speaking");
-    window.speechSynthesis.speak(utterance);
-  }, [currentRuns, pushToast, speechRate, t]);
-  const togglePause = useCallback(() => {
-    if (typeof window === "undefined" || !window.speechSynthesis) return;
-    if (window.speechSynthesis.paused) {
-      window.speechSynthesis.resume();
-      setSpeechState("speaking");
-    } else {
-      window.speechSynthesis.pause();
-      setSpeechState("paused");
-    }
-  }, []);
-  // Stop speech when the document changes or the screen unmounts.
-  useEffect(() => () => stopSpeaking(), [docKey, stopSpeaking]);
   const toggleFocus = useCallback(() => {
     if (isAndroid()) {
       // Phones already have immersive reading; the button just enters it.
@@ -977,9 +881,9 @@ export function Reader({
             >
               <ChevronRight size={15} />
             </IconButton>
-            <IconButton label={t("reader.certificate")} onClick={() => void verifyCertificate()}>
-              <BadgeCheck size={15} />
-            </IconButton>
+            <Suspense fallback={null}>
+              <ReaderCertButton path={session.primary.path} />
+            </Suspense>
           </div>
 
           <div className="relative flex-1 min-w-[180px] max-w-[380px]">
@@ -1074,60 +978,20 @@ export function Reader({
             >
               {showTextLayer ? <Eye size={15} /> : <EyeOff size={15} />}
             </IconButton>
-            {canSpeak ? (
-              <>
-                <select
-                  className="text-xs rounded border bg-transparent px-1 py-0.5"
-                  style={{ borderColor: "var(--border)" }}
-                  value={speechRate}
-                  onChange={(event) => setSpeechRate(clampSpeechRate(Number(event.target.value)))}
-                  title={t("reader.speechRate")}
-                  aria-label={t("reader.speechRate")}
-                >
-                  {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
-                    <option key={rate} value={rate}>{`${rate}\u00d7`}</option>
-                  ))}
-                </select>
-                {speechState === "idle" ? (
-                  <IconButton label={t("reader.readAloud")} onClick={() => speakPage()}>
-                    <Volume2 size={15} />
-                  </IconButton>
-                ) : (
-                  <>
-                    <IconButton
-                      label={speechState === "paused" ? t("reader.resume") : t("reader.pause")}
-                      onClick={() => togglePause()}
-                    >
-                      {speechState === "paused" ? <Play size={15} /> : <Pause size={15} />}
-                    </IconButton>
-                    <IconButton label={t("reader.stopReading")} onClick={() => stopSpeaking()}>
-                      <Square size={15} />
-                    </IconButton>
-                  </>
-                )}
-              </>
-            ) : null}
+            <Suspense fallback={null}>
+              <ReaderToolbarExtras
+                path={session.primary.path}
+                password={session.password || undefined}
+                currentPage={currentPage}
+                currentRuns={currentRuns}
+                docKey={docKey}
+                onCopiedPage={setCopiedPage}
+              />
+            </Suspense>
             {onNavigate ? (
               <Suspense fallback={null}>
                 <LazyReaderQuickActions path={session.primary.path} onNavigate={onNavigate} />
               </Suspense>
-            ) : null}
-            <IconButton label={t("reader.copyText")} onClick={() => void copyPage()}>
-              <Copy size={15} />
-            </IconButton>
-            <IconButton
-              label={t("reader.openExternal")}
-              onClick={() => void openAnyFile(session.primary!.path).catch(() => undefined)}
-            >
-              <ExternalLink size={15} />
-            </IconButton>
-            {isAndroid() ? (
-              <IconButton
-                label={t("reader.share")}
-                onClick={() => void shareWithCheck(session.primary!.path, t("reader.share")).catch(() => undefined)}
-              >
-                <Share2 size={15} />
-              </IconButton>
             ) : null}
           </div>
         </div>
