@@ -531,3 +531,18 @@ export async function revealAnyFile(path: string): Promise<void> {
     await AndroidFs.showShareFileAppChooser(uri);
   }
 }
+
+/**
+ * Opens Android's native print dialog for an app-private PDF via
+ * `PrintDocumentPlugin.kt`. Returns `false` on desktop or when the native
+ * bridge fails so callers can fall back to opening the PDF in a viewer.
+ */
+export async function printPdfOnAndroid(path: string, jobName?: string): Promise<boolean> {
+  if (!isAndroid()) return false;
+  try {
+    await call((c) => c.printPdfFile(path, jobName ?? null));
+    return true;
+  } catch {
+    return false;
+  }
+}

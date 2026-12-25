@@ -116,7 +116,7 @@ export type WatermarkPosition =
   "top_left" | "top_center" | "top_right" | "center" | "bottom_left" | "bottom_center" | "bottom_right";
 
 export interface WatermarkOptions {
-  kind: "text" | "image";
+  kind: "text" | "image" | "qr";
   text: string;
   font_size_pt: number;
   bold: boolean;

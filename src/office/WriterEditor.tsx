@@ -2,7 +2,7 @@
  * Writer editor: page-aware rich text editor on the shared document model. Each paragraph
  * is a native contentEditable synced to model runs; structural edits mutate the model directly.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { pickFileBytes } from "../lib/mobile";
 import { initialWriterZoom } from "./writer/zoom";
@@ -121,6 +121,8 @@ import { diffDocuments } from "./writer/compare";
 import { checkDocumentSpelling, replaceMisspelledWord, type WordSpellError } from "./writer/spell";
 import { checkOfficialLetter, fixOfficialLetterViolation, type LetterViolation } from "../lib/official-letter";
 
+const WriterQrDialog = lazy(() => import("./writer/WriterQrDialog").then((m) => ({ default: m.WriterQrDialog })));
+
 export { runsToHtml, domToRuns };
 
 type WriterTab = OfficeTab & { model: TextDocument };
@@ -187,6 +189,7 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
   const [fieldOpen, setFieldOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [symbolOpen, setSymbolOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   const [fieldKind, setFieldKind] = useState<FieldRef["kind"]>("ref");
   const [fieldTarget, setFieldTarget] = useState("");
   const [activeRevision, setActiveRevision] = useState<string | null>(null);
@@ -1953,6 +1956,7 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
             if (index !== null) insertBlockAfter(index, eq);
             else update((doc) => ({ ...doc, blocks: [...doc.blocks, eq] }));
           },
+          insertQrBlock: () => setQrOpen(true),
           openTableDialog: () => setInsertTable(true),
           insertLink,
           insertPageBreak,
@@ -2408,6 +2412,30 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
           onRemoveBreak={removeSectionBreak}
           onClose={() => setSectionsOpen(false)}
         />
+      ) : null}
+
+      {qrOpen ? (
+        <Suspense fallback={null}>
+          <WriterQrDialog
+            onInsert={(pngBase64, payload, sizePt) => {
+              const image: ImageData = { name: "qr-code.png", mime: "image/png", dataBase64: pngBase64, alt: payload };
+              const active = window.document.activeElement as HTMLElement | null;
+              const index = active?.dataset?.blockIndex
+                ? Number(active.dataset.blockIndex) + 1
+                : currentBlocks().length;
+              insertBlockAfter(index - 1, {
+                type: "image",
+                image,
+                widthPt: sizePt,
+                heightPt: sizePt,
+                align: "center",
+                caption: payload,
+                wrap: "inline",
+              });
+            }}
+            onClose={() => setQrOpen(false)}
+          />
+        </Suspense>
       ) : null}
     </div>
   );

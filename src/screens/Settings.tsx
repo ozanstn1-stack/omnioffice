@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { AccentPicker, DensityPicker, RevocationControl } from "../components/accent-picker";
 import {
   AlertTriangle,
@@ -21,6 +21,10 @@ import { appInfo, aiClearData, updateOpen } from "../lib/api";
 import { DiagnosticsExport, OpenWithDiagnostics } from "../components/open-with-diagnostics";
 import { PROFESSIONS, type ProfessionChoice } from "../lib/desks";
 import { consentScopeLabel } from "../lib/ai-consent";
+
+const PrivacyLockCard = lazy(() =>
+  import("../components/privacy-lock-card").then((m) => ({ default: m.PrivacyLockCard })),
+);
 
 function VersionLine() {
   const t = useT();
@@ -283,6 +287,9 @@ export function Settings() {
         </Card>
 
         <AiPrivacyControls />
+        <Suspense fallback={null}>
+          <PrivacyLockCard />
+        </Suspense>
 
         <Card className="p-5 flex flex-col gap-4">
           <h3 className="font-semibold flex items-center gap-2">

@@ -11,6 +11,8 @@ mod android_intent;
 #[cfg(target_os = "android")]
 mod android_keystore;
 mod android_lan;
+mod android_print;
+mod android_privacy;
 mod android_share;
 // Android in-app update; host tests cover the URL/checksum helpers too.
 #[cfg(any(target_os = "android", test))]
@@ -50,7 +52,9 @@ mod pdf_tables;
 mod pdf_v3;
 mod person_cards;
 mod plugin;
+mod privacy_lock;
 mod provenance;
+mod qr_cmd;
 mod recent;
 mod recipes;
 mod scanner;
@@ -145,6 +149,12 @@ pub fn run() {
     // Android share sheet for app-private documents; see android_share.rs.
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android_share::init());
+    // Android privacy lock (FLAG_SECURE + BiometricPrompt); see android_privacy.rs.
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(android_privacy::init());
+    // Android native print dialog (PrintManager); see android_print.rs.
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(android_print::init());
     // Desktop auto-update plus the `relaunch` used after installing one; both
     // are desktop only (Android updates run through android_update.rs).
     #[cfg(desktop)]
@@ -429,6 +439,7 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             android_intent::android_take_pending_open,
             android_intent::android_open_with_diagnostics,
             android_share::share_document_file,
+            android_print::print_pdf_file,
             commands::log_operation,
             commands::load_operations,
             commands::clear_operations,
@@ -460,6 +471,8 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             commands::edit_metadata,
             commands::add_page_numbers,
             commands::watermark_pdf,
+            qr_cmd::qr_generate,
+            qr_cmd::qr_decode_image,
             commands::annotate_pdf,
             commands::pdf_list_annotations,
             commands::pdf_annotate_editable,
@@ -479,6 +492,11 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             person_cards::person_card_list,
             person_cards::person_card_save,
             person_cards::person_card_delete,
+            privacy_lock::privacy_lock_status,
+            privacy_lock::privacy_lock_configure,
+            privacy_lock::privacy_lock_verify_pin,
+            privacy_lock::privacy_lock_clear,
+            privacy_lock::privacy_lock_biometric_unlock,
             commands::detect_redaction_matches,
             commands::pdf_set_outline,
             commands::stamp_pdf,

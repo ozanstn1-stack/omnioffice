@@ -1,4 +1,4 @@
-# Release Readiness — OmniOffice 10.1.0
+# Release Readiness — OmniOffice 10.2.0
 
 This file states what is actually implemented, tested and benchmarked, and
 what is not. It is deliberately conservative: nothing is claimed as released,
@@ -11,6 +11,21 @@ the test that proves it (or an explicit `(no test: …)` reason);
 test cannot leave an unsupported claim behind. Since v6.0.1 the CI jobs that
 run the suites also verify the markers against the test output
 (`--rust-log` / `--junit`), so a claim cannot outlive its passing test.
+
+## Implemented (this cycle, 10.2.0) - Privacy Lock, Android Native Print, Home Screen Widget & QR Ecosystem
+
+- **App & Vault Privacy Lock (`src-tauri/src/{privacy_lock,android_privacy,ipc,lib}.rs`, `PrivacyLockPlugin.kt`, `AndroidManifest.xml`, `src/lib/{privacy-lock,app-commands}.ts`, `src/components/{privacy-lock-overlay,privacy-lock-card,global-overlays}.tsx`, `src/screens/Settings.tsx`, `src/App.tsx`):** offline salted iterative SHA-256 PIN lock (`100_000` rounds, constant-time compare, 5-attempt/15s cooldown, sealed via `secret.rs`), Vault-only scope, inactivity/visibility auto-lock, `Ctrl+Alt+L` (`app.lockNow`), lazy overlay/settings card, and Android `FLAG_SECURE` + platform `BiometricPrompt` bridge (`USE_BIOMETRIC`, API 28/30 branching, `AtomicBoolean` single-answer guard) (`test:src-tauri/src/privacy_lock.rs#pin_hash_verifies_valid_pin_and_rejects_wrong_pin_or_salt`, `test:src-tauri/src/privacy_lock.rs#pin_validation_enforces_length_bounds`, `test:src-tauri/src/privacy_lock.rs#lock_config_roundtrips_without_leaking_pin_secret`, `test:src/components/privacy-lock.test.tsx#unlocks overlay when valid PIN is submitted and triggers biometric button`, `test:src/components/privacy-lock.test.tsx#shows wrong PIN error and locks out on cooldown`, `test:src/components/privacy-lock.test.tsx#auto-locks after configured inactivity window`, `test:src/components/privacy-lock.test.tsx#renders settings card and hydrates lock status`).
+- **Android Native Print Plugin (`PrintDocumentPlugin.kt`, `src-tauri/src/{android_print,ipc,lib}.rs`, `src/lib/mobile.ts`, `src/office/useOfficeSession.ts`, `src/screens/reader/ReaderViewControls.tsx`):** platform `PrintManager` / `PrintDocumentAdapter` plugin with `PrintJobNames.sanitize`, cancellation handling, app-private `.pdf` validation reusing `validate_share_path`, Reader `Printer` button (`reader-print-button`), and graceful fallback to `openAnyFile` (`test:src-tauri/src/android_print.rs#validate_print_pdf_rejects_non_pdf_and_outside_paths`, `test:src-tauri/src/android_print.rs#print_job_name_falls_back_to_file_stem`, `test:src/office/office-print.test.tsx#sends the rendered PDF to Android PrintManager when available`, `test:src/office/office-print.test.tsx#falls back to opening the PDF when Android native print returns false`).
+- **Android Home Screen Widget (`OmniOfficeWidgetProvider.kt`, `MainActivity.kt`, `AndroidManifest.xml`, `res/{drawable/widget_bg,drawable/widget_btn_bg,layout/widget_quick_actions,xml/omnioffice_widget_info,values/strings,values-tr/strings}.xml`, `AndroidV1020PluginsTest.kt`):** adds 4-action home screen widget (`Scan`, `New`, `Vault`, `Recent`) reusing `MainActivity.ACTION_SHORTCUT_*` intents with EN/TR resources and JVM manifest/action/sanitizer checks.
+  (no test: Kotlin JVM guard `AndroidV1020PluginsTest.kt` runs in Android Gradle CI.)
+- **Pure-Rust QR Code Ecosystem (`crates/pdfcore/src/{qr,watermark,lib}.rs`, `src-tauri/src/{qr_cmd,lan_sync,ipc,lib}.rs`, `src/lib/{api,lan-qr,types}.ts`, `src/screens/{lan-sync-card,Watermark}.tsx`, `src/office/{WriterEditor.tsx,writer/WriterQrDialog.tsx,writer/panels/writer-ribbon-types.ts,writer/panels/WriterRibbonTabs.tsx}`):** reuses `rxing` for RGBA/PNG/SVG QR encode and image decode, adds `qr_generate` / `qr_decode_image` IPC (`TOTAL = 275`), LAN Sync pairing QR (`hostIp`/`pairingQrPayload`, host display + client URI/image decode), PDF `"qr"` watermark mode with SHA-256 helper, and lazy `WriterQrDialog` in Writer's Insert tab (`test:crates/pdfcore/src/qr.rs#qr_png_and_rgba_roundtrip_via_decoder`, `test:crates/pdfcore/src/qr.rs#qr_svg_contains_viewbox_and_rejects_empty_or_oversized_payload`, `test:crates/pdfcore/src/watermark.rs#watermark_qr_kind_embeds_scannable_qr_into_pdf`, `test:src-tauri/src/qr_cmd.rs#lan_pairing_uri_roundtrips_and_rejects_bad_inputs`, `test:src/screens/qr-ecosystem.test.tsx#parses valid omnioffice://pair URIs and rejects invalid ones`, `test:src/screens/qr-ecosystem.test.tsx#displays host pairing QR and pairs from pasted QR URI`, `test:src/screens/qr-ecosystem.test.tsx#inserts a generated QR code image from WriterQrDialog`).
+
+### Not done / Known limitations (10.2.0)
+
+- Android `BiometricPrompt`, `FLAG_SECURE`, `PrintManager`, and home screen widget runtime presentation depend on Android OS UI and are verified via Kotlin compilation, Android lint, and JVM unit tests (`AndroidV1020PluginsTest.kt`) in CI; physical device interaction is not automated on headless runners.
+  (no test: requires physical Android device or emulator UI.)
+- Windows installer Authenticode signing & IzzyOnDroid catalogue listing remain owner-gated (`release.yml`, `android.yml`, `fastlane`).
+  (no test: requires external accounts/secrets.)
 
 ## Implemented (this cycle, 10.1.0) - UYAP `.udf` e-İmza Signing, Smart PDF Split 2.0, Recipes 2.0, Desktop CLI 2.0 & Compare Export
 

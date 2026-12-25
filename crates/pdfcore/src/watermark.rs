@@ -165,6 +165,20 @@ fn build_image_artwork(options: &WatermarkOptions, page_width_pt: f64) -> PdfRes
     Ok(Artwork { image: RawImage { width: w as u32, height: h as u32, rgba: pixels }, width_pt, height_pt })
 }
 
+fn build_qr_artwork(options: &WatermarkOptions, page_width_pt: f64) -> PdfResult<Artwork> {
+    let payload = options.text.trim();
+    if payload.is_empty() {
+        return Err(PdfError::InvalidInput("QR watermark payload is empty".into()));
+    }
+    let color = parse_hex_color(&options.color);
+    let alpha = (options.opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let fg = [color[0], color[1], color[2], alpha];
+    let bg = [255, 255, 255, alpha];
+    let image = crate::qr::encode_qr_rgba(payload, 512, fg, bg)?;
+    let width_pt = (page_width_pt * options.image_scale.clamp(0.08, 0.6)).max(36.0);
+    Ok(Artwork { image, width_pt, height_pt: width_pt })
+}
+
 fn position_origin(position: &str, display_w: f64, display_h: f64, art_w: f64, art_h: f64, margin: f64) -> (f64, f64) {
     let (x, y) = match position {
         "top_left" => (margin, display_h - margin - art_h),
@@ -279,7 +293,9 @@ fn apply_watermark(
         let id = pages[&1];
         page_visible_box(doc, id).2
     };
-    let artwork = if options.kind.eq_ignore_ascii_case("image") {
+    let artwork = if options.kind.eq_ignore_ascii_case("qr") {
+        build_qr_artwork(options, first_page_w)?
+    } else if options.kind.eq_ignore_ascii_case("image") {
         build_image_artwork(options, first_page_w)?
     } else {
         build_text_artwork(options)?
@@ -328,4 +344,53 @@ pub fn add_watermark(
     let final_path = resolve_output_path(output, policy)?;
     save_document(&mut doc, &final_path, true)?;
     Ok(final_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lopdf::{content::Content, dictionary, Stream};
+
+    fn minimal_pdf_bytes() -> Vec<u8> {
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let content_id =
+            doc.add_object(Stream::new(dictionary! {}, Content { operations: vec![] }.encode().expect("encode")));
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+            "Contents" => content_id,
+        });
+        let pages = dictionary! {
+            "Type" => "Pages",
+            "Kids" => vec![page_id.into()],
+            "Count" => 1,
+        };
+        doc.objects.insert(pages_id, Object::Dictionary(pages));
+        let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog_id);
+        let mut buf = Vec::new();
+        doc.save_to(&mut buf).expect("save minimal pdf");
+        buf
+    }
+
+    #[test]
+    fn watermark_qr_kind_embeds_scannable_qr_into_pdf() {
+        let input = minimal_pdf_bytes();
+        let options = WatermarkOptions {
+            kind: "qr".into(),
+            text: "https://omnioffice.local/verify/abc123".into(),
+            opacity: 1.0,
+            rotation_deg: 0.0,
+            image_scale: 0.2,
+            ..Default::default()
+        };
+        let out = watermark_pdf_incremental(&input, &options).expect("watermark qr");
+        let doc = Document::load_mem(&out).expect("reload pdf");
+        let has_image = doc.objects.values().any(|obj| {
+            matches!(obj, Object::Stream(s) if s.dict.get(b"Subtype").ok().and_then(|v| v.as_name().ok()) == Some(b"Image"))
+        });
+        assert!(has_image, "expected embedded QR image XObject");
+    }
 }

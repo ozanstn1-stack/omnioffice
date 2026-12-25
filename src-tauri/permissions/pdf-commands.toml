@@ -32,6 +32,8 @@ commands.allow = [
   "edit_metadata",
   "add_page_numbers",
   "watermark_pdf",
+  "qr_generate",
+  "qr_decode_image",
   "annotate_pdf",
   "pdf_list_annotations",
   "pdf_annotate_editable",

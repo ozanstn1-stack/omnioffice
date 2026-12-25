@@ -1,0 +1,4 @@
+- Uygulama ve Arşiv Gizlilik Kilidi (çevrimdışı tuzlanmış PIN, otomatik kilit, Android biyometrik açma ve ekran görüntüsü engelleme)
+- Android yerel yazdırma desteği (PrintManager ile doğrudan PDF ve ofis belgesi yazdırma)
+- Android ana ekran hızlı işlemler widget'ı (Tara, Yeni, Arşiv, Son dosyalar)
+- Saf Rust QR kod ekosistemi: LAN eşitleme QR eşleştirmesi, PDF SHA-256 doğrulama QR filigranı ve Writer QR damgası

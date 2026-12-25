@@ -6,6 +6,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [10.2.0] - 2026-12-25
+
+### Added
+
+- **App & Vault Privacy Lock:** adds offline salted iterative SHA-256 PIN lock (`PIN_ITERATIONS = 100_000`, constant-time check, 5-attempt/15s cooldown, sealed via `secret.rs`), optional Vault-only scope, inactivity/visibility auto-lock, `Ctrl+Alt+L` (`app.lockNow`), lazy `PrivacyLockOverlay` / `PrivacyLockCard`, and Android `PrivacyLockPlugin.kt` (`FLAG_SECURE` + platform `BiometricPrompt` with `AtomicBoolean` single-answer guard, API 28/30 branching, `USE_BIOMETRIC` permission) with zero new Rust or Gradle dependencies.
+- **Android Native Print Plugin:** adds `PrintDocumentPlugin.kt` (`PrintManager` / `PrintDocumentAdapter`, `PrintJobNames.sanitize`, cancellation support) and `android_print.rs` (`validate_print_pdf` reusing `validate_share_path` + `.pdf` check, desktop stub), wired into `useOfficeSession.ts` (falling back to `openAnyFile`) and a Reader toolbar `Printer` button (`reader-print-button`).
+- **Android Home Screen Widget:** adds `OmniOfficeWidgetProvider.kt` (`AppWidgetProvider`), rounded dark widget layout/drawables (`widget_quick_actions.xml`, `widget_{bg,btn_bg}.xml`, `omnioffice_widget_info.xml`), EN/TR widget strings (`values{,-tr}/strings.xml`), and manifest receiver reusing existing `MainActivity.ACTION_SHORTCUT_*` intents (`AndroidV1020PluginsTest.kt`).
+- **Pure-Rust QR Code Ecosystem:** reuses `rxing` in `crates/pdfcore/src/qr.rs` (RGBA/PNG/SVG encode + image decode) and adds `qr_generate` / `qr_decode_image` IPC (`qr_cmd.rs`), `lan_sync.rs` `local_lan_ipv4()` + `hostIp`/`pairingQrPayload` with host QR display and client URI/image QR pairing (`lan-sync-card.tsx`, `lan-qr.ts`), `kind: "qr"` PDF verification QR watermarks with SHA-256 helper (`watermark.rs`, `Watermark.tsx`), and lazy `WriterQrDialog` in Writer's Insert tab.
+
+### Changed
+
+- **ACL & IPC Surface (`10.2.0`):** registered `privacy_lock_{status,configure,verify_pin,clear,biometric_unlock}` and `print_pdf_file` in `app_commands` (`app: 47 -> 53`, `typed: 45 -> 51`), and `qr_{generate,decode_image}` in `pdf_commands` (`pdf: 89 -> 91`, `TOTAL = 275`).
+- **Bundle Budget (`10.2.0`):** raised `TOTAL_BUDGET_KB` from `633` to `640 KB` gzip (`total` measured `637.3 KB`) for the lazy Privacy Lock overlay/card, `WriterQrDialog`, PDF QR watermark, and LAN pairing QR UI while keeping every per-route cap unchanged.
+- **Zero New Dependencies (`10.2.0`):** Privacy Lock, Android printing, home screen widget, and QR encoding/decoding use only platform Android/Rust APIs and crates already in `Cargo.lock` (`rxing`, `sha2`, `uuid`, `url`, `image`).
+
 ## [10.1.0] - 2026-12-25
 
 ### Added

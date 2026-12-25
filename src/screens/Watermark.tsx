@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { Image as ImageIcon, Stamp } from "lucide-react";
+import { Image as ImageIcon, QrCode, Stamp } from "lucide-react";
 import { pickDocumentToken } from "../lib/file-tokens";
 import { isAndroid, pickAndroidFiles } from "../lib/mobile";
-import { Card, Field, Segmented, Slider, Toggle } from "../components/ui";
+import { Button, Card, Field, Segmented, Slider, Toggle } from "../components/ui";
 import { DropZone, FileList, InfoStrip, OutputBar, ResultCard } from "../components/files";
 import { PageCanvas } from "../components/pages";
 import { OptionCard, Screen, TwoColumn } from "../components/layout";
 import { useT } from "../lib/i18n";
 import { useTool } from "../lib/useTool";
 import { watermarkPdf } from "../lib/api";
+import { call } from "../lib/typed-call";
 import { fileBaseName, parsePageList } from "../lib/format";
 import type { WatermarkOptions, WatermarkPosition } from "../lib/types";
 
@@ -78,6 +79,12 @@ export function Watermark({ initialFiles, dragging }: { initialFiles?: string[];
       .map((part) => part[0].toUpperCase() + part.slice(1))
       .join(" "),
   }));
+  const previewLabel =
+    options.kind === "text"
+      ? options.text
+      : options.kind === "qr"
+        ? `${t("watermark.qrMode")}: ${options.text || ""}`
+        : t("annotate.imageTool");
 
   return (
     <Screen
@@ -131,7 +138,7 @@ export function Watermark({ initialFiles, dragging }: { initialFiles?: string[];
                                 whiteSpace: "nowrap",
                               }}
                             >
-                              {options.kind === "text" ? options.text : t("annotate.imageTool")}
+                              {previewLabel}
                             </span>
                           ))}
                         </div>
@@ -161,7 +168,7 @@ export function Watermark({ initialFiles, dragging }: { initialFiles?: string[];
                               transform: `rotate(${-options.rotation_deg}deg)`,
                             }}
                           >
-                            {options.kind === "text" ? options.text : t("annotate.imageTool")}
+                            {previewLabel}
                           </span>
                         </div>
                       )
@@ -191,6 +198,7 @@ export function Watermark({ initialFiles, dragging }: { initialFiles?: string[];
                 options={[
                   { value: "text", label: t("annotate.textTool") },
                   { value: "image", label: t("annotate.imageTool") },
+                  { value: "qr", label: t("watermark.qrMode") },
                 ]}
               />
               {options.kind === "text" ? (
@@ -216,6 +224,46 @@ export function Watermark({ initialFiles, dragging }: { initialFiles?: string[];
                     onChange={(value) => patch({ bold: value })}
                     label={t("annotate.bold")}
                   />
+                </>
+              ) : options.kind === "qr" ? (
+                <>
+                  <Field label={t("watermark.qrPayload")}>
+                    <textarea
+                      className="textarea"
+                      rows={2}
+                      value={options.text}
+                      placeholder={t("watermark.qrPlaceholder")}
+                      onChange={(event) => patch({ text: event.target.value })}
+                      data-testid="watermark-qr-input"
+                    />
+                  </Field>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    type="button"
+                    disabled={!session.primary}
+                    onClick={() => {
+                      const path = session.primary?.path;
+                      if (!path) return;
+                      void call((c) => c.fileFingerprint(path))
+                        .then((fp) => {
+                          if (fp.sha256) patch({ text: `SHA256:${fp.sha256}` });
+                        })
+                        .catch(() => undefined);
+                    }}
+                    data-testid="watermark-qr-sha256"
+                  >
+                    <QrCode size={14} /> {t("watermark.qrUseSha256")}
+                  </Button>
+                  <Field label={t("watermark.qrSize")}>
+                    <Slider
+                      value={Math.round(options.image_scale * 100)}
+                      min={8}
+                      max={60}
+                      onChange={(value) => patch({ image_scale: value / 100 })}
+                      format={(value) => `${value}%`}
+                    />
+                  </Field>
                 </>
               ) : (
                 <>

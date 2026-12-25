@@ -18,4 +18,10 @@
     <string name="lan_share_channel_description">OmniOffice arka plandayken paylaşılan klasörün eşleşmiş cihazlara açık kalmasını sağlar.</string>
     <string name="lan_share_title">Yerel ağ paylaşımı açık</string>
     <string name="lan_share_text">Bu Wi-Fi\'daki eşleşmiş cihazlar paylaşılan klasörü açabilir</string>
+    <string name="widget_name">OmniOffice Hızlı İşlemler</string>
+    <string name="widget_description">Hızlıca tara, yeni belge oluştur, Arşivde ara veya son dosyaları aç.</string>
+    <string name="widget_scan">Tara</string>
+    <string name="widget_new">Yeni</string>
+    <string name="widget_vault">Arşiv</string>
+    <string name="widget_recent">Son</string>
 </resources>

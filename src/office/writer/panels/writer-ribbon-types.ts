@@ -43,6 +43,7 @@ export interface WriterRibbonActions {
   insertImageBlock: () => void;
   insertChartBlock?: () => void;
   insertEquationBlock?: () => void;
+  insertQrBlock?: () => void;
   openTableDialog: () => void;
   insertLink: () => void;
   openSymbols?: () => void;

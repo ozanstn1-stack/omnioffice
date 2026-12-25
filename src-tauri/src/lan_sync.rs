@@ -57,6 +57,8 @@ pub struct LanHostView {
     pub code: Option<String>,
     pub expires_in_secs: u64,
     pub attempts_left: u8,
+    pub host_ip: Option<String>,
+    pub pairing_qr_payload: Option<String>,
 }
 
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
@@ -248,6 +250,16 @@ fn peer_view(peer: &PairedPeer) -> LanPeerView {
     }
 }
 
+fn local_lan_ipv4() -> Option<String> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:80").ok()?;
+    let addr = socket.local_addr().ok()?;
+    match addr.ip() {
+        std::net::IpAddr::V4(ip) if !ip.is_unspecified() => Some(ip.to_string()),
+        _ => None,
+    }
+}
+
 fn status_of(app: &AppHandle) -> Result<LanStatusView, PdfError> {
     let directory = config_dir(app)?;
     let identity = store::identity(&directory)?;
@@ -259,12 +271,21 @@ fn status_of(app: &AppHandle) -> Result<LanStatusView, PdfError> {
             (host.port(), host.pairing_code(), host.pairing_attempts_left(), host.peers(), folder.clone())
         })
     });
-    let host_view = host_data.as_ref().map(|(port, code, attempts_left, _peers, folder)| LanHostView {
-        port: *port,
-        folder: folder.clone(),
-        code: code.clone(),
-        expires_in_secs: if code.is_some() { lan::PAIRING_TTL_SECS } else { 0 },
-        attempts_left: *attempts_left,
+    let host_view = host_data.as_ref().map(|(port, code, attempts_left, _peers, folder)| {
+        let host_ip = local_lan_ipv4();
+        let pairing_qr_payload = code
+            .as_deref()
+            .zip(host_ip.as_deref())
+            .map(|(pin, ip)| crate::qr_cmd::format_lan_pairing_uri(ip, *port, pin));
+        LanHostView {
+            port: *port,
+            folder: folder.clone(),
+            code: code.clone(),
+            expires_in_secs: if code.is_some() { lan::PAIRING_TTL_SECS } else { 0 },
+            attempts_left: *attempts_left,
+            host_ip,
+            pairing_qr_payload,
+        }
     });
     if let Some((_, _, _, host_peers, _)) = host_data.as_ref() {
         // A pairing that happened since the last call is persisted with it.

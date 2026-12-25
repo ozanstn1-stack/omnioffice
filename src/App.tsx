@@ -38,6 +38,7 @@ import { useAndroidPendingOpen } from "./lib/android-open-with";
 import { useReaderImmersive } from "./screens/reader/immersive";
 import { recordOpenWith } from "./lib/open-with-diagnostics";
 import { useWorkbench, type WorkbenchTab } from "./lib/workbench-store";
+import { usePrivacyLock } from "./lib/privacy-lock";
 
 type PageToolTab = PageToolsTab["tab"];
 
@@ -395,6 +396,26 @@ export default function App() {
   // failed or interrupted job can be re-run from its persisted payload even
   // when the originating screen is not mounted.
   useEffect(() => installJobRetryHandlers(), []);
+
+  // Privacy Lock: load lock status on start (applying Android FLAG_SECURE) and
+  // lock after the configured inactivity period or when returning to the app.
+  useEffect(() => {
+    void usePrivacyLock.getState().hydrate();
+    const bump = () => usePrivacyLock.getState().recordActivity();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") usePrivacyLock.getState().checkAutoLock();
+    };
+    window.addEventListener("pointerdown", bump, { passive: true });
+    window.addEventListener("keydown", bump, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
+    const interval = window.setInterval(() => usePrivacyLock.getState().checkAutoLock(), 30_000);
+    return () => {
+      window.removeEventListener("pointerdown", bump);
+      window.removeEventListener("keydown", bump);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(interval);
+    };
+  }, []);
 
   // Command platform: every screen is a command, alongside the global file,
   // palette, search and workbench actions.

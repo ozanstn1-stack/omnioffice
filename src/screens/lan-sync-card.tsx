@@ -10,12 +10,15 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { Copy, FolderOpen, Loader2, Radio, RefreshCw, Share2, ShieldCheck, Unlink } from "lucide-react";
+import { Copy, FolderOpen, Loader2, QrCode, Radio, RefreshCw, Share2, ShieldCheck, Unlink } from "lucide-react";
 import { Badge, Button, Card } from "../components/ui";
 import { LanSyncPlan } from "./lan-sync-plan";
+import { qrDecodeImage, qrGenerate } from "../lib/api";
 import { pickDirectoryToken, type FileToken } from "../lib/file-tokens";
 import { formatBytes } from "../lib/format";
 import { useT } from "../lib/i18n";
+import { parseLanPairingQr } from "../lib/lan-qr";
+import { pickFileBytes } from "../lib/mobile";
 import {
   lanApply,
   lanDiscover,
@@ -39,6 +42,8 @@ import {
   type LanTrashEntryView,
 } from "../lib/lan-sync";
 
+const QR_URI_EXAMPLE = "omnioffice://pair?ip=192.168.1.10&port=49152&code=123456";
+
 export function LanSyncCard() {
   const t = useT();
   const [status, setStatus] = useState<LanStatusView | null>(null);
@@ -49,6 +54,9 @@ export function LanSyncCard() {
   const [progress, setProgress] = useState<LanProgress | null>(null);
   const [pairTarget, setPairTarget] = useState<LanDeviceView | null>(null);
   const [code, setCode] = useState("");
+  const [hostQrPng, setHostQrPng] = useState<string | null>(null);
+  const [qrPairOpen, setQrPairOpen] = useState(false);
+  const [qrUriText, setQrUriText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -198,6 +206,51 @@ export function LanSyncCard() {
     if (hostCode) void navigator.clipboard?.writeText(hostCode);
   };
 
+  const toggleHostQr = () =>
+    run(async () => {
+      if (hostQrPng) {
+        setHostQrPng(null);
+        return;
+      }
+      const payload = status?.host?.pairingQrPayload;
+      if (!payload) return;
+      const result = await qrGenerate(payload, 220);
+      setHostQrPng(result.pngBase64);
+    });
+
+  const pairFromQrUri = (raw: string) =>
+    run(async () => {
+      const parsed = parseLanPairingQr(raw);
+      if (!parsed) throw new Error(t("lan.qrInvalid"));
+      setStatus(await lanPair(parsed.address, parsed.code));
+      setQrPairOpen(false);
+      setQrUriText("");
+      setDevices([]);
+    });
+
+  const pairFromQrImage = () =>
+    run(async () => {
+      const picked = await pickFileBytes({
+        name: "Images",
+        extensions: ["png", "jpg", "jpeg", "webp"],
+        mimeTypes: ["image/*"],
+      });
+      if (!picked) return;
+      let bin = "";
+      const chunk = 0x8000;
+      for (let i = 0; i < picked.bytes.length; i += chunk) {
+        bin += String.fromCharCode(...picked.bytes.subarray(i, i + chunk));
+      }
+      const decoded = await qrDecodeImage(btoa(bin));
+      if (!decoded) throw new Error(t("lan.qrNotFound"));
+      const parsed = parseLanPairingQr(decoded);
+      if (!parsed) throw new Error(t("lan.qrInvalid"));
+      setStatus(await lanPair(parsed.address, parsed.code));
+      setQrPairOpen(false);
+      setQrUriText("");
+      setDevices([]);
+    });
+
   const host = status?.host ?? null;
   const hostPeers = (status?.peers ?? []).filter((peer) => peer.hostSide);
   const clientPeers = (status?.peers ?? []).filter((peer) => !peer.hostSide);
@@ -254,10 +307,32 @@ export function LanSyncCard() {
                 <Button size="sm" disabled={busy} onClick={() => void openPairing()}>
                   {t("lan.newCode")}
                 </Button>
+                {host.pairingQrPayload ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => void toggleHostQr()}
+                    data-testid="lan-show-qr"
+                  >
+                    <QrCode size={13} /> {t("lan.showQr")}
+                  </Button>
+                ) : null}
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => void stopHosting()}>
                   {t("lan.stopSharing")}
                 </Button>
               </div>
+              {hostQrPng ? (
+                <div className="flex flex-col items-center gap-1 p-2 rounded bg-white self-start">
+                  <img
+                    src={`data:image/png;base64,${hostQrPng}`}
+                    alt={t("lan.qrAlt")}
+                    width={160}
+                    height={160}
+                    data-testid="lan-host-qr-img"
+                  />
+                </div>
+              ) : null}
               <p className="text-xs muted">
                 {t("lan.folderLabel")}: {folder?.name ?? t("lan.folderUnknown")}
               </p>
@@ -309,10 +384,44 @@ export function LanSyncCard() {
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void discover()}>
               {busy ? <Loader2 size={13} className="animate-spin" /> : null} {t("lan.discover")}
             </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setQrPairOpen((prev) => !prev)}
+              data-testid="lan-pair-qr"
+            >
+              <QrCode size={13} /> {t("lan.pairWithQr")}
+            </Button>
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void pickFolder()}>
               <FolderOpen size={13} /> {t("lan.localFolder")}
             </Button>
           </div>
+          {qrPairOpen ? (
+            <div className="flex flex-col gap-2 p-2 rounded border border-border/40">
+              <p className="text-xs muted">{t("lan.pairQrHint")}</p>
+              <input
+                className="input"
+                placeholder={QR_URI_EXAMPLE}
+                value={qrUriText}
+                onChange={(event) => setQrUriText(event.target.value)}
+                data-testid="lan-pair-qr-input"
+              />
+              <div className="flex items-center gap-2 flex-wrap">
+                <Button
+                  size="sm"
+                  disabled={busy || !qrUriText.trim()}
+                  onClick={() => void pairFromQrUri(qrUriText)}
+                  data-testid="lan-pair-qr-submit"
+                >
+                  {t("lan.pair")}
+                </Button>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void pairFromQrImage()}>
+                  {t("lan.pickQrImage")}
+                </Button>
+              </div>
+            </div>
+          ) : null}
           <p className="text-xs muted">{folder ? folder.name : t("lan.pickFolderHint")}</p>
           {devices.length ? (
             <ul className="flex flex-col gap-1 text-sm">
