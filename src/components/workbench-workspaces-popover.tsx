@@ -11,13 +11,7 @@ import {
   type SavedWorkspace,
 } from "../lib/workbench-workspaces";
 
-export function WorkspacesPopover({
-  onApply,
-  onClose,
-}: {
-  onApply: (tab: WorkbenchTab) => void;
-  onClose: () => void;
-}) {
+export function WorkspacesPopover({ onApply, onClose }: { onApply: (tab: WorkbenchTab) => void; onClose: () => void }) {
   const t = useT();
   const [saved, setSaved] = useState<SavedWorkspace[]>(() => loadSavedWorkspaces());
   const [name, setName] = useState("");
@@ -87,12 +81,7 @@ export function WorkspacesPopover({
 
       <div className="flex flex-col gap-1">
         {BUILTIN_WORKSPACES.map((ws) => (
-          <button
-            key={ws.id}
-            type="button"
-            className="btn btn-soft btn-sm justify-start"
-            onClick={() => apply(ws)}
-          >
+          <button key={ws.id} type="button" className="btn btn-soft btn-sm justify-start" onClick={() => apply(ws)}>
             {t(ws.name)}
           </button>
         ))}

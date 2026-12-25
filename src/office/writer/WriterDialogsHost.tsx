@@ -1,6 +1,14 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { useT } from "../../lib/i18n";
-import type { Block, CitationEntry, CitationStyle, FieldRef, ImageData, SectionProps, TextDocument } from "../../lib/office-types";
+import type {
+  Block,
+  CitationEntry,
+  CitationStyle,
+  FieldRef,
+  ImageData,
+  SectionProps,
+  TextDocument,
+} from "../../lib/office-types";
 import type { AiEditResult } from "../../lib/types";
 import { Dialog } from "../office-ui";
 import { ImageOptions, WatermarkOptions } from "./objects";

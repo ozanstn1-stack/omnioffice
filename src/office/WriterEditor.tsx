@@ -40,13 +40,7 @@ import {
 } from "../lib/office-types";
 import { useTablePicker } from "./office-ui";
 import { useEditorShortcuts, useOfficeSession } from "./useOfficeSession";
-import {
-  acceptAll,
-  nextRevision,
-  rejectAll,
-  revisionList,
-  trackRunChanges,
-} from "./writer/revisions";
+import { acceptAll, nextRevision, rejectAll, revisionList, trackRunChanges } from "./writer/revisions";
 import {
   emptyHistory,
   record as recordHistory,

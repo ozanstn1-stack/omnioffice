@@ -1,12 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { KeyRound, RotateCcw } from "lucide-react";
 import { Badge, Button, Card, Kbd } from "./ui";
-import {
-  commandKeybinding,
-  formatKeyEventChord,
-  listCommands,
-  setKeybindingOverrides,
-} from "../lib/commands";
+import { commandKeybinding, formatKeyEventChord, listCommands, setKeybindingOverrides } from "../lib/commands";
 import { useT } from "../lib/i18n";
 import { useSettings } from "../lib/store";
 
@@ -91,8 +86,7 @@ export function ShortcutsEditorCard() {
       <div className="flex flex-col gap-1.5" style={{ maxHeight: 260, overflowY: "auto" }}>
         {commands.slice(0, 60).map((cmd) => {
           const effective = commandKeybinding(cmd.id);
-          const conflict =
-            Boolean(effective) && (chordOwners.get(effective!.trim().toLowerCase())?.length ?? 0) > 1;
+          const conflict = Boolean(effective) && (chordOwners.get(effective!.trim().toLowerCase())?.length ?? 0) > 1;
           const isOverridden = Object.prototype.hasOwnProperty.call(currentOverrides, cmd.id);
           return (
             <div

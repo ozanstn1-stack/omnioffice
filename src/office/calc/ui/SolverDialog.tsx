@@ -117,10 +117,7 @@ export function SolverDialog({
               type="button"
               className="btn btn-sm btn-soft"
               onClick={() =>
-                setVariables((prev) => [
-                  ...prev,
-                  { id: `v${Date.now()}${prev.length}`, address: "", min: "", max: "" },
-                ])
+                setVariables((prev) => [...prev, { id: `v${Date.now()}${prev.length}`, address: "", min: "", max: "" }])
               }
             >
               <Plus size={12} /> {t("calc.solver.addVariable")}
@@ -134,7 +131,9 @@ export function SolverDialog({
                 aria-label={t("calc.solver.variableCell")}
                 value={v.address}
                 onChange={(e) =>
-                  setVariables((prev) => prev.map((item, i) => (i === idx ? { ...item, address: e.target.value } : item)))
+                  setVariables((prev) =>
+                    prev.map((item, i) => (i === idx ? { ...item, address: e.target.value } : item)),
+                  )
                 }
               />
               <input
@@ -192,7 +191,9 @@ export function SolverDialog({
                 aria-label={t("calc.solver.constraintCell")}
                 value={c.cell}
                 onChange={(e) =>
-                  setConstraints((prev) => prev.map((item, i) => (i === idx ? { ...item, cell: e.target.value } : item)))
+                  setConstraints((prev) =>
+                    prev.map((item, i) => (i === idx ? { ...item, cell: e.target.value } : item)),
+                  )
                 }
               />
               <select

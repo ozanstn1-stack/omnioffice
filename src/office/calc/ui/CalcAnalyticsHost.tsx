@@ -101,8 +101,7 @@ export function CalcAnalyticsDialogs({
               return { converged: false, value: NaN, achieved: NaN, iterations: 0, error: "invalid_cell" };
             }
             const currentCell = sheet.cells[changingCell];
-            const initialValue =
-              currentCell?.value?.kind === "number" ? Number(currentCell.value.value) : 0;
+            const initialValue = currentCell?.value?.kind === "number" ? Number(currentCell.value.value) : 0;
             return solveGoalSeek({
               initialValue: Number.isFinite(initialValue) ? initialValue : 0,
               targetValue,

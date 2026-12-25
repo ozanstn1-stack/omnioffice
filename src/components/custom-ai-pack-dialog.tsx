@@ -39,9 +39,7 @@ export function CustomAiPackDialog({
       }}
     >
       <div className="palette p-5 flex flex-col gap-3" role="dialog" aria-modal="true" style={{ maxWidth: 520 }}>
-        <h3 className="font-semibold">
-          {initial ? t("aiPacks.custom.edit") : t("aiPacks.custom.new")}
-        </h3>
+        <h3 className="font-semibold">{initial ? t("aiPacks.custom.edit") : t("aiPacks.custom.new")}</h3>
         <input
           className="input input-sm"
           value={title}

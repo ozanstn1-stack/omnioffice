@@ -1,5 +1,1 @@
-OmniOffice 11.0.0:
-- Writer: native OOXML OMML & ODF MathML equation round-trip + APA/IEEE/MLA Citations & Bibliography with BibTeX export.
-- Calc: Multi-variable bounded Solver, Pivot to Chart, Page Break Preview, and 8 new functions (301 total).
-- Impress: Slide Sorter 2.0 quick actions & zoom + offline standalone HTML5 deck export.
-- Workbench Workspaces, customizable keyboard shortcuts, AI Packs 2.0 (2 new + custom JSON packs), and Chrome Extension 2.0.
+11.0.0: Writer 11.0 (OMML/MathML Equations & Citations): adds pure-Rust LaTeX ↔ OOXML <m:oMathPara> / ODF <math:math> round-trip conversion (crates/officecore/src/{math_xml,math_xml_read}.rs) wired into DOCX/ODT readers and writers (including body-level m:oMathPara and draw:object sub-document formulas), plus APA/IEEE/MLA Citations & Bibliography management (citations.rs, src/office/writer/citations.ts, lazy WriterCitationDialog.tsx, live citation: field resolution, and BibTeX export).…

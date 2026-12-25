@@ -96,10 +96,20 @@ export function WriterCitationDialog({
               </option>
             ))}
           </select>
-          <button type="button" className="btn btn-soft btn-sm" onClick={onUpdateBibliography} disabled={citations.length === 0}>
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            onClick={onUpdateBibliography}
+            disabled={citations.length === 0}
+          >
             <BookMarked size={14} /> {t("writer.citationBibliography")}
           </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={downloadBibtex} disabled={citations.length === 0}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={downloadBibtex}
+            disabled={citations.length === 0}
+          >
             <Download size={14} /> {t("writer.citationBibtex")}
           </button>
         </div>
@@ -191,11 +201,7 @@ export function WriterCitationDialog({
                       {entry.venue ? ` · ${entry.venue}` : ""}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-soft btn-sm"
-                    onClick={() => onInsertCitation(entry, marker)}
-                  >
+                  <button type="button" className="btn btn-soft btn-sm" onClick={() => onInsertCitation(entry, marker)}>
                     {t("writer.citationInsert")}
                   </button>
                   <button

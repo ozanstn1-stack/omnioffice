@@ -38,9 +38,7 @@ export function validateCustomAiPack(raw: unknown): CustomAiPack | null {
   const obj = raw as Partial<CustomAiPack>;
   if (typeof obj.title !== "string" || !obj.title.trim()) return null;
   if (typeof obj.prompt !== "string" || obj.prompt.trim().length < 5) return null;
-  const fields = Array.isArray(obj.fields)
-    ? obj.fields.map(validField).filter((f): f is FieldSpec => f !== null)
-    : [];
+  const fields = Array.isArray(obj.fields) ? obj.fields.map(validField).filter((f): f is FieldSpec => f !== null) : [];
   if (fields.length === 0) return null;
   const id =
     typeof obj.id === "string" && obj.id.trim().startsWith("custom-")

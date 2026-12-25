@@ -44,10 +44,7 @@ export function SlideSorterView({
 
   return (
     <div className="flex flex-col flex-1 min-h-0" data-testid="slide-sorter-view">
-      <div
-        className="flex items-center gap-3 px-4 py-2 text-xs"
-        style={{ borderBottom: "1px solid var(--border)" }}
-      >
+      <div className="flex items-center gap-3 px-4 py-2 text-xs" style={{ borderBottom: "1px solid var(--border)" }}>
         <span className="font-semibold">
           {deck.slides.length} {t("impress.slides")}
           {hiddenCount > 0 ? ` · ${hiddenCount} ${t("impress.hiddenSlide")}` : ""}

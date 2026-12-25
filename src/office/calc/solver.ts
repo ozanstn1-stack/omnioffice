@@ -197,9 +197,7 @@ export function runSolver(request: SolverRequest): SolverResult {
 
     if (nextLoss < baseLoss - 1e-12) {
       // Pattern extrapolation move
-      const extrapolated = next.map((val, i) =>
-        clamp(val + (val - current[i]!), variables[i]!.min, variables[i]!.max),
-      );
+      const extrapolated = next.map((val, i) => clamp(val + (val - current[i]!), variables[i]!.min, variables[i]!.max));
       const extrapLoss = lossAt(extrapolated, penaltyWeight);
       current = extrapLoss < nextLoss ? extrapolated : next;
       if (constraints.length > 0 && violationOf(constraints, current) > 1e-4 && penaltyWeight < 1e7) {
@@ -226,7 +224,8 @@ export function runSolver(request: SolverRequest): SolverResult {
   const finalObj = evaluateObjective(current);
   const maxViolation = constraints.length > 0 ? violationOf(constraints, current) : 0;
   const constraintsSatisfied = maxViolation <= 1e-3;
-  const targetHit = goal !== "value" || Math.abs(finalObj - targetValue) <= Math.max(1e-3, Math.abs(targetValue) * 1e-3);
+  const targetHit =
+    goal !== "value" || Math.abs(finalObj - targetValue) <= Math.max(1e-3, Math.abs(targetValue) * 1e-3);
   return {
     converged: Number.isFinite(finalObj) && constraintsSatisfied && targetHit,
     objective: finalObj,

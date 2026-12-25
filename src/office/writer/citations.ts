@@ -92,13 +92,11 @@ export function upsertBibliographyBlocks(
             props: { ...defaultParaProps(), style: "Heading1" },
             runs: [{ ...emptyRun(headingLabel), bold: true }],
           },
-          ...citations.map(
-            (entry, idx): Block => ({
-              type: "paragraph",
-              props: { ...defaultParaProps(), indentLeftPt: 24, firstLinePt: -24, spaceAfterPt: 4 },
-              runs: [emptyRun(formatBibliographyLine(entry, idx + 1, style))],
-            }),
-          ),
+          ...citations.map((entry, idx): Block => ({
+            type: "paragraph",
+            props: { ...defaultParaProps(), indentLeftPt: 24, firstLinePt: -24, spaceAfterPt: 4 },
+            runs: [emptyRun(formatBibliographyLine(entry, idx + 1, style))],
+          })),
         ];
 
   if (existingIdx >= 0) {

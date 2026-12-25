@@ -420,11 +420,7 @@ export function CalcRibbon({
               onClick={actions.toggleGridlines}
             />
             {actions.togglePageBreaks ? (
-              <ToolButton
-                label={t("calc.pageBreaks")}
-                onClick={actions.togglePageBreaks}
-                active={showPageBreaks}
-              />
+              <ToolButton label={t("calc.pageBreaks")} onClick={actions.togglePageBreaks} active={showPageBreaks} />
             ) : null}
           </RibbonGroup>
           <RibbonGroup label={t("calc.showHide")}>

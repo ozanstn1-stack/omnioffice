@@ -193,19 +193,13 @@ export function WorkbenchTopBar({
             openSplit(split, []);
           }}
         />
-        <IconButton
-          label={t("workbench.workspaces")}
-          onClick={() => setWorkspacesOpen((open) => !open)}
-        >
+        <IconButton label={t("workbench.workspaces")} onClick={() => setWorkspacesOpen((open) => !open)}>
           <LayoutGrid size={15} />
         </IconButton>
       </div>
       {workspacesOpen ? (
         <Suspense fallback={null}>
-          <WorkspacesPopover
-            onApply={(tab) => onActivateTab(tab)}
-            onClose={() => setWorkspacesOpen(false)}
-          />
+          <WorkspacesPopover onApply={(tab) => onActivateTab(tab)} onClose={() => setWorkspacesOpen(false)} />
         </Suspense>
       ) : null}
 
