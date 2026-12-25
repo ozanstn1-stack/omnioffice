@@ -35,7 +35,7 @@ use crate::progress::{CancelToken, ProgressCallback, ProgressReporter};
 /// `true`; the user turns off only what they intentionally want to keep.
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct SanitizeOptions {
     /// Removes `/JavaScript` name trees and every `/JS` / `/JavaScript` key.
     pub remove_javascript: bool,

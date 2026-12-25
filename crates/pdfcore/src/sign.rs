@@ -1395,6 +1395,46 @@ pub fn sign_pdf_with_timestamp(
     sign_pdf_inner(input, cert_der, &signer_cert, chain_der, &backend, options, timestamp)
 }
 
+/// Builds a detached CMS/PKCS#7 `SignedData` signature over arbitrary payload
+/// bytes (e.g. UYAP `.udf` `content.xml`), reusing the same PKCS#12/key path
+/// and optional RFC 3161 timestamp provider as PDF signing.
+pub fn sign_detached_cms(
+    payload: &[u8],
+    cert_der: &[u8],
+    key_pkcs8_der: &[u8],
+    chain_der: &[Vec<u8>],
+    timestamp: Option<&TimestampProvider<'_>>,
+) -> PdfResult<Vec<u8>> {
+    let signer_cert = Certificate::from_der(cert_der)
+        .map_err(|err| PdfError::InvalidInput(format!("invalid signing certificate: {err}")))?;
+    let key = parse_signing_key(key_pkcs8_der)?;
+    if !key_matches_certificate(&signer_cert, &key) {
+        return Err(PdfError::InvalidInput("the private key does not belong to the signing certificate".into()));
+    }
+    let digest = Sha256::digest(payload).to_vec();
+    let moment = signing_moment_now()?;
+    let backend = SignerBackend::Key(&key);
+    build_detached_cms(&digest, &moment, cert_der, &signer_cert, chain_der, &backend, timestamp)
+}
+
+/// Builds a detached CMS/PKCS#7 `SignedData` signature over arbitrary payload
+/// bytes using an external/hardware digest signer (e.g. Windows CNG / smartcard).
+pub fn sign_detached_cms_with_signer(
+    payload: &[u8],
+    cert_der: &[u8],
+    chain_der: &[Vec<u8>],
+    algorithm: SignerAlgorithm,
+    signer: &DigestSigner<'_>,
+    timestamp: Option<&TimestampProvider<'_>>,
+) -> PdfResult<Vec<u8>> {
+    let signer_cert = Certificate::from_der(cert_der)
+        .map_err(|err| PdfError::InvalidInput(format!("invalid signing certificate: {err}")))?;
+    let digest = Sha256::digest(payload).to_vec();
+    let moment = signing_moment_now()?;
+    let backend = SignerBackend::External(algorithm, signer);
+    build_detached_cms(&digest, &moment, cert_der, &signer_cert, chain_der, &backend, timestamp)
+}
+
 fn sign_pdf_inner(
     input: &[u8],
     cert_der: &[u8],

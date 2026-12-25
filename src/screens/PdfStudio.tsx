@@ -60,7 +60,7 @@ import {
   type SignResult,
   type TextRunInfo,
 } from "../lib/api";
-import { SignaturesPanel } from "./studio/SignaturesPanel";
+const SignaturesPanel = lazy(() => import("./studio/SignaturesPanel").then((m) => ({ default: m.SignaturesPanel })));
 import { FormBuilderPanel } from "./studio/FormBuilderPanel";
 const PdfAttachmentsPanel = lazy(() =>
   import("./studio/PdfAttachmentsPanel").then((m) => ({ default: m.PdfAttachmentsPanel })),
@@ -1189,41 +1189,43 @@ export function PdfStudio({ initialFiles, dragging }: { initialFiles?: string[];
       ) : null}
 
       {tab === "signatures" ? (
-        <SignaturesPanel
-          input={input}
-          windows={windows}
-          verifying={verifying}
-          archiving={archiving}
-          signing={signing}
-          ltvReport={ltvReport}
-          signReport={signReport}
-          certificates={certificates}
-          certIndex={certIndex}
-          setCertIndex={setCertIndex}
-          pfxPath={pfxPath}
-          setPfxPath={setPfxPath}
-          pfxName={pfxName}
-          pfxPassword={pfxPassword}
-          setPfxPassword={setPfxPassword}
-          shownPage={shownPage}
-          setPage={setPage}
-          reason={reason}
-          setReason={setReason}
-          location={location}
-          setLocation={setLocation}
-          signerName={signerName}
-          setSignerName={setSignerName}
-          appearance={appearance}
-          setAppearance={setAppearance}
-          tsaUrl={tsaUrl}
-          setTsaUrl={setTsaUrl}
-          lastResult={lastResult}
-          verifySignatures={verifySignatures}
-          archiveValidationData={archiveValidationData}
-          loadCertificates={loadCertificates}
-          choosePfx={choosePfx}
-          signDocument={signDocument}
-        />
+        <Suspense fallback={null}>
+          <SignaturesPanel
+            input={input}
+            windows={windows}
+            verifying={verifying}
+            archiving={archiving}
+            signing={signing}
+            ltvReport={ltvReport}
+            signReport={signReport}
+            certificates={certificates}
+            certIndex={certIndex}
+            setCertIndex={setCertIndex}
+            pfxPath={pfxPath}
+            setPfxPath={setPfxPath}
+            pfxName={pfxName}
+            pfxPassword={pfxPassword}
+            setPfxPassword={setPfxPassword}
+            shownPage={shownPage}
+            setPage={setPage}
+            reason={reason}
+            setReason={setReason}
+            location={location}
+            setLocation={setLocation}
+            signerName={signerName}
+            setSignerName={setSignerName}
+            appearance={appearance}
+            setAppearance={setAppearance}
+            tsaUrl={tsaUrl}
+            setTsaUrl={setTsaUrl}
+            lastResult={lastResult}
+            verifySignatures={verifySignatures}
+            archiveValidationData={archiveValidationData}
+            loadCertificates={loadCertificates}
+            choosePfx={choosePfx}
+            signDocument={signDocument}
+          />
+        </Suspense>
       ) : null}
 
       {tab === "textruns" ? (

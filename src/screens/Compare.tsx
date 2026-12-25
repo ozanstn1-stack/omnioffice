@@ -1,11 +1,17 @@
 import { useMemo, useState } from "react";
-import { Columns2, FileDiff, Images } from "lucide-react";
+import { appCacheDir, join } from "@tauri-apps/api/path";
+import { Columns2, Download, FileDiff, Images } from "lucide-react";
 import { Badge, Card, Field, Segmented, Slider, Spinner, Toggle } from "../components/ui";
 import { DropZone, FileList, OutputBar } from "../components/files";
 import { OptionCard, Screen, TwoColumn } from "../components/layout";
+import { uid } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { useTool } from "../lib/useTool";
-import { comparePdfs, toAppError } from "../lib/api";
+import { comparePdfs, exportCompareReport, toAppError } from "../lib/api";
+import { pickSaveToken } from "../lib/file-tokens";
+import { isAndroid, pickAndroidSaveTarget, publishOutputs } from "../lib/mobile";
+import { reportError, useToasts } from "../lib/store";
+import { call } from "../lib/typed-call";
 import { OfficeCompare } from "../components/office-compare";
 import type { CompareOptions, CompareReport, TextDifference } from "../lib/types";
 
@@ -26,6 +32,7 @@ function statusTone(kind: TextDifference["kind"]): "ok" | "warn" | "danger" {
 
 export function Compare({ initialFiles, dragging }: { initialFiles?: string[]; dragging: boolean }) {
   const t = useT();
+  const pushToast = useToasts((state) => state.push);
   // Two documents, so this tool takes multiple files and treats them as an
   // ordered pair rather than a batch.
   const session = useTool({
@@ -41,6 +48,7 @@ export function Compare({ initialFiles, dragging }: { initialFiles?: string[]; d
   const [view, setView] = useState<"text" | "visual">("text");
   const [mode, setMode] = useState<"pdf" | "office">("pdf");
   const [passwords, setPasswords] = useState<Record<number, string>>({});
+  const [exporting, setExporting] = useState(false);
 
   const patch = (values: Partial<CompareOptions>) => {
     setOptions((previous) => ({ ...previous, ...values }));
@@ -50,6 +58,49 @@ export function Compare({ initialFiles, dragging }: { initialFiles?: string[]; d
   const left = session.files[0]?.path ?? "";
   const right = session.files[1]?.path ?? "";
   const ready = Boolean(left && right);
+
+  const exportReport = async (format: "pdf" | "markdown") => {
+    if (!report) return;
+    const leftName = session.files[0]?.name ?? "original.pdf";
+    const rightName = session.files[1]?.name ?? "modified.pdf";
+    const base = leftName.replace(/\.pdf$/i, "") || "compare";
+    const ext = format === "pdf" ? "pdf" : "md";
+    const suggested = `${base}_diff.${ext}`;
+    const mime = format === "pdf" ? "application/pdf" : "text/markdown";
+    if (isAndroid()) {
+      const androidTarget = await pickAndroidSaveTarget(suggested, mime).catch(() => null);
+      if (!androidTarget) return;
+      setExporting(true);
+      try {
+        const dir = await join(await appCacheDir(), "compare-export");
+        await call((c) => c.ensureDir(dir));
+        const output = await join(dir, `${uid("compare")}.${ext}`);
+        await exportCompareReport({ report, leftName, rightName, format, output });
+        const failures = await publishOutputs([output], { file: androidTarget });
+        if (failures.length) {
+          pushToast({ kind: "error", title: t("errors.title"), detail: failures[0].error });
+        } else {
+          pushToast({ kind: "success", title: t("compare.exportDone"), detail: androidTarget.name });
+        }
+      } catch (err) {
+        reportError(err, t);
+      } finally {
+        setExporting(false);
+      }
+      return;
+    }
+    const saved = await pickSaveToken(suggested, [ext]).catch(() => null);
+    if (!saved) return;
+    setExporting(true);
+    try {
+      const path = await exportCompareReport({ report, leftName, rightName, format, output: saved.token });
+      pushToast({ kind: "success", title: t("compare.exportDone"), detail: path });
+    } catch (err) {
+      reportError(err, t);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const run = async () => {
     if (!ready) return;
@@ -135,21 +186,43 @@ export function Compare({ initialFiles, dragging }: { initialFiles?: string[]; d
 
             {report ? (
               <Card className="p-4 flex flex-col gap-3">
-                <div className="flex items-center gap-2 flex-wrap">
-                  {report.identical ? (
-                    <Badge tone="ok">{t("compare.identical")}</Badge>
-                  ) : (
-                    <Badge tone="warn">{t("compare.different")}</Badge>
-                  )}
-                  <span className="text-xs muted">
-                    {report.leftPages} / {report.rightPages} {t("compare.pages")}
-                  </span>
-                  {summary ? (
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {report.identical ? (
+                      <Badge tone="ok">{t("compare.identical")}</Badge>
+                    ) : (
+                      <Badge tone="warn">{t("compare.different")}</Badge>
+                    )}
                     <span className="text-xs muted">
-                      {summary.changed} {t("compare.changed")} · {summary.added} {t("common.added")} · {summary.removed}{" "}
-                      {t("common.removed")}
+                      {report.leftPages} / {report.rightPages} {t("compare.pages")}
                     </span>
-                  ) : null}
+                    {summary ? (
+                      <span className="text-xs muted">
+                        {summary.changed} {t("compare.changed")} · {summary.added} {t("common.added")} ·{" "}
+                        {summary.removed} {t("common.removed")}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      className="btn btn-soft btn-sm"
+                      data-testid="compare-export-pdf"
+                      disabled={exporting}
+                      onClick={() => void exportReport("pdf")}
+                    >
+                      <Download size={13} /> {t("compare.exportPdf")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-soft btn-sm"
+                      data-testid="compare-export-md"
+                      disabled={exporting}
+                      onClick={() => void exportReport("markdown")}
+                    >
+                      <Download size={13} /> {t("compare.exportMd")}
+                    </button>
+                  </div>
                 </div>
                 {report.warnings.length ? (
                   <ul className="text-xs muted flex flex-col gap-1">

@@ -7,6 +7,7 @@ import type {
   AnnotationEditItem,
   BatesOptions,
   CompareOptions,
+  CompareReport,
   CompressOptions,
   CropItem,
   EditableAnnotation,
@@ -568,6 +569,14 @@ export const comparePdfs = (
     (c, r) => c.comparePdfs(r),
   );
 
+export const exportCompareReport = (payload: {
+  report: CompareReport;
+  leftName: string;
+  rightName: string;
+  format: "pdf" | "markdown";
+  output: string;
+}) => call((c) => c.pdfExportCompareReport(payload));
+
 export const inspectDocument = (path: string, password?: string) =>
   call((c) => c.inspectDocument(path, password || null));
 
@@ -733,6 +742,26 @@ export const pdfSign = (payload: {
       payload.pfxPassword ?? null,
       payload.certIndex ?? null,
       payload.options,
+      payload.tsaUrl ?? null,
+    ),
+  );
+
+/** Signs a UYAP `.udf` package (`content.xml` -> detached `sign.sgn`). */
+export const udfSign = (payload: {
+  input: string;
+  output: string;
+  pfxPath?: string | null;
+  pfxPassword?: string | null;
+  certIndex?: number | null;
+  tsaUrl?: string | null;
+}) =>
+  call((c) =>
+    c.udfSign(
+      payload.input,
+      payload.output,
+      payload.pfxPath ?? null,
+      payload.pfxPassword ?? null,
+      payload.certIndex ?? null,
       payload.tsaUrl ?? null,
     ),
   );

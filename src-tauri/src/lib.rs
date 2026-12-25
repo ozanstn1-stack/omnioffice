@@ -18,9 +18,11 @@ mod android_update;
 #[cfg(any(target_os = "android", test))]
 mod background_work;
 pub mod cli;
+mod cli_exec;
 #[cfg(test)]
 mod command_acl;
 mod commands;
+mod compare_export;
 mod concurrency;
 mod crash_log;
 mod diagnostics;
@@ -482,6 +484,7 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             commands::stamp_pdf,
             commands::nup_pdf,
             commands::compare_pdfs,
+            compare_export::pdf_export_compare_report,
             commands::inspect_document,
             signatures::signature_save,
             signatures::signature_list,
@@ -498,6 +501,7 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             recipes::watched_folder_status,
             sign::pdf_archive_validation_data,
             sign::pdf_sign,
+            sign::udf_sign,
             sign::pdf_verify_signatures,
             sign::pdf_verify_signatures_online,
             sign::pdf_list_signing_certificates,

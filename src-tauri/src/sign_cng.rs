@@ -113,6 +113,73 @@ pub mod win {
         ecdsa_raw_to_der(&raw)
     }
 
+    unsafe fn with_cng_signer<T>(
+        index: usize,
+        f: impl FnOnce(&[u8], SignerAlgorithm, &sign::DigestSigner<'_>) -> PdfResult<T>,
+    ) -> PdfResult<(T, Vec<u8>)> {
+        let store_name: Vec<u16> = "MY\0".encode_utf16().collect();
+        let store = CertOpenSystemStoreW(None, windows::core::PCWSTR(store_name.as_ptr()))
+            .map_err(|e| PdfError::Internal(format!("could not open Windows MY store: {e}")))?;
+        let mut prev: Option<*const CERT_CONTEXT> = None;
+        let mut current = 0usize;
+        let mut found: *const CERT_CONTEXT = std::ptr::null();
+        loop {
+            let cand = CertEnumCertificatesInStore(store, prev);
+            if cand.is_null() {
+                break;
+            }
+            if current == index {
+                found = cand;
+                break;
+            }
+            prev = Some(cand);
+            current += 1;
+        }
+        if found.is_null() {
+            let _ = CertCloseStore(Some(store), 0);
+            return Err(PdfError::InvalidInput("certificate no longer exists in Windows store".into()));
+        }
+        let cert_der = std::slice::from_raw_parts((*found).pbCertEncoded, (*found).cbCertEncoded as usize).to_vec();
+        let alg = detect_algorithm(&cert_der)?;
+
+        let mut handle = HCRYPTPROV_OR_NCRYPT_KEY_HANDLE(0);
+        let mut key_spec = CERT_KEY_SPEC(0);
+        let mut must_free = BOOL(0);
+        let acquired = CryptAcquireCertificatePrivateKey(
+            found,
+            CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG | CRYPT_ACQUIRE_SILENT_FLAG,
+            None,
+            &mut handle,
+            Some(&mut key_spec),
+            Some(&mut must_free),
+        )
+        .or_else(|_| {
+            CryptAcquireCertificatePrivateKey(
+                found,
+                CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG,
+                None,
+                &mut handle,
+                Some(&mut key_spec),
+                Some(&mut must_free),
+            )
+        });
+
+        let _ = CertFreeCertificateContext(Some(found));
+        let _ = CertCloseStore(Some(store), 0);
+
+        acquired
+            .map_err(|e| PdfError::Unsupported(format!("could not acquire CNG smartcard/non-exportable key ({e})")))?;
+        if key_spec != CERT_NCRYPT_KEY_SPEC {
+            return Err(PdfError::Unsupported(
+                "certificate uses a non-exportable legacy CSP key; use a CNG/KSP provider or PFX".into(),
+            ));
+        }
+        let guard = NcryptGuard { handle: NCRYPT_KEY_HANDLE(handle.0), must_free: must_free.as_bool() };
+        let signer = |digest: &[u8]| sign_digest(guard.handle, digest, alg);
+        let result = f(&cert_der, alg, &signer)?;
+        Ok((result, cert_der))
+    }
+
     /// Signs `pdf` directly through Windows CNG without exporting private key material.
     /// Attempts silent acquisition first, then falls back to interactive PIN UI.
     pub fn sign_pdf_with_store_index(
@@ -122,68 +189,23 @@ pub mod win {
         timestamp: Option<&TimestampProvider<'_>>,
     ) -> PdfResult<(Vec<u8>, Vec<u8>)> {
         unsafe {
-            let store_name: Vec<u16> = "MY\0".encode_utf16().collect();
-            let store = CertOpenSystemStoreW(None, windows::core::PCWSTR(store_name.as_ptr()))
-                .map_err(|e| PdfError::Internal(format!("could not open Windows MY store: {e}")))?;
-            let mut prev: Option<*const CERT_CONTEXT> = None;
-            let mut current = 0usize;
-            let mut found: *const CERT_CONTEXT = std::ptr::null();
-            loop {
-                let cand = CertEnumCertificatesInStore(store, prev);
-                if cand.is_null() {
-                    break;
-                }
-                if current == index {
-                    found = cand;
-                    break;
-                }
-                prev = Some(cand);
-                current += 1;
-            }
-            if found.is_null() {
-                let _ = CertCloseStore(Some(store), 0);
-                return Err(PdfError::InvalidInput("certificate no longer exists in Windows store".into()));
-            }
-            let cert_der = std::slice::from_raw_parts((*found).pbCertEncoded, (*found).cbCertEncoded as usize).to_vec();
-            let alg = detect_algorithm(&cert_der)?;
+            with_cng_signer(index, |cert_der, alg, signer| {
+                sign::sign_pdf_with_signer(pdf, cert_der, &[], alg, signer, options, timestamp)
+            })
+        }
+    }
 
-            let mut handle = HCRYPTPROV_OR_NCRYPT_KEY_HANDLE(0);
-            let mut key_spec = CERT_KEY_SPEC(0);
-            let mut must_free = BOOL(0);
-            let acquired = CryptAcquireCertificatePrivateKey(
-                found,
-                CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG | CRYPT_ACQUIRE_SILENT_FLAG,
-                None,
-                &mut handle,
-                Some(&mut key_spec),
-                Some(&mut must_free),
-            )
-            .or_else(|_| {
-                CryptAcquireCertificatePrivateKey(
-                    found,
-                    CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG,
-                    None,
-                    &mut handle,
-                    Some(&mut key_spec),
-                    Some(&mut must_free),
-                )
-            });
-
-            let _ = CertFreeCertificateContext(Some(found));
-            let _ = CertCloseStore(Some(store), 0);
-
-            acquired.map_err(|e| {
-                PdfError::Unsupported(format!("could not acquire CNG smartcard/non-exportable key ({e})"))
-            })?;
-            if key_spec != CERT_NCRYPT_KEY_SPEC {
-                return Err(PdfError::Unsupported(
-                    "certificate uses a non-exportable legacy CSP key; use a CNG/KSP provider or PFX".into(),
-                ));
-            }
-            let guard = NcryptGuard { handle: NCRYPT_KEY_HANDLE(handle.0), must_free: must_free.as_bool() };
-            let signer = |digest: &[u8]| sign_digest(guard.handle, digest, alg);
-            let signed = sign::sign_pdf_with_signer(pdf, &cert_der, &[], alg, &signer, options, timestamp)?;
-            Ok((signed, cert_der))
+    /// Signs an arbitrary detached CMS payload (e.g. UYAP `.udf` `content.xml`)
+    /// directly through Windows CNG without exporting private key material.
+    pub fn sign_detached_cms_with_store_index(
+        index: usize,
+        payload: &[u8],
+        timestamp: Option<&TimestampProvider<'_>>,
+    ) -> PdfResult<(Vec<u8>, Vec<u8>)> {
+        unsafe {
+            with_cng_signer(index, |cert_der, alg, signer| {
+                sign::sign_detached_cms_with_signer(payload, cert_der, &[], alg, signer, timestamp)
+            })
         }
     }
 }

@@ -199,7 +199,15 @@ const TrustStoreDrawer = lazy(() =>
   import("./security/TrustStoreDrawer").then((m) => ({ default: m.TrustStoreDrawer })),
 );
 
-export function VerifyScreen({ initialFiles = [], dragging = false }: { initialFiles?: string[]; dragging?: boolean }) {
+export function VerifyScreen({
+  initialFiles = [],
+  dragging = false,
+  onOpenStudio,
+}: {
+  initialFiles?: string[];
+  dragging?: boolean;
+  onOpenStudio?: () => void;
+}) {
   const t = useT();
   const session = useTool({ suffix: "_verified", accept: "signed", loadInfo: false, initialPaths: initialFiles });
   const onlineEnabled = useSettings((state) => state.settings.onlineRevocationCheck);
@@ -352,6 +360,16 @@ export function VerifyScreen({ initialFiles = [], dragging = false }: { initialF
           {!busy && report ? (
             <>
               <VerdictCard report={report} />
+              {onOpenStudio && report.signatures.length === 0 && /\.udf$/i.test(session.primary?.name ?? "") ? (
+                <Card>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="muted small">{t("verify.unsignedUdfSignHint")}</span>
+                    <Button size="sm" variant="primary" onClick={onOpenStudio}>
+                      {t("verify.unsignedUdfSignButton")}
+                    </Button>
+                  </div>
+                </Card>
+              ) : null}
               {report.warnings.length ? (
                 <Card>
                   <strong>{t("verify.warnings")}</strong>

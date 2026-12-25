@@ -25,7 +25,13 @@ import {
 
 /** The step palette; each adds with sensible defaults that can be edited later. */
 const STEP_TEMPLATES: { kind: RecipeStep["kind"]; build: () => RecipeStep }[] = [
+  { kind: "convertToPdf", build: () => ({ kind: "convertToPdf" }) },
   { kind: "compress", build: () => ({ kind: "compress", options: {} }) },
+  {
+    kind: "watermark",
+    build: () => ({ kind: "watermark", options: { kind: "text", text: "TASLAK", opacity: 0.25 } }),
+  },
+  { kind: "sanitize", build: () => ({ kind: "sanitize", options: {} }) },
   {
     kind: "stamp",
     build: () => ({
@@ -39,6 +45,56 @@ const STEP_TEMPLATES: { kind: RecipeStep["kind"]; build: () => RecipeStep }[] = 
     build: () => ({ kind: "ocr", options: { languages: ["tur", "eng"], preprocess: { contrast: true } } }),
   },
   { kind: "redact", build: () => ({ kind: "redact", options: {} }) },
+  { kind: "kvkkAutoRedact", build: () => ({ kind: "kvkkAutoRedact", options: {} }) },
+  { kind: "protect", build: () => ({ kind: "protect", options: { user_password: "", owner_password: "" } }) },
+];
+
+const PRESET_RECIPES: { key: string; nameKey: string; steps: () => RecipeStep[] }[] = [
+  {
+    key: "uyap",
+    nameKey: "recipes.presetUyap",
+    steps: () => [
+      { kind: "convertToPdf" },
+      { kind: "compress", options: {} },
+      { kind: "sanitize", options: {} },
+      { kind: "pdfa", level: "pdfa2b" },
+    ],
+  },
+  {
+    key: "kvkk",
+    nameKey: "recipes.presetKvkk",
+    steps: () => [{ kind: "convertToPdf" }, { kind: "kvkkAutoRedact", options: {} }, { kind: "sanitize", options: {} }],
+  },
+  {
+    key: "archive",
+    nameKey: "recipes.presetArchive",
+    steps: () => [
+      { kind: "ocr", options: { languages: ["tur", "eng"], preprocess: { contrast: true } } },
+      { kind: "pdfa", level: "pdfa2b" },
+      {
+        kind: "stamp",
+        headerFooter: { headerCenter: "Sayfa {page}", fontSizePt: 10, color: "#111111", marginPt: 24 },
+      },
+    ],
+  },
+];
+
+const OFFICE_RECIPE_EXTS = [
+  "pdf",
+  "docx",
+  "xlsx",
+  "pptx",
+  "odt",
+  "ods",
+  "odp",
+  "udf",
+  "rtf",
+  "md",
+  "txt",
+  "png",
+  "jpg",
+  "jpeg",
+  "webp",
 ];
 
 function stepLabel(step: RecipeStep) {
@@ -48,10 +104,11 @@ function stepLabel(step: RecipeStep) {
 /**
  * Chainable batch recipes and a watched folder.
  *
- * A recipe is an ordered list of steps run over one PDF (compress, stamp,
- * PDF/A, OCR, redact). Steps start from sensible defaults; the detailed options
- * live in the dedicated tools. The watched folder runs the chosen recipe over
- * new files in a folder.
+ * A recipe is an ordered list of steps run over one PDF or Office document
+ * (convertToPdf, compress, watermark, sanitize, stamp, PDF/A, OCR, redact,
+ * kvkkAutoRedact, protect). Steps start from sensible defaults; the detailed
+ * options live in the dedicated tools. The watched folder runs the chosen
+ * recipe over new files in a folder.
  */
 export function Recipes() {
   const t = useT();
@@ -126,8 +183,35 @@ export function Recipes() {
     }
   };
 
+  const exportRecipe = (recipe: Recipe) => {
+    const blob = new Blob([JSON.stringify(recipe, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${recipe.id || "recipe"}.omnioffice-recipe.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importRecipe = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as Partial<Recipe>;
+      if (!parsed.name?.trim() || !Array.isArray(parsed.steps) || parsed.steps.length === 0) {
+        notify("error", t("recipes.importInvalid"));
+        return;
+      }
+      setName(parsed.name.trim());
+      setSteps(parsed.steps as RecipeStep[]);
+      notify("success", t("recipes.importLoaded"), parsed.name.trim());
+    } catch {
+      notify("error", t("recipes.importInvalid"));
+    }
+  };
+
   const run = async (recipe: Recipe) => {
-    const picked = await pickDocumentToken(["pdf"]).catch(() => null);
+    const hasConvert = (recipe.steps ?? []).some((step) => step.kind === "convertToPdf");
+    const picked = await pickDocumentToken(hasConvert ? OFFICE_RECIPE_EXTS : ["pdf"]).catch(() => null);
     if (!picked) return;
     const output = await pickSaveToken("islenmis.pdf", ["pdf"]).catch(() => null);
     if (!output) return;
@@ -211,6 +295,22 @@ export function Recipes() {
               placeholder={t("recipes.namePlaceholder")}
             />
           </Field>
+          <div className="flex flex-wrap gap-1.5" data-testid="recipe-presets">
+            {PRESET_RECIPES.map((preset) => (
+              <Button
+                key={preset.key}
+                size="sm"
+                variant="ghost"
+                data-testid={`recipe-preset-${preset.key}`}
+                onClick={() => {
+                  setName(t(preset.nameKey));
+                  setSteps(preset.steps());
+                }}
+              >
+                {t(preset.nameKey)}
+              </Button>
+            ))}
+          </div>
           <div className="flex flex-wrap gap-1">
             {STEP_TEMPLATES.map((template) => (
               <Button
@@ -219,7 +319,7 @@ export function Recipes() {
                 variant="ghost"
                 onClick={() => setSteps((current) => [...current, template.build()])}
               >
-                <ListPlus size={14} /> {template.kind}
+                <ListPlus size={14} /> {t(`recipes.step.${template.kind}`)}
               </Button>
             ))}
           </div>
@@ -237,10 +337,23 @@ export function Recipes() {
           ) : (
             <p className="muted text-sm">{t("recipes.noSteps")}</p>
           )}
-          <div>
+          <div className="flex flex-wrap gap-2 items-center">
             <Button size="sm" variant="primary" onClick={() => void save()}>
               <Save size={14} /> {t("recipes.saveRecipe")}
             </Button>
+            <label className="btn btn-soft btn-sm cursor-pointer">
+              {t("recipes.importJson")}
+              <input
+                type="file"
+                accept=".json,application/json"
+                data-testid="recipe-import-input"
+                style={{ display: "none" }}
+                onChange={(event) => {
+                  void importRecipe(event.target.files?.[0]);
+                  event.currentTarget.value = "";
+                }}
+              />
+            </label>
           </div>
         </Card>
 
@@ -255,6 +368,9 @@ export function Recipes() {
                 <span className="text-xs muted">{(recipe.steps ?? []).map(stepLabel).join(" → ")}</span>
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(recipe)}>
                   <Play size={13} /> {t("recipes.run")}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => exportRecipe(recipe)}>
+                  {t("recipes.exportJson")}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => void remove(recipe)}>
                   <Trash2 size={13} />

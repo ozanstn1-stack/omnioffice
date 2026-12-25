@@ -259,4 +259,23 @@ mod tests {
         assert!(!info.digest_matches);
         assert!(info.modified_after_signing);
     }
+
+    #[test]
+    fn sign_detached_cms_public_api_roundtrips_and_detects_tampering() {
+        let (ca_der, leaf_der, leaf_key_der) = test_ca_and_leaf();
+        let content = b"<template><elements><paragraph>Imza Testi</paragraph></elements></template>";
+        let cms =
+            crate::sign::sign_detached_cms(content, &leaf_der, &leaf_key_der, std::slice::from_ref(&ca_der), None)
+                .expect("sign detached cms");
+        let verified =
+            verify_cms_signature(content, &cms, "UYAP sign.sgn", "UYAP.CAdES", std::slice::from_ref(&ca_der));
+        assert!(verified.digest_matches);
+        assert!(verified.signature_valid);
+        assert_eq!(verified.trust, "trusted");
+
+        let tampered =
+            verify_cms_signature(b"<template>changed</template>", &cms, "UYAP sign.sgn", "UYAP.CAdES", &[ca_der]);
+        assert!(!tampered.digest_matches);
+        assert!(tampered.modified_after_signing);
+    }
 }

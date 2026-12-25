@@ -6,6 +6,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [10.1.0] - 2026-12-25
+
+### Added
+
+- **UYAP `.udf` e-İmza Signing:** adds detached CMS/PKCS#7 signing APIs (`pdfcore::sign::sign_detached_cms`, `sign_detached_cms_with_signer`), Windows CNG smartcard fallback (`sign_cng::win::sign_detached_cms_with_store_index`), archive re-packaging (`udf_sign::{extract_udf_content_xml,embed_udf_signature,sign_udf_with_key}`), IPC command `udf_sign` with PKCS#12, Windows MY store, optional RFC 3161 TSA, atomic write, and post-sign verification, plus the UYAP `.udf` signing card in lazy `SignaturesPanel` and a Verify shortcut for unsigned `.udf` files.
+- **Smart PDF Split 2.0:** adds `SplitMode::MaxSizeBytes` (doubling probe + binary search packing with UYAP 5 MB, e-Devlet 10 MB, and Email 20 MB presets) and `SplitMode::ByBookmarks` (`/Outlines` depth 1 or 2 with sanitized `{stem}_{idx:02}_{slug}.pdf` output names) in `pdfcore::{pages,organize}` and `Split.tsx`.
+- **Recipes 2.0 & Watched Office/KVKK:** adds `ConvertToPdf`, `Watermark`, `Sanitize`, `Protect`, and `KvkkAutoRedact` recipe steps (`src-tauri/src/recipes.rs`), extends watched folders to Office documents & images when `ConvertToPdf` is present (outputting `<stem>.pdf`), and adds one-click UYAP/KVKK/Archive presets plus JSON import/export in `Recipes.tsx`.
+- **Desktop CLI 2.0:** expands `OmniOffice.exe --cli` (`src-tauri/src/{cli,cli_exec}.rs`) with `convert`, `split` (`--ranges`/`--every`/`--max-mb`/`--bookmarks [--level]`), `pdfa` (`--level 1b|2b|3b`), `verify` (`.pdf`/`.udf` with `--json` and non-zero exit on invalid/tampered signatures), `sanitize`, `watermark` (`--text`/`--opacity`), `recipe` (`--recipe`), and `info` (`--json`), while preserving `merge`, `compress`, and `ocr`.
+- **PDF Compare Report Export:** adds `pdfcore::compare::format_compare_report_markdown`, `src-tauri/src/compare_export.rs` (`pdf_export_compare_report` building Redline PDF via `officecore::layout::document_to_pdf` or Markdown), and PDF/Markdown export buttons in `Compare.tsx`.
+
+### Changed
+
+- **ACL & IPC Surface (`10.1.0`):** registered `udf_sign` and `pdf_export_compare_report` in `pdf_commands` (`TOTAL = 267`, `pdf: 87 -> 89`).
+- **PdfStudio Chunk Slimming (`10.1.0`):** lazy-loads `SignaturesPanel` inside `React.Suspense` to keep `PdfStudio` well under the 12 KB gzip budget.
+- **Bundle Budget (`10.1.0`):** raised `TOTAL_BUDGET_KB` from `630` to `633 KB` gzip (`total` measured `630.2 KB`) for the new UYAP `.udf` signing, Smart Split, Recipes 2.0, and Compare export UI while keeping every per-route cap unchanged.
+- **Compatibility Matrix (`10.1.0`):** updated UDF `signature` note in `compat_writer.rs` to cover both verification and signing (`SupportLevel::Partial`).
+
 ## [10.0.0] - 2026-12-22
 
 ### Added

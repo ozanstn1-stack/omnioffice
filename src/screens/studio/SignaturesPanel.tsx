@@ -1,6 +1,20 @@
-import { BadgeCheck, PenLine, RefreshCw, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { appCacheDir, join } from "@tauri-apps/api/path";
+import { BadgeCheck, FileSignature, PenLine, RefreshCw, ShieldCheck } from "lucide-react";
+import { fileBaseName, uid } from "../../lib/format";
 import { useT } from "../../lib/i18n";
-import type { LtvReport, SignatureInfo, SignatureReport, SigningCertificateSummary, SignResult } from "../../lib/api";
+import {
+  udfSign,
+  type LtvReport,
+  type SignatureInfo,
+  type SignatureReport,
+  type SigningCertificateSummary,
+  type SignResult,
+} from "../../lib/api";
+import { pickDocumentToken, pickSaveToken } from "../../lib/file-tokens";
+import { isAndroid, pickAndroidFilesWithMime, pickAndroidSaveTarget, publishOutputs } from "../../lib/mobile";
+import { reportError, useToasts } from "../../lib/store";
+import { call } from "../../lib/typed-call";
 import { Badge, Card, Field, Toggle } from "../../components/ui";
 import { RevocationStatus } from "../../components/revocation-status";
 
@@ -83,6 +97,81 @@ export function SignaturesPanel(props: SignaturesPanelProps) {
     choosePfx,
     signDocument,
   } = props;
+  const pushToast = useToasts((state) => state.push);
+  const [udfSigning, setUdfSigning] = useState(false);
+  const [udfResult, setUdfResult] = useState<SignResult | null>(null);
+
+  const signUdfDocument = async () => {
+    if (!pfxPath && certIndex === null) return;
+    let inputPath: string | null = null;
+    let inputName = "belge.udf";
+    if (isAndroid()) {
+      const pickedPaths = await pickAndroidFilesWithMime(
+        ["application/x-udf", "application/zip", "application/octet-stream", "*/*"],
+        false,
+      ).catch(() => []);
+      inputPath = pickedPaths[0] ?? null;
+      if (inputPath) inputName = fileBaseName(inputPath);
+    } else {
+      const picked = await pickDocumentToken(["udf"]).catch(() => null);
+      if (picked) {
+        inputPath = picked.token;
+        inputName = picked.name;
+      }
+    }
+    if (!inputPath) return;
+    const baseName = inputName.replace(/\.udf$/i, "") || "belge";
+    const suggested = `${baseName}_imzali.udf`;
+    if (isAndroid()) {
+      const androidTarget = await pickAndroidSaveTarget(suggested, "application/octet-stream").catch(() => null);
+      if (!androidTarget) return;
+      setUdfSigning(true);
+      try {
+        const dir = await join(await appCacheDir(), "udf-sign");
+        await call((c) => c.ensureDir(dir));
+        const tempPath = await join(dir, `${uid("udf")}.udf`);
+        const result = await udfSign({
+          input: inputPath,
+          output: tempPath,
+          pfxPath,
+          pfxPassword: pfxPassword || null,
+          certIndex,
+          tsaUrl: tsaUrl.trim() || null,
+        });
+        const failures = await publishOutputs([tempPath], { file: androidTarget });
+        if (failures.length) {
+          pushToast({ kind: "error", title: t("errors.title"), detail: failures[0].error });
+        } else {
+          setUdfResult(result);
+          pushToast({ kind: "success", title: t("studio.udfSignDone"), detail: androidTarget.name });
+        }
+      } catch (error) {
+        reportError(error, t);
+      } finally {
+        setUdfSigning(false);
+      }
+      return;
+    }
+    const saved = await pickSaveToken(suggested, ["udf"]).catch(() => null);
+    if (!saved) return;
+    setUdfSigning(true);
+    try {
+      const result = await udfSign({
+        input: inputPath,
+        output: saved.token,
+        pfxPath,
+        pfxPassword: pfxPassword || null,
+        certIndex,
+        tsaUrl: tsaUrl.trim() || null,
+      });
+      setUdfResult(result);
+      pushToast({ kind: "success", title: t("studio.udfSignDone"), detail: result.output });
+    } catch (error) {
+      reportError(error, t);
+    } finally {
+      setUdfSigning(false);
+    }
+  };
 
   return (
     <>
@@ -307,6 +396,36 @@ export function SignaturesPanel(props: SignaturesPanelProps) {
                 {lastResult.signature.timestamp
                   ? t("studio.timestampPresent", { time: lastResult.signature.timestamp })
                   : t("studio.timestampNone")}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      </Card>
+
+      <Card>
+        <strong>{t("studio.udfSignTitle")}</strong>
+        <p className="muted small">{t("studio.udfSignHint")}</p>
+        <div className="stack" style={{ marginTop: 10 }}>
+          <button
+            type="button"
+            className="btn btn-soft"
+            data-testid="udf-sign-button"
+            disabled={udfSigning || signing || verifying || (!pfxPath && certIndex === null)}
+            onClick={() => void signUdfDocument()}
+          >
+            <FileSignature size={14} /> {udfSigning ? t("common.working") : t("studio.udfSignAction")}
+          </button>
+          {udfResult ? (
+            <div className="stack" data-testid="udf-sign-result">
+              <Badge tone={udfResult.signature.signatureValid && udfResult.signature.digestMatches ? "ok" : "danger"}>
+                <BadgeCheck size={12} />{" "}
+                {udfResult.signature.signatureValid && udfResult.signature.digestMatches
+                  ? t("studio.signatureValid")
+                  : t("studio.signatureInvalid")}
+              </Badge>
+              <p className="muted small">{udfResult.output}</p>
+              <p className="muted small">
+                {t("studio.signer")}: {udfResult.signature.signer.subject || "?"}
               </p>
             </div>
           ) : null}

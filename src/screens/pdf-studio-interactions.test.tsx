@@ -207,7 +207,7 @@ describe("PdfStudio interactions", () => {
     const user = await renderStudio();
 
     await user.click(screen.getByRole("button", { name: "Signatures" }));
-    await user.click(screen.getByRole("button", { name: "Verify signatures" }));
+    await user.click(await screen.findByRole("button", { name: "Verify signatures" }));
 
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("pdf_verify_signatures", { path: "C:/docs/a.pdf" }));
     expect(await screen.findByText(/CN=Ayşe Signer/)).toBeInTheDocument();

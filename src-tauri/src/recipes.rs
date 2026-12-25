@@ -47,7 +47,34 @@ pub enum RecipeStep {
         areas: Vec<pdfcore::redact::RedactionArea>,
         options: pdfcore::redact::RedactionOptions,
     },
+    /// Converts Office documents (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`,
+    /// `.udf`, `.rtf`, `.txt`, `.md`, `.html`) or images into a PDF before later steps.
+    /// Existing `.pdf` inputs pass through unchanged.
+    ConvertToPdf,
+    Watermark {
+        options: pdfcore::watermark::WatermarkOptions,
+    },
+    Sanitize {
+        #[serde(default)]
+        options: pdfcore::sanitize::SanitizeOptions,
+    },
+    Protect {
+        options: pdfcore::security::ProtectOptions,
+    },
+    /// Detects Turkish PII (TCKN, IBAN, phone, email) across all pages and redacts it.
+    KvkkAutoRedact {
+        #[serde(default)]
+        options: pdfcore::redact::RedactionOptions,
+    },
 }
+
+/// File extensions accepted by a watched folder whose recipe starts with `ConvertToPdf`.
+pub const WATCH_OFFICE_EXTS: &[&str] = &[
+    "pdf", "docx", "docm", "odt", "rtf", "txt", "md", "html", "htm", "udf", "xlsx", "ods", "csv", "pptx", "odp", "png",
+    "jpg", "jpeg", "webp", "bmp", "tif", "tiff",
+];
+
+const WATCH_IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"];
 
 impl RecipeStep {
     /// The step's stable name, used in the applied list and the UI.
@@ -58,8 +85,87 @@ impl RecipeStep {
             Self::Pdfa { .. } => "pdfa",
             Self::Ocr { .. } => "ocr",
             Self::Redact { .. } => "redact",
+            Self::ConvertToPdf => "convertToPdf",
+            Self::Watermark { .. } => "watermark",
+            Self::Sanitize { .. } => "sanitize",
+            Self::Protect { .. } => "protect",
+            Self::KvkkAutoRedact { .. } => "kvkkAutoRedact",
         }
     }
+}
+
+fn convert_input_to_pdf(
+    input: &Path,
+    output: &Path,
+    progress: &ProgressCallback,
+    cancel: &CancelToken,
+) -> PdfResult<()> {
+    let ext = input.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if ext == "pdf" {
+        let bytes = std::fs::read(input).map_err(PdfError::from_io)?;
+        return crate::commands::write_atomic(output, &bytes);
+    }
+    if WATCH_IMAGE_EXTS.contains(&ext.as_str()) {
+        let item = pdfcore::images::ImageItem { path: input.to_string_lossy().to_string(), rotation_delta: 0 };
+        pdfcore::images::images_to_pdf(
+            &[item],
+            &pdfcore::images::ImageToPdfOptions::default(),
+            output,
+            OverwritePolicy::Replace,
+            progress,
+            cancel,
+        )?;
+        return Ok(());
+    }
+    crate::office::convert(input, output, &crate::office::ConvertOptions::default())
+        .map_err(|err| PdfError::ProcessingFailed(err.message))?;
+    Ok(())
+}
+
+/// Converts detected sensitive text matches into redaction areas (pure helper).
+pub fn redaction_areas_from_matches(
+    matches: &[pdfcore::redact::RedactionMatch],
+) -> Vec<pdfcore::redact::RedactionArea> {
+    matches
+        .iter()
+        .map(|m| pdfcore::redact::RedactionArea {
+            page: m.page,
+            left: m.left,
+            bottom: m.bottom,
+            right: m.right,
+            top: m.top,
+        })
+        .collect()
+}
+
+fn kvkk_auto_redact_pdf(
+    input: &Path,
+    output: &Path,
+    password: Option<&str>,
+    options: &pdfcore::redact::RedactionOptions,
+    progress: &ProgressCallback,
+    cancel: &CancelToken,
+) -> PdfResult<()> {
+    let info = pdfcore::info::pdf_info(input, password)?;
+    let pages: Vec<u32> = (1..=info.page_count).collect();
+    if pages.is_empty() {
+        let bytes = std::fs::read(input).map_err(PdfError::from_io)?;
+        return crate::commands::write_atomic(output, &bytes);
+    }
+    let (chars_map, _) =
+        pdfcore::textbox::page_chars(input, password, &pages, info.page_count.max(1), cancel, &|_, _| {})?;
+    let mut all_matches = Vec::new();
+    for page_chars in chars_map.values() {
+        cancel.check()?;
+        all_matches.extend(pdfcore::redact::detect_sensitive(page_chars));
+    }
+    let areas = redaction_areas_from_matches(&all_matches);
+    if areas.is_empty() {
+        let bytes = std::fs::read(input).map_err(PdfError::from_io)?;
+        return crate::commands::write_atomic(output, &bytes);
+    }
+    pdfcore::redact::redact_pdf(input, output, &areas, options, OverwritePolicy::Replace, password, progress, cancel)?;
+    Ok(())
 }
 
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
@@ -119,6 +225,21 @@ pub fn run_recipe(
             }
             RecipeStep::Redact { areas, options } => {
                 pdfcore::redact::redact_pdf(&current, &next, areas, options, policy, password, progress, cancel)?;
+            }
+            RecipeStep::ConvertToPdf => {
+                convert_input_to_pdf(&current, &next, progress, cancel)?;
+            }
+            RecipeStep::Watermark { options } => {
+                pdfcore::watermark::add_watermark(&current, &next, options, policy, password, progress, cancel)?;
+            }
+            RecipeStep::Sanitize { options } => {
+                pdfcore::sanitize::sanitize_pdf(&current, &next, options, progress, cancel)?;
+            }
+            RecipeStep::Protect { options } => {
+                pdfcore::security::protect_pdf(&current, &next, options, policy, password)?;
+            }
+            RecipeStep::KvkkAutoRedact { options } => {
+                kvkk_auto_redact_pdf(&current, &next, password, options, progress, cancel)?;
             }
         }
         applied.push(step.label().to_string());
@@ -286,16 +407,28 @@ pub fn scan_once(
     if folders_overlap(folder, output_dir) {
         return Vec::new();
     }
+    let has_convert = recipe.steps.iter().any(|step| matches!(step, RecipeStep::ConvertToPdf));
     let mut results = Vec::new();
     let Ok(read) = std::fs::read_dir(folder) else { return results };
     let silent = |_| ();
     for entry in read.flatten() {
         let path = entry.path();
-        if !path.is_file() || path.extension().and_then(|ext| ext.to_str()) != Some("pdf") {
+        if !path.is_file() {
+            continue;
+        }
+        let ext = path.extension().and_then(|ext| ext.to_str()).unwrap_or("").to_ascii_lowercase();
+        let accepted = if has_convert { WATCH_OFFICE_EXTS.contains(&ext.as_str()) } else { ext == "pdf" };
+        if !accepted {
             continue;
         }
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else { continue };
-        let output = output_dir.join(name);
+        let out_name = if has_convert && ext != "pdf" {
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
+            format!("{stem}.pdf")
+        } else {
+            name.to_string()
+        };
+        let output = output_dir.join(out_name);
         if !seen.insert(name.to_string()) || output.exists() {
             continue;
         }
@@ -656,5 +789,68 @@ mod tests {
         let mut fresh_seen = HashSet::new();
         let results = scan_once(&folder, &output_dir, &recipe, None, &mut fresh_seen);
         assert!(results.is_empty(), "files already in output_dir must be skipped even with fresh seen set");
+    }
+
+    #[test]
+    fn recipe_v10_convert_watermark_and_sanitize_chain_runs_without_engines() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("note.txt");
+        std::fs::write(&input, "Merhaba OmniOffice\nIkinci satir.").unwrap();
+        let output = dir.path().join("out.pdf");
+        let recipe = Recipe {
+            id: "v10-chain".into(),
+            name: "Convert watermark sanitize".into(),
+            steps: vec![
+                RecipeStep::ConvertToPdf,
+                RecipeStep::Watermark {
+                    options: pdfcore::watermark::WatermarkOptions { text: "TASLAK".into(), ..Default::default() },
+                },
+                RecipeStep::Sanitize { options: pdfcore::sanitize::SanitizeOptions::default() },
+            ],
+        };
+        let applied = run_recipe(&input, &output, &recipe, None, &|_| (), &CancelToken::new()).unwrap();
+        assert_eq!(applied, vec!["convertToPdf".to_string(), "watermark".to_string(), "sanitize".to_string()]);
+        let bytes = std::fs::read(&output).unwrap();
+        assert!(bytes.starts_with(b"%PDF-"), "expected valid PDF output");
+    }
+
+    #[test]
+    fn watched_folder_with_convert_step_processes_office_documents_to_pdf() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("inbox");
+        let output_dir = dir.path().join("done");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("rapor.txt"), "Dilekce icerigi").unwrap();
+        let recipe =
+            Recipe { id: "watch-office".into(), name: "Office to PDF".into(), steps: vec![RecipeStep::ConvertToPdf] };
+        let mut seen = HashSet::new();
+        let first = scan_once(&folder, &output_dir, &recipe, None, &mut seen);
+        assert_eq!(first.len(), 1);
+        assert!(first[0].ok, "{}", first[0].detail);
+        let produced = output_dir.join("rapor.pdf");
+        assert!(produced.exists(), "expected converted PDF named rapor.pdf");
+        assert!(std::fs::read(&produced).unwrap().starts_with(b"%PDF-"));
+        let second = scan_once(&folder, &output_dir, &recipe, None, &mut seen);
+        assert!(second.is_empty(), "second scan must skip already converted file");
+    }
+
+    #[test]
+    fn redaction_areas_from_matches_maps_coordinates_cleanly() {
+        let matches = vec![pdfcore::redact::RedactionMatch {
+            page: 2,
+            text: "12345678901".into(),
+            left: 10.5,
+            bottom: 20.0,
+            right: 120.25,
+            top: 34.75,
+            kind: "tckn".into(),
+        }];
+        let areas = redaction_areas_from_matches(&matches);
+        assert_eq!(areas.len(), 1);
+        assert_eq!(areas[0].page, 2);
+        assert!((areas[0].left - 10.5).abs() < 1e-9);
+        assert!((areas[0].bottom - 20.0).abs() < 1e-9);
+        assert!((areas[0].right - 120.25).abs() < 1e-9);
+        assert!((areas[0].top - 34.75).abs() < 1e-9);
     }
 }

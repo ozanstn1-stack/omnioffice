@@ -283,7 +283,9 @@ export type SplitMode =
   | { mode: "ranges"; ranges: string[] }
   | { mode: "every_n"; n: number }
   | { mode: "individual" }
-  | { mode: "at_pages"; pages: number[] };
+  | { mode: "at_pages"; pages: number[] }
+  | { mode: "max_size_bytes"; max_bytes: number }
+  | { mode: "by_bookmarks"; max_level?: number };
 
 export interface Settings {
   theme: "dark" | "light" | "system" | "midnight" | "paper";
