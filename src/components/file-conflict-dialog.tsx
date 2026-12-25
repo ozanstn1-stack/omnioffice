@@ -13,22 +13,11 @@
  * `useFileConflictPrompt` is a promise-based prompt like `useDataLossPrompt`;
  * `FileConflictDialogHost` is mounted once by the office workspace.
  */
-import { create } from "zustand";
 import { Button, Modal } from "./ui";
 import { useT } from "../lib/i18n";
+import { useFileConflictPrompt, type ConflictChoice, type ConflictDetails } from "../lib/prompt-stores";
 
-export type ConflictChoice = "reload" | "saveAs" | "cancel";
-
-export interface ConflictDetails {
-  /** File name shown to the user. */
-  name: string;
-  /** SHA-256 (short) of the file when it was opened/saved. */
-  openedHash: string;
-  /** SHA-256 (short) of the file now on disk. */
-  currentHash: string;
-  /** true when the file was deleted outside the app. */
-  missing: boolean;
-}
+export { useFileConflictPrompt, type ConflictChoice, type ConflictDetails };
 
 export function FileConflictDialog({
   details,
@@ -80,29 +69,6 @@ export function FileConflictDialog({
     </Modal>
   );
 }
-
-interface FileConflictPromptState {
-  request: { details: ConflictDetails; resolve: (choice: ConflictChoice) => void } | null;
-  ask: (details: ConflictDetails) => Promise<ConflictChoice>;
-  answer: (choice: ConflictChoice) => void;
-}
-
-export const useFileConflictPrompt = create<FileConflictPromptState>((set, get) => ({
-  request: null,
-  ask: (details) =>
-    new Promise<ConflictChoice>((resolve) => {
-      const previous = get().request;
-      if (previous) previous.resolve("cancel");
-      set({ request: { details, resolve } });
-    }),
-  answer: (choice) => {
-    const current = get().request;
-    if (current) {
-      current.resolve(choice);
-      set({ request: null });
-    }
-  },
-}));
 
 /** Mount once (office workspace); renders the open question, if any. */
 export function FileConflictDialogHost() {

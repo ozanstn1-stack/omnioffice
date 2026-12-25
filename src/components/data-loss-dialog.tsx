@@ -11,12 +11,12 @@
  * workspace, so the save flows in `useOfficeSession` can await an answer
  * without rendering UI themselves.
  */
-import { create } from "zustand";
 import { Badge, Button, Modal } from "./ui";
 import { compatibilitySummary, countLosses, lossRowFlags, YesNo, type CompatibilityReport } from "./compatibility";
 import { useT } from "../lib/i18n";
+import { useDataLossPrompt, type DataLossChoice } from "../lib/prompt-stores";
 
-export type DataLossChoice = "continue" | "cancel" | "oswk";
+export { useDataLossPrompt, type DataLossChoice };
 
 export function DataLossDialog({
   target,
@@ -105,32 +105,6 @@ export function DataLossDialog({
     </Modal>
   );
 }
-
-interface DataLossPromptState {
-  request: { target: string; report: CompatibilityReport; resolve: (choice: DataLossChoice) => void } | null;
-  ask: (target: string, report: CompatibilityReport) => Promise<DataLossChoice>;
-  answer: (choice: DataLossChoice) => void;
-}
-
-export const useDataLossPrompt = create<DataLossPromptState>((set, get) => ({
-  request: null,
-  ask: (target, report) =>
-    new Promise<DataLossChoice>((resolve) => {
-      // The save flows gate on their `busy` flag, so at most one question is
-      // usually open; if a second one arrives, the older one is settled as
-      // cancel rather than left hanging.
-      const previous = get().request;
-      if (previous) previous.resolve("cancel");
-      set({ request: { target, report, resolve } });
-    }),
-  answer: (choice) => {
-    const current = get().request;
-    if (current) {
-      current.resolve(choice);
-      set({ request: null });
-    }
-  },
-}));
 
 /** Mount once (office workspace); renders the open question, if any. */
 export function DataLossDialogHost() {

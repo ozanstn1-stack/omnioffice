@@ -29,6 +29,21 @@ fn encode_matrix(text: &str, size_px: i32) -> PdfResult<rxing::common::BitMatrix
         .map_err(|error| PdfError::ProcessingFailed(format!("QR encode failed: {error}")))
 }
 
+/// Encodes `text` as a compact boolean module grid (row-major, `true` = dark).
+pub(crate) fn encode_qr_bool_matrix(text: &str) -> PdfResult<(usize, usize, Vec<bool>)> {
+    let payload = validate_payload(text)?;
+    let matrix = encode_matrix(payload, 0)?;
+    let width = matrix.getWidth() as usize;
+    let height = matrix.getHeight() as usize;
+    let mut modules = Vec::with_capacity(width.saturating_mul(height));
+    for y in 0..height {
+        for x in 0..width {
+            modules.push(matrix.get(x as u32, y as u32));
+        }
+    }
+    Ok((width, height, modules))
+}
+
 /// Renders `text` into an RGBA QR image with foreground `fg` and background `bg`.
 pub fn encode_qr_rgba(text: &str, size_px: u32, fg: [u8; 4], bg: [u8; 4]) -> PdfResult<RawImage> {
     let payload = validate_payload(text)?;

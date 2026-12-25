@@ -8,22 +8,26 @@ use der::asn1::{GeneralizedTime, OctetString, UtcTime};
 use der::{Decode, Encode, Tag, Tagged};
 use x509_cert::Certificate;
 
-use crate::revocation::RevocationInfo;
+use std::time::Instant;
+
+use crate::revocation::{
+    check_online, FetchBudget, LimitedFetcher, RevocationFetcher, RevocationInfo, RevocationSubject,
+};
 use crate::sign::{
-    certificate_info, certificate_is_self_signed, chain_is_linked, digest_name, fingerprint_hex, hash_with_oid,
-    order_chain, select_signer_certificate, signature_algorithm_name, verify_signed_data, CertificateInfo,
-    SignatureInfo, OID_ATTR_MESSAGE_DIGEST, OID_ATTR_SIGNING_TIME, OID_SHA1, OID_SHA1_WITH_RSA,
+    certificate_info, certificate_is_self_signed, certificate_issued_by, chain_is_linked, digest_name, fingerprint_hex,
+    hash_with_oid, order_chain, select_signer_certificate, signature_algorithm_name, verify_signed_data,
+    CertificateInfo, SignatureInfo, OID_ATTR_MESSAGE_DIGEST, OID_ATTR_SIGNING_TIME, OID_SHA1, OID_SHA1_WITH_RSA,
 };
 
-/// Verifies a CMS/PKCS#7 `SignedData` signature over `content_bytes` and
-/// optionally validates the signer and RFC 3161 TSA chains against `trust_roots`.
-pub fn verify_cms_signature(
+type InspectedCms = (SignatureInfo, Option<Vec<u8>>, Option<Vec<u8>>, bool, Option<u64>);
+
+fn inspect_cms_signature(
     content_bytes: &[u8],
     cms_der: &[u8],
     field_name: &str,
     sub_filter: &str,
     trust_roots: &[Vec<u8>],
-) -> SignatureInfo {
+) -> InspectedCms {
     let mut notes = Vec::new();
     let mut parseable_cms = false;
     let mut digest_matches = false;
@@ -38,6 +42,10 @@ pub fn verify_cms_signature(
     let mut self_signed_chain = false;
     let mut trust = String::from("unknown");
     let mut tsa_trusted: Option<bool> = None;
+    let mut signer_der_out: Option<Vec<u8>> = None;
+    let mut issuer_der_out: Option<Vec<u8>> = None;
+    let mut signer_self_signed = false;
+    let mut claimed_time_out: Option<u64> = None;
 
     match ContentInfo::from_der(cms_der).ok().and_then(|ci| ci.content.decode_as::<SignedData>().ok()) {
         Some(signed_data) => {
@@ -112,6 +120,7 @@ pub fn verify_cms_signature(
                     }
                 }
                 let claimed_time = signed_at.map(|(_, unix)| unix);
+                claimed_time_out = claimed_time;
 
                 let mut embedded: Vec<(Vec<u8>, Certificate)> = Vec::new();
                 if let Some(certificates) = &signed_data.certificates {
@@ -148,6 +157,21 @@ pub fn verify_cms_signature(
                             })
                             .map(|(_, cert)| certificate_is_self_signed(cert))
                             .unwrap_or(false);
+                    signer_self_signed = certificate_is_self_signed(&signer_cert);
+                    issuer_der_out = embedded
+                        .iter()
+                        .find(|(der, cert)| *der != signer_der && certificate_issued_by(&signer_cert, cert))
+                        .map(|(der, _)| der.clone())
+                        .or_else(|| {
+                            trust_roots.iter().find_map(|root_der| {
+                                if root_der == &signer_der {
+                                    return None;
+                                }
+                                let root_cert = Certificate::from_der(root_der).ok()?;
+                                certificate_issued_by(&signer_cert, &root_cert).then(|| root_der.clone())
+                            })
+                        });
+                    signer_der_out = Some(signer_der.clone());
 
                     let embedded_ders: Vec<Vec<u8>> = embedded.iter().map(|(d, _)| d.clone()).collect();
                     let outcome = crate::trust::evaluate_trust(&signer_der, &embedded_ders, trust_roots, claimed_time);
@@ -166,7 +190,7 @@ pub fn verify_cms_signature(
         None => notes.push("the signature payload is not a parseable CMS SignedData object".into()),
     }
 
-    SignatureInfo {
+    let info = SignatureInfo {
         field_name: field_name.to_string(),
         sub_filter: sub_filter.to_string(),
         digest_matches,
@@ -185,7 +209,65 @@ pub fn verify_cms_signature(
         chain_linked,
         self_signed_chain,
         revocation: RevocationInfo::default(),
-    }
+    };
+    (info, signer_der_out, issuer_der_out, signer_self_signed, claimed_time_out)
+}
+
+/// Verifies a CMS/PKCS#7 `SignedData` signature over `content_bytes` and
+/// optionally validates the signer and RFC 3161 TSA chains against `trust_roots`.
+pub fn verify_cms_signature(
+    content_bytes: &[u8],
+    cms_der: &[u8],
+    field_name: &str,
+    sub_filter: &str,
+    trust_roots: &[Vec<u8>],
+) -> SignatureInfo {
+    inspect_cms_signature(content_bytes, cms_der, field_name, sub_filter, trust_roots).0
+}
+
+/// Verifies a CMS/PKCS#7 `SignedData` signature and checks signer certificate
+/// revocation online (OCSP, then CRL) using `fetch` within `budget`.
+#[allow(clippy::too_many_arguments)]
+pub fn verify_cms_signature_online_with_budget(
+    content_bytes: &[u8],
+    cms_der: &[u8],
+    field_name: &str,
+    sub_filter: &str,
+    trust_roots: &[Vec<u8>],
+    fetch: &RevocationFetcher<'_>,
+    now: u64,
+    budget: FetchBudget,
+) -> SignatureInfo {
+    let (mut info, signer_der, issuer_der, signer_self_signed, claimed_time) =
+        inspect_cms_signature(content_bytes, cms_der, field_name, sub_filter, trust_roots);
+    let limited = LimitedFetcher::new(fetch, budget);
+    let limited_fetch = |request: crate::revocation::RevocationFetch<'_>| limited.fetch(request);
+    info.revocation = match (signer_der, issuer_der) {
+        (None, _) => RevocationInfo::unknown(
+            "the signer certificate is not embedded, so its revocation status cannot be checked",
+            now,
+        ),
+        (Some(_), None) if signer_self_signed => RevocationInfo::unknown(
+            "the signer certificate is self-signed: no certificate authority publishes its revocation status",
+            now,
+        ),
+        (Some(_), None) => RevocationInfo::unknown(
+            "the certificate of the CA that issued the signer certificate is not embedded, so an OCSP or CRL \
+             answer could not be verified",
+            now,
+        ),
+        (Some(signer), Some(issuer)) => match limited.budget().exhausted(Instant::now()) {
+            Some(reason) => RevocationInfo::unknown(
+                format!("{}, so this signer certificate was not checked", reason.describe()),
+                now,
+            ),
+            None => match RevocationSubject::new(&signer, &issuer) {
+                Ok(subject) => check_online(&subject, &limited_fetch, now).qualified_by_signing_time(claimed_time),
+                Err(error) => RevocationInfo::error(error.to_string(), now),
+            },
+        },
+    };
+    info
 }
 
 #[cfg(test)]
@@ -277,5 +359,75 @@ mod tests {
             verify_cms_signature(b"<template>changed</template>", &cms, "UYAP sign.sgn", "UYAP.CAdES", &[ca_der]);
         assert!(!tampered.digest_matches);
         assert!(tampered.modified_after_signing);
+    }
+
+    #[test]
+    fn cms_online_revocation_handles_self_signed_missing_issuer_and_exhausted_budget() {
+        let (ca_der, leaf_der, leaf_key_der) = test_ca_and_leaf();
+        let content = b"<template>online</template>";
+        let cms_with_ca =
+            crate::sign::sign_detached_cms(content, &leaf_der, &leaf_key_der, std::slice::from_ref(&ca_der), None)
+                .expect("sign with ca");
+        let fetch = |_req: crate::revocation::RevocationFetch<'_>| {
+            Err(crate::error::PdfError::ProcessingFailed("no network in test".into()))
+        };
+        let now = crate::revocation::unix_now();
+
+        let no_urls = verify_cms_signature_online_with_budget(
+            content,
+            &cms_with_ca,
+            "UYAP sign.sgn",
+            "UYAP.CAdES",
+            std::slice::from_ref(&ca_der),
+            &fetch,
+            now,
+            FetchBudget::standard(Instant::now()),
+        );
+        assert_eq!(no_urls.revocation.status, crate::revocation::RevocationStatus::Unknown);
+        assert!(no_urls.signature_valid);
+
+        let exhausted = verify_cms_signature_online_with_budget(
+            content,
+            &cms_with_ca,
+            "UYAP sign.sgn",
+            "UYAP.CAdES",
+            std::slice::from_ref(&ca_der),
+            &fetch,
+            now,
+            FetchBudget::new(0, Instant::now(), std::time::Duration::from_secs(10)),
+        );
+        assert_eq!(exhausted.revocation.status, crate::revocation::RevocationStatus::Unknown);
+
+        let cms_without_ca =
+            crate::sign::sign_detached_cms(content, &leaf_der, &leaf_key_der, &[], None).expect("sign without ca");
+        let missing_ca = verify_cms_signature_online_with_budget(
+            content,
+            &cms_without_ca,
+            "UYAP sign.sgn",
+            "UYAP.CAdES",
+            &[],
+            &fetch,
+            now,
+            FetchBudget::standard(Instant::now()),
+        );
+        assert_eq!(missing_ca.revocation.status, crate::revocation::RevocationStatus::Unknown);
+        assert!(missing_ca.revocation.detail.as_deref().unwrap_or("").contains("not embedded"));
+
+        // Self-signed signer
+        let ss_kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+        let ss_cert = rcgen::CertificateParams::new(vec!["self.example".into()]).unwrap().self_signed(&ss_kp).unwrap();
+        let ss_cms =
+            crate::sign::sign_detached_cms(content, ss_cert.der(), &ss_kp.serialize_der(), &[], None).expect("ss");
+        let ss_info = verify_cms_signature_online_with_budget(
+            content,
+            &ss_cms,
+            "UYAP sign.sgn",
+            "UYAP.CAdES",
+            &[],
+            &fetch,
+            now,
+            FetchBudget::standard(Instant::now()),
+        );
+        assert!(ss_info.revocation.detail.as_deref().unwrap_or("").contains("self-signed"));
     }
 }

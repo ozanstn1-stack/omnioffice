@@ -14,10 +14,10 @@ use crate::ai::edit as ai_edit;
 #[cfg(target_os = "android")]
 use crate::android_update;
 use crate::{
-    ai, ai_vault, android_intent, android_print, android_share, commands, compare_export, diagnostics, evidence,
-    file_dirs, files, invoice_hybrid, jobs, lan_sync, launch, links, oauth, office, office_pdfa, office_tools,
-    pdf_attachments, pdf_form_builder, pdf_v3, person_cards, plugin, privacy_lock, provenance, qr_cmd, recent, recipes,
-    scanner, sign, signatures, sync, trust_store, update, vault,
+    ai, ai_vault, android_intent, android_print, android_share, commands, compare_export, diagnostics, eml_export,
+    evidence, file_dirs, files, invoice_hybrid, jobs, lan_sync, launch, links, oauth, office, office_pdfa,
+    office_tools, pdf_attachments, pdf_form_builder, pdf_v3, person_cards, plugin, privacy_lock, provenance, qr_cmd,
+    recent, recipes, scanner, sign, signatures, sync, trust_store, update, vault, verify_batch,
 };
 use tauri::ipc::Invoke;
 use tauri::Wry;
@@ -161,6 +161,9 @@ domain! {
         commands::pdf_set_outline,
         commands::stamp_pdf,
         commands::nup_pdf,
+        commands::pdf_booklet,
+        commands::pdf_poster,
+        commands::pdf_fix_accessibility,
         commands::compare_pdfs,
         compare_export::pdf_export_compare_report,
         commands::inspect_document,
@@ -197,6 +200,7 @@ domain! {
         sign::udf_sign,
         sign::pdf_verify_signatures,
         sign::pdf_verify_signatures_online,
+        verify_batch::pdf_verify_batch,
         sign::pdf_list_signing_certificates,
         trust_store::trust_store_list,
         trust_store::trust_store_add,
@@ -227,6 +231,7 @@ domain! {
         invoice_hybrid::office_export_hybrid_invoice,
         invoice_hybrid::office_open_hybrid_invoice,
         office::office_open_eml,
+        eml_export::office_export_eml_pdf,
         scanner::office_scan_pages,
         scanner::office_scan_preview,
         scanner::office_scan_detect,
@@ -464,5 +469,5 @@ mod tests {
     }
 
     /// The number of entries in the domain lists, Android-only ones included.
-    const TOTAL: usize = 275;
+    const TOTAL: usize = 280;
 }

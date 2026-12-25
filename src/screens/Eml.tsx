@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, ExternalLink, FileText, Mail, Paperclip } from "lucide-react";
+import { appCacheDir, join } from "@tauri-apps/api/path";
+import { AlertTriangle, ExternalLink, FileDown, FileText, Mail, Paperclip } from "lucide-react";
 import { Badge, Button, Card } from "../components/ui";
 import { Screen } from "../components/layout";
 import { useT } from "../lib/i18n";
-import { pickDocumentTokens } from "../lib/file-tokens";
-import { reportError } from "../lib/store";
-import { openAnyFile } from "../lib/mobile";
-import { openEml } from "../lib/office-api";
+import { pickDocumentTokens, pickSaveToken } from "../lib/file-tokens";
+import { reportError, useToasts } from "../lib/store";
+import { isAndroid, openAnyFile, pickAndroidSaveTarget, publishOutputs } from "../lib/mobile";
+import { exportEmlPdf, openEml } from "../lib/office-api";
 import type { EmlMessage } from "../lib/office-api";
 import type { Navigate } from "../lib/nav";
-import { fileBaseName } from "../lib/format";
+import { fileBaseName, uid } from "../lib/format";
+import { call } from "../lib/typed-call";
 
 /** Extensions that must never be launched from an e-mail attachment. */
 const RISKY = /\.(exe|com|scr|bat|cmd|ps1|vbs|js|jse|jar|msi|reg|hta|lnk|pif|dll)$/i;
@@ -51,8 +53,10 @@ function htmlToText(html: string) {
  */
 export function Eml({ initialFiles = [], onNavigate }: { initialFiles?: string[]; onNavigate: Navigate }) {
   const t = useT();
+  const pushToast = useToasts((s) => s.push);
   const [messages, setMessages] = useState<{ path: string; message: EmlMessage }[]>([]);
   const [busy, setBusy] = useState(false);
+  const [exportingPath, setExportingPath] = useState<string | null>(null);
   const [showHeaders, setShowHeaders] = useState<Record<string, boolean>>({});
 
   const initialKey = initialFiles.join("|");
@@ -111,6 +115,44 @@ export function Eml({ initialFiles = [], onNavigate }: { initialFiles?: string[]
     void openAnyFile(path).catch(() => undefined);
   };
 
+  const exportPdf = async (emlPath: string) => {
+    const base = fileBaseName(emlPath).replace(/\.eml$/i, "") || "kep-delil";
+    const suggested = `${base}-delil.pdf`;
+    if (isAndroid()) {
+      const target = await pickAndroidSaveTarget(suggested, "application/pdf").catch(() => null);
+      if (!target) return;
+      setExportingPath(emlPath);
+      try {
+        const dir = await join(await appCacheDir(), "eml-pdf");
+        await call((c) => c.ensureDir(dir));
+        const tempPath = await join(dir, `${uid("eml")}.pdf`);
+        await exportEmlPdf(emlPath, tempPath);
+        const failures = await publishOutputs([tempPath], { file: target });
+        if (failures.length) {
+          pushToast({ kind: "error", title: t("errors.title"), detail: failures[0].error });
+        } else {
+          pushToast({ kind: "success", title: t("eml.exportPdfDone"), detail: target.name });
+        }
+      } catch (error) {
+        reportError(error, t);
+      } finally {
+        setExportingPath(null);
+      }
+      return;
+    }
+    const target = await pickSaveToken(suggested, ["pdf"]).catch(() => null);
+    if (!target) return;
+    setExportingPath(emlPath);
+    try {
+      await exportEmlPdf(emlPath, target.token);
+      pushToast({ kind: "success", title: t("eml.exportPdfDone"), detail: target.name });
+    } catch (error) {
+      reportError(error, t);
+    } finally {
+      setExportingPath(null);
+    }
+  };
+
   return (
     <Screen title={t("eml.title")} subtitle={t("eml.subtitle")}>
       <div className="flex flex-col gap-4">
@@ -148,6 +190,14 @@ export function Eml({ initialFiles = [], onNavigate }: { initialFiles?: string[]
                   onClick={() => setShowHeaders((current) => ({ ...current, [entry.path]: !current[entry.path] }))}
                 >
                   {t("eml.headers")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="default"
+                  disabled={exportingPath === entry.path}
+                  onClick={() => void exportPdf(entry.path)}
+                >
+                  <FileDown size={13} /> {t("eml.exportPdf")}
                 </Button>
               </div>
               <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>

@@ -198,6 +198,7 @@ function SignatureCard({ signature, index }: { signature: SignatureInfo; index: 
 const TrustStoreDrawer = lazy(() =>
   import("./security/TrustStoreDrawer").then((m) => ({ default: m.TrustStoreDrawer })),
 );
+const BatchVerifyPanel = lazy(() => import("./verify/BatchVerifyPanel").then((m) => ({ default: m.BatchVerifyPanel })));
 
 export function VerifyScreen({
   initialFiles = [],
@@ -217,6 +218,7 @@ export function VerifyScreen({
   const [onlineError, setOnlineError] = useState<string | null>(null);
   const [online, setOnline] = useState(false);
   const [trustOpen, setTrustOpen] = useState(false);
+  const [batchOpen, setBatchOpen] = useState(false);
   const request = useRef(0);
 
   const primaryPath = session.primary?.path ?? null;
@@ -270,6 +272,9 @@ export function VerifyScreen({
       subtitle={t("verify.subtitle")}
       actions={
         <div className="row">
+          <Button variant="ghost" icon={<FolderOpen size={15} />} onClick={() => setBatchOpen((v) => !v)}>
+            {t("verify.batchButton")}
+          </Button>
           <Button variant="ghost" icon={<ShieldCheck size={15} />} onClick={() => setTrustOpen((v) => !v)}>
             {t("verify.trustStoreButton")}
           </Button>
@@ -281,6 +286,11 @@ export function VerifyScreen({
         </div>
       }
     >
+      {batchOpen ? (
+        <Suspense fallback={null}>
+          <BatchVerifyPanel onClose={() => setBatchOpen(false)} />
+        </Suspense>
+      ) : null}
       {trustOpen ? (
         <Suspense fallback={null}>
           <TrustStoreDrawer

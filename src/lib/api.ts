@@ -683,6 +683,7 @@ export interface SignOptionsInput {
   contact?: string;
   appearance?: boolean;
   signerName?: string | null;
+  includeQr?: boolean;
 }
 
 export interface SignResult {
@@ -957,3 +958,73 @@ export const qrGenerate = (payload: string, sizePx?: number) =>
   call<QrGenerateResult>((c) => c.qrGenerate(payload, sizePx ?? null));
 
 export const qrDecodeImage = (imageBase64: string) => call<string | null>((c) => c.qrDecodeImage(imageBase64));
+
+export interface BatchVerifyEntry {
+  path: string;
+  fileName: string;
+  format: string;
+  verdict: string;
+  signatureCount: number;
+  validCount: number;
+  trustedCount: number;
+  signerSummary: string;
+  warnings: string[];
+  error: string | null;
+}
+
+export const pdfVerifyBatch = (paths: string[]) => call<BatchVerifyEntry[]>((c) => c.pdfVerifyBatch(paths));
+
+export interface BookletOptions {
+  pageSize: string;
+  rtl: boolean;
+  marginPt: number;
+  gutterPt: number;
+  border: boolean;
+}
+
+export interface PosterOptions {
+  cols: number;
+  rows: number;
+  overlapPt: number;
+  cutMarks: boolean;
+  pageSize: string;
+}
+
+export const pdfBooklet = (
+  input: string,
+  output: OutputSpec,
+  options: BookletOptions,
+  jobId?: string,
+  password?: string,
+) => call((c) => c.pdfBooklet({ input, output, options, password: password ?? null, jobId: jobId ?? null }));
+
+export const pdfPoster = (
+  input: string,
+  output: OutputSpec,
+  options: PosterOptions,
+  jobId?: string,
+  password?: string,
+) => call((c) => c.pdfPoster({ input, output, options, password: password ?? null, jobId: jobId ?? null }));
+
+export interface AccessibilityFixOptions {
+  title?: string | null;
+  language?: string | null;
+  displayDocTitle: boolean;
+  markTaggedHint: boolean;
+}
+
+export interface AccessibilityFixReport {
+  output: string;
+  titleSet: boolean;
+  languageSet: boolean;
+  displayDocTitleSet: boolean;
+  markInfoSet: boolean;
+  warnings: string[];
+}
+
+export const pdfFixAccessibility = (request: {
+  input: string;
+  output: OutputSpec;
+  options: AccessibilityFixOptions;
+  password?: string | null;
+}) => call<AccessibilityFixReport>((c) => c.pdfFixAccessibility({ ...request, password: request.password ?? null }));

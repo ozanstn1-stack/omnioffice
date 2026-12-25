@@ -1,0 +1,5 @@
+• Başlangıç paket diyeti: giriş chunk boyutu 62,0 KB -> 56,5 KB gzip seviyesine indirildi.
+• Görsel PDF form ve imza kutusu tasarımcısı (8 pt ızgara, 5 hazır alan, görünür kaşede isteğe bağlı doğrulama QR kodu).
+• UYAP .udf çevrimdışı/çevrimiçi OCSP/CRL doğrulama ve 200 dosyaya kadar toplu imza denetimi (CSV/Markdown + CLI --dir).
+• Sağdan/soldan ciltli PDF kitapçık ve kesim işaretli parçalı poster dizgisi.
+• KEP .eml delil PDF dışa aktarma (SHA-256 ek envanteri) ve tek tık PDF erişilebilirlik düzelticisi.

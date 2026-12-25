@@ -79,6 +79,41 @@ pub fn verify_udf_bytes(udf_bytes: &[u8], trust_roots: &[Vec<u8>]) -> SignatureR
     SignatureReport { signatures: vec![info], warnings: vec![] }
 }
 
+/// Verifies a UYAP `.udf` package's `sign.sgn` CMS/PKCS#7 signature against
+/// `content.xml` and performs online OCSP/CRL revocation checking within `budget`.
+pub fn verify_udf_bytes_online(
+    udf_bytes: &[u8],
+    trust_roots: &[Vec<u8>],
+    fetch: &pdfcore::revocation::RevocationFetcher<'_>,
+    now: u64,
+    budget: pdfcore::revocation::FetchBudget,
+) -> SignatureReport {
+    let Ok(zip) = ZipReader::open(udf_bytes.to_vec()) else {
+        return SignatureReport { signatures: vec![], warnings: vec!["Could not open UYAP UDF archive.".into()] };
+    };
+    let Some(content_xml) = find_entry_bytes(&zip, "content.xml") else {
+        return SignatureReport {
+            signatures: vec![],
+            warnings: vec!["UYAP UDF archive is missing content.xml.".into()],
+        };
+    };
+    let Some((sig_name, sig_raw)) = find_signature_entry(&zip) else {
+        return SignatureReport { signatures: vec![], warnings: vec![] };
+    };
+    let cms_der = decode_cms_bytes(&sig_raw);
+    let info = pdfcore::cms_verify::verify_cms_signature_online_with_budget(
+        &content_xml,
+        &cms_der,
+        &format!("UYAP {sig_name}"),
+        "UYAP.CAdES",
+        trust_roots,
+        fetch,
+        now,
+        budget,
+    );
+    SignatureReport { signatures: vec![info], warnings: vec![] }
+}
+
 /// Re-evaluates a verified `.udf` report against the OS + custom trust store.
 pub fn enrich_udf_report_trust(app: Option<&tauri::AppHandle>, path: &Path, report: &mut SignatureReport) {
     if report.signatures.is_empty() {
@@ -209,5 +244,36 @@ mod tests {
         assert_eq!(tampered_report.signatures.len(), 1);
         assert!(!tampered_report.signatures[0].digest_matches);
         assert!(tampered_report.signatures[0].modified_after_signing);
+    }
+
+    #[test]
+    fn verify_udf_bytes_online_checks_budget_and_missing_issuer() {
+        let mut ca_params = rcgen::CertificateParams::new(vec!["ca.test".into()]).expect("ca params");
+        ca_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        let ca_kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("ca key");
+        let ca_cert = ca_params.self_signed(&ca_kp).expect("ca cert");
+        let leaf_kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("leaf key");
+        let leaf_cert = rcgen::CertificateParams::new(vec!["avukat.test".into()])
+            .expect("leaf params")
+            .signed_by(&leaf_kp, &ca_cert, &ca_kp)
+            .expect("leaf cert");
+        let original = make_udf(b"<template><elements><paragraph>Online</paragraph></elements></template>", None);
+        let signed =
+            sign_udf_with_key(&original, leaf_cert.der(), &leaf_kp.serialize_der(), &[ca_cert.der().to_vec()], None)
+                .expect("sign udf");
+        let fetch = |_req: pdfcore::revocation::RevocationFetch<'_>| {
+            Err(pdfcore::error::PdfError::ProcessingFailed("offline".into()))
+        };
+        let report = verify_udf_bytes_online(
+            &signed,
+            &[ca_cert.der().to_vec()],
+            &fetch,
+            pdfcore::revocation::unix_now(),
+            pdfcore::revocation::FetchBudget::standard(std::time::Instant::now()),
+        );
+        assert_eq!(report.signatures.len(), 1);
+        assert!(report.signatures[0].signature_valid);
+        assert!(report.warnings.is_empty());
+        assert_eq!(report.signatures[0].revocation.status, pdfcore::revocation::RevocationStatus::Unknown);
     }
 }

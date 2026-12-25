@@ -61,7 +61,7 @@ import {
   type TextRunInfo,
 } from "../lib/api";
 const SignaturesPanel = lazy(() => import("./studio/SignaturesPanel").then((m) => ({ default: m.SignaturesPanel })));
-import { FormBuilderPanel } from "./studio/FormBuilderPanel";
+const FormBuilderPanel = lazy(() => import("./studio/FormBuilderPanel").then((m) => ({ default: m.FormBuilderPanel })));
 const PdfAttachmentsPanel = lazy(() =>
   import("./studio/PdfAttachmentsPanel").then((m) => ({ default: m.PdfAttachmentsPanel })),
 );
@@ -207,6 +207,8 @@ export function PdfStudio({ initialFiles, dragging }: { initialFiles?: string[];
   const [signerName, setSignerName] = useState("");
   const [tsaUrl, setTsaUrl] = useState("");
   const [appearance, setAppearance] = useState(true);
+  const [includeQr, setIncludeQr] = useState(false);
+  const [signRect, setSignRect] = useState<[number, number, number, number] | null>(null);
   const [signing, setSigning] = useState(false);
   const [lastResult, setLastResult] = useState<SignResult | null>(null);
 
@@ -737,6 +739,19 @@ export function PdfStudio({ initialFiles, dragging }: { initialFiles?: string[];
   };
 
   useEffect(() => {
+    if (tab !== "signatures" || !input) return;
+    let cancelled = false;
+    void pdfInfo(input)
+      .then((info) => {
+        if (!cancelled) setStudioInfo(info);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, input]);
+
+  useEffect(() => {
     if (tab !== "signatures" || !windows) return;
     let cancelled = false;
     queueMicrotask(() => {
@@ -855,10 +870,12 @@ export function PdfStudio({ initialFiles, dragging }: { initialFiles?: string[];
         certIndex: pfxPath ? null : certIndex,
         options: {
           page: shownPage,
+          rect: signRect,
           reason,
           location,
           appearance,
           signerName: signerName.trim() || null,
+          includeQr,
         },
         tsaUrl: tsaUrl.trim() || null,
       });
@@ -1208,6 +1225,11 @@ export function PdfStudio({ initialFiles, dragging }: { initialFiles?: string[];
             setPfxPassword={setPfxPassword}
             shownPage={shownPage}
             setPage={setPage}
+            geometry={studioGeometry}
+            signRect={signRect}
+            setSignRect={setSignRect}
+            includeQr={includeQr}
+            setIncludeQr={setIncludeQr}
             reason={reason}
             setReason={setReason}
             location={location}
@@ -1534,15 +1556,18 @@ export function PdfStudio({ initialFiles, dragging }: { initialFiles?: string[];
             ) : null}
           </Card>
 
-          <FormBuilderPanel
-            input={input}
-            shownPage={shownPage}
-            onFieldsCreated={(savedPath) => {
-              void pdfListFormFields(savedPath).then((list) => {
-                if (list) setFields(list);
-              });
-            }}
-          />
+          <Suspense fallback={null}>
+            <FormBuilderPanel
+              input={input}
+              shownPage={shownPage}
+              geometry={studioGeometry}
+              onFieldsCreated={(savedPath) => {
+                void pdfListFormFields(savedPath).then((list) => {
+                  if (list) setFields(list);
+                });
+              }}
+            />
+          </Suspense>
 
           <Card>
             <strong>{t("studio.objectsOnPage", { page: shownPage })}</strong>

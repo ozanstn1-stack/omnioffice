@@ -43,7 +43,13 @@ const largestKb = largestBytes / 1024;
 // disabled-reason rows: the catalogue itself is loaded as its own chunk, but
 // the registry wiring and the row rendering the palette needs at startup push
 // the entry to 61.3 KB gzip against the old 61 KB cap.
-const ENTRY_BUDGET_KB = 62;
+// Reduced to 58 in 11.1.0 (Paket A): extracted `Toasts` into `components/toasts`,
+// split prompt Zustand stores into `lib/prompt-stores`, moved `OverwriteDialog`
+// and `PasswordDialog` into `components/prompt-dialogs`, and lazy-mounted all
+// four global prompt dialogs inside `global-overlays.tsx` so `files.tsx`,
+// `data-loss-dialog`, `file-conflict-dialog`, and `compatibility` leave the
+// entry chunk (62.0 -> 56.5 KB gzip).
+const ENTRY_BUDGET_KB = 58;
 const CHUNK_BUDGET_KB = 100;
 // The v6.0.0 audit asked for a budget per route, not just one global number: a
 // screen can load slowly even while the total stays flat. These caps cover the
@@ -195,7 +201,15 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // `shortcuts-editor-card`, and AI Packs 2.0 (`custom-ai-pack-dialog` + 2 new
 // packs) bring total JS to 657.7 / 660 KB gzip while `entry` (61.9 / 62 KB)
 // and every per-route cap hold unchanged.
-const TOTAL_BUDGET_KB = 660;
+// Raised to 680 in 11.1.0 (Paket A): extracting `Toasts`, `prompt-stores`,
+// `prompt-dialogs`, and lazy-mounting the global prompt dialogs drops `entry`
+// from 62.0 to 56.6 KB gzip (ratcheting `ENTRY_BUDGET_KB` 62 -> 58) and drops
+// `PdfStudio` to 9.3 / 12 KB via lazy `FormBuilderPanel`; the new lazy panels
+// (`FormDesignOverlay`, `BatchVerifyPanel`, `BookletPosterPanel`), visual
+// signature box / QR controls, KEP PDF export, accessibility fixer, and extra
+// chunk-header overhead bring total JS to 676.5 / 680 KB gzip while every
+// per-route cap holds unchanged.
+const TOTAL_BUDGET_KB = 680;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);

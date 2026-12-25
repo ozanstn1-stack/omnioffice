@@ -38,8 +38,10 @@
 //! * `nup`       - N-up sheets and booklet imposition
 //! * `stamp`     - header/footer text and Bates numbering stamps
 
+pub mod accessibility;
 pub mod annotate;
 pub mod attachment;
+pub mod booklet;
 pub mod certificate;
 pub mod cmap;
 pub mod cms_verify;

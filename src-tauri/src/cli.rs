@@ -26,7 +26,7 @@ OmniOffice CLI
   OmniOffice.exe --cli convert <input> -o <output>
   OmniOffice.exe --cli split <in.pdf> -o <out_dir> [--ranges <r> | --every <N> | --max-mb <MB> | --bookmarks [--level <N>]]
   OmniOffice.exe --cli pdfa <in.pdf> -o <out.pdf> [--level 1b|2b|3b]
-  OmniOffice.exe --cli verify <in.pdf|in.udf> [--json]
+  OmniOffice.exe --cli verify (<in.pdf|in.udf> | --dir <folder>) [--json]
   OmniOffice.exe --cli sanitize <in.pdf> -o <out.pdf>
   OmniOffice.exe --cli watermark <in.pdf> -o <out.pdf> --text <TEXT> [--opacity <0..1>]
   OmniOffice.exe --cli recipe <input> -o <out.pdf> --recipe <recipe.json>
@@ -43,6 +43,7 @@ pub enum CliCommand {
     Split { input: PathBuf, output_dir: PathBuf, mode: SplitMode },
     Pdfa { input: PathBuf, output: PathBuf, level: String },
     Verify { input: PathBuf, json: bool },
+    VerifyDir { dir: PathBuf, json: bool },
     Sanitize { input: PathBuf, output: PathBuf },
     Watermark { input: PathBuf, output: PathBuf, text: String, opacity: f64 },
     Recipe { input: PathBuf, output: PathBuf, recipe_path: PathBuf },
@@ -52,6 +53,7 @@ pub enum CliCommand {
 #[derive(Default)]
 struct CliFlags {
     output: Option<String>,
+    dir: Option<String>,
     languages: Option<String>,
     ranges: Option<String>,
     every: Option<u32>,
@@ -132,6 +134,7 @@ pub fn parse(args: &[String]) -> Result<Option<CliCommand>, String> {
     while index < rest.len() {
         match rest[index].as_str() {
             "-o" | "--output" => flags.output = Some(require_arg(rest, &mut index, "-o")?),
+            "--dir" => flags.dir = Some(require_arg(rest, &mut index, "--dir")?),
             "--lang" => flags.languages = Some(require_arg(rest, &mut index, "--lang")?),
             "--ranges" => flags.ranges = Some(require_arg(rest, &mut index, "--ranges")?),
             "--every" => {
@@ -159,7 +162,10 @@ pub fn parse(args: &[String]) -> Result<Option<CliCommand>, String> {
     let sub = subcommand.as_str();
     match sub {
         "verify" => {
-            let input = positional.into_iter().next().ok_or("verify needs an input file")?;
+            if let Some(dir) = flags.dir {
+                return Ok(Some(CliCommand::VerifyDir { dir: PathBuf::from(dir), json: flags.json }));
+            }
+            let input = positional.into_iter().next().ok_or("verify needs an input file or --dir <folder>")?;
             return Ok(Some(CliCommand::Verify { input: PathBuf::from(input), json: flags.json }));
         }
         "info" => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Crop, FileOutput, Hash, RotateCw, Scaling, Stamp, Trash2 } from "lucide-react";
 import { Button, Card, ColorInput, Field, Segmented, Slider, TextInput, Toggle } from "../components/ui";
 import { DropZone, FileList, InfoStrip, OutputBar, ResultCard } from "../components/files";
@@ -730,9 +730,14 @@ function StampTool({ initialFiles, dragging }: { initialFiles?: string[]; draggi
   );
 }
 
+const BookletPosterPanel = lazy(() =>
+  import("./pagetools/BookletPosterPanel").then((m) => ({ default: m.BookletPosterPanel })),
+);
+
 function NupTool({ initialFiles, dragging }: { initialFiles?: string[]; dragging: boolean }) {
   const t = useT();
   const session = useTool({ suffix: "_nup", accept: "pdf", initialPaths: initialFiles });
+  const [mode, setMode] = useState<"nup" | "booklet" | "poster">("nup");
   const [options, setOptions] = useState<NupOptions>({
     perSheet: 2,
     booklet: false,
@@ -767,78 +772,97 @@ function NupTool({ initialFiles, dragging }: { initialFiles?: string[]; dragging
       main={<InputColumn session={session} dragging={dragging} />}
       side={
         <>
-          <OutputBar
-            session={session}
-            runLabel={t("pageTools.applyNup")}
-            disabled={!session.primary}
-            onRun={() => void apply()}
-          />
-          <OptionCard title={t("pageTools.nupTitle")}>
-            <Field label={t("pageTools.nupPerSheet")}>
-              <Segmented<"2" | "4">
-                value={options.perSheet === 4 ? "4" : "2"}
-                onChange={(value) =>
-                  patch({ perSheet: Number(value), booklet: value === "4" ? false : options.booklet })
-                }
-                options={[
-                  { value: "2", label: "2" },
-                  { value: "4", label: "4" },
-                ]}
-              />
-            </Field>
-            <div
-              aria-disabled={options.perSheet === 4}
-              className={options.perSheet === 4 ? "opacity-50 cursor-not-allowed" : undefined}
-            >
-              <Toggle
-                checked={options.booklet}
-                onChange={(value) => {
-                  if (options.perSheet === 4) return;
-                  patch({ booklet: value });
-                }}
-                label={t("pageTools.nupBooklet")}
-              />
-            </div>
-            <Field label={t("convert.orientation")}>
-              <Segmented<NupOptions["orientation"]>
-                value={options.orientation}
-                onChange={(value) => patch({ orientation: value })}
-                options={[
-                  { value: "portrait", label: t("convert.portrait") },
-                  { value: "landscape", label: t("convert.landscape") },
-                ]}
-              />
-            </Field>
-            <Field label={t("pageTools.nupPageSize")}>
-              <select
-                className="select"
-                value={options.pageSize}
-                onChange={(event) => patch({ pageSize: event.target.value as NupOptions["pageSize"] })}
-              >
-                <option value="source">{t("pageTools.nupSource")}</option>
-                <option value="a4">A4</option>
-                <option value="letter">Letter</option>
-              </select>
-            </Field>
-            <Field label={t("pageTools.nupMargin")}>
-              <Slider value={options.marginPt} min={0} max={72} onChange={(value) => patch({ marginPt: value })} />
-            </Field>
-            <Field label={t("pageTools.nupGutter")}>
-              <Slider value={options.gutterPt} min={0} max={48} onChange={(value) => patch({ gutterPt: value })} />
-            </Field>
-            <Toggle
-              checked={options.border}
-              onChange={(value) => patch({ border: value })}
-              label={t("pageTools.nupBorder")}
-            />
-            <SelectionField
-              value={selection}
-              onChange={setSelection}
-              pageCount={session.info?.pageCount ?? 0}
-              disabled
+          <OptionCard title={t("pageTools.nupModeTitle")}>
+            <Segmented<"nup" | "booklet" | "poster">
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: "nup", label: t("pageTools.modeNup") },
+                { value: "booklet", label: t("pageTools.modeBooklet") },
+                { value: "poster", label: t("pageTools.modePoster") },
+              ]}
             />
           </OptionCard>
-          {session.result ? <ResultCard result={session.result} onReset={session.resetResult} /> : null}
+          {mode !== "nup" ? (
+            <Suspense fallback={null}>
+              <BookletPosterPanel mode={mode} session={session} />
+            </Suspense>
+          ) : (
+            <>
+              <OutputBar
+                session={session}
+                runLabel={t("pageTools.applyNup")}
+                disabled={!session.primary}
+                onRun={() => void apply()}
+              />
+              <OptionCard title={t("pageTools.nupTitle")}>
+                <Field label={t("pageTools.nupPerSheet")}>
+                  <Segmented<"2" | "4">
+                    value={options.perSheet === 4 ? "4" : "2"}
+                    onChange={(value) =>
+                      patch({ perSheet: Number(value), booklet: value === "4" ? false : options.booklet })
+                    }
+                    options={[
+                      { value: "2", label: "2" },
+                      { value: "4", label: "4" },
+                    ]}
+                  />
+                </Field>
+                <div
+                  aria-disabled={options.perSheet === 4}
+                  className={options.perSheet === 4 ? "opacity-50 cursor-not-allowed" : undefined}
+                >
+                  <Toggle
+                    checked={options.booklet}
+                    onChange={(value) => {
+                      if (options.perSheet === 4) return;
+                      patch({ booklet: value });
+                    }}
+                    label={t("pageTools.nupBooklet")}
+                  />
+                </div>
+                <Field label={t("convert.orientation")}>
+                  <Segmented<NupOptions["orientation"]>
+                    value={options.orientation}
+                    onChange={(value) => patch({ orientation: value })}
+                    options={[
+                      { value: "portrait", label: t("convert.portrait") },
+                      { value: "landscape", label: t("convert.landscape") },
+                    ]}
+                  />
+                </Field>
+                <Field label={t("pageTools.nupPageSize")}>
+                  <select
+                    className="select"
+                    value={options.pageSize}
+                    onChange={(event) => patch({ pageSize: event.target.value as NupOptions["pageSize"] })}
+                  >
+                    <option value="source">{t("pageTools.nupSource")}</option>
+                    <option value="a4">A4</option>
+                    <option value="letter">Letter</option>
+                  </select>
+                </Field>
+                <Field label={t("pageTools.nupMargin")}>
+                  <Slider value={options.marginPt} min={0} max={72} onChange={(value) => patch({ marginPt: value })} />
+                </Field>
+                <Field label={t("pageTools.nupGutter")}>
+                  <Slider value={options.gutterPt} min={0} max={48} onChange={(value) => patch({ gutterPt: value })} />
+                </Field>
+                <Toggle
+                  checked={options.border}
+                  onChange={(value) => patch({ border: value })}
+                  label={t("pageTools.nupBorder")}
+                />
+                <SelectionField
+                  value={selection}
+                  onChange={setSelection}
+                  pageCount={session.info?.pageCount ?? 0}
+                  disabled
+                />
+              </OptionCard>
+              {session.result ? <ResultCard result={session.result} onReset={session.resetResult} /> : null}
+            </>
+          )}
         </>
       }
     />

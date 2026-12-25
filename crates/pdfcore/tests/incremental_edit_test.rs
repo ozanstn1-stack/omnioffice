@@ -41,6 +41,7 @@ fn signed_pdf() -> Vec<u8> {
         contact: String::new(),
         appearance: true,
         signer_name: Some("Incremental Signer".to_string()),
+        include_qr: false,
     };
     sign::sign_pdf(&bytes, cert_der, key_der, &[], &options).expect("sign")
 }

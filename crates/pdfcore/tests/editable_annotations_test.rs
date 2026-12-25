@@ -482,6 +482,7 @@ fn incremental_editable_annotations_keep_the_signature_valid() {
         contact: String::new(),
         appearance: true,
         signer_name: Some("Editable Signer".to_string()),
+        include_qr: false,
     };
     let signed = sign::sign_pdf(&bytes, cert_der, key_der, &[], &options).expect("sign");
 

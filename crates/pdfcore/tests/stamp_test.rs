@@ -209,6 +209,7 @@ fn a_signed_document_survives_a_stamp() {
         contact: String::new(),
         appearance: true,
         signer_name: Some("Stamp Signer".to_string()),
+        include_qr: false,
     };
     let signed = sign::sign_pdf(&bytes, cert_der, key_der, &[], &sign_options).expect("sign");
 

@@ -3,7 +3,7 @@ import { pickDocumentToken, pickSaveToken } from "../lib/file-tokens";
 import { AlertTriangle, CheckCircle2, FolderOpen, Info, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
 import { Badge, Button, Card, TextArea } from "../components/ui";
 import { OptionCard, Screen, TwoColumn } from "../components/layout";
-import { editMetadata, inspectDocument, pageText, pdfVerifySignatures } from "../lib/api";
+import { editMetadata, inspectDocument, pageText, pdfFixAccessibility, pdfVerifySignatures } from "../lib/api";
 import {
   analyzeDocumentHealth,
   fixMetadataLeaks,
@@ -16,7 +16,7 @@ import { isAndroid, pickOfficeFiles } from "../lib/mobile";
 import type { ViewId } from "../lib/nav";
 import { openDocument, saveDocument } from "../lib/office-api";
 import type { TextDocument } from "../lib/office-types";
-import { reportError, useToasts } from "../lib/store";
+import { reportError, useSettings, useToasts } from "../lib/store";
 
 type HealthScreenProps = {
   initialText?: string;
@@ -27,6 +27,7 @@ type HealthScreenProps = {
 export function DocumentHealthScreen({ initialText = "", initialMetadata = {}, onNavigate }: HealthScreenProps) {
   const t = useT();
   const { push } = useToasts();
+  const uiLanguage = useSettings((s) => s.settings.language);
   const [filePath, setFilePath] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [content, setContent] = useState(initialText);
@@ -167,6 +168,54 @@ export function DocumentHealthScreen({ initialText = "", initialMetadata = {}, o
     } else if (issue.fixAction === "redact_kvkk") {
       push({ kind: "info", title: t("health.redactToolTitle"), detail: t("health.redactToolDetail") });
       onNavigate?.("redact");
+    } else if (issue.fixAction === "set_title" || issue.fixAction === "set_language") {
+      const derivedTitle =
+        metadata.title?.trim() ||
+        (filePath ? fileBaseName(filePath).replace(/\.[^.]+$/, "") : "") ||
+        t("health.defaultDocumentTitle");
+      const langTag = uiLanguage === "tr" ? "tr-TR" : "en-US";
+      const isPdf = Boolean(filePath && fileBaseName(filePath).toLowerCase().endsWith(".pdf"));
+      if (filePath && isPdf && !isAndroid()) {
+        const suffix = issue.fixAction === "set_title" ? "-titled.pdf" : "-accessible.pdf";
+        const outPath = await pickSaveToken(fileBaseName(filePath).replace(/\.pdf$/i, suffix), ["pdf"]).catch(
+          () => null,
+        );
+        if (!outPath) return;
+        try {
+          await pdfFixAccessibility({
+            input: filePath,
+            output: { path: outPath.token, overwrite: "replace" },
+            options: {
+              title: issue.fixAction === "set_title" ? derivedTitle : null,
+              language: issue.fixAction === "set_language" ? langTag : null,
+              displayDocTitle: true,
+              markTaggedHint: issue.fixAction === "set_language",
+            },
+          });
+        } catch (error) {
+          reportError(error, t);
+          return;
+        }
+      } else if (filePath && !isPdf && issue.fixAction === "set_title") {
+        try {
+          const opened = await openDocument(filePath);
+          const doc = opened.model as TextDocument;
+          doc.title = derivedTitle;
+          if (doc.metadata) doc.metadata.title = derivedTitle;
+          await saveDocument(opened.kind, doc, filePath);
+        } catch (error) {
+          reportError(error, t);
+          return;
+        }
+      }
+      if (issue.fixAction === "set_title") {
+        setMetadata((prev) => ({ ...prev, title: derivedTitle }));
+        setHasTitle(true);
+        push({ kind: "success", title: t("health.a11yTitleFixed"), detail: derivedTitle });
+      } else {
+        setHasLanguage(true);
+        push({ kind: "success", title: t("health.a11yLangFixed"), detail: langTag });
+      }
     } else {
       push({
         kind: "info",
