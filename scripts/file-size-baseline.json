@@ -309,7 +309,7 @@
     "src/components/bento-home.tsx": 218,
     "src/components/command-palette.tsx": 309,
     "src/components/compatibility.tsx": 349,
-    "src/components/files.tsx": 579,
+    "src/components/files.tsx": 578,
     "src/components/pages.tsx": 404,
     "src/components/person-cards-dialog.tsx": 302,
     "src/components/privacy-lock-card.tsx": 218,
@@ -470,7 +470,7 @@
     "src/screens/Vault.tsx": 897,
     "src/screens/vault/VaultAskPanel.tsx": 380,
     "src/screens/Verify.tsx": 415,
-    "src/screens/verify/BatchVerifyPanel.tsx": 218,
+    "src/screens/verify/BatchVerifyPanel.tsx": 222,
     "src/screens/Watermark.tsx": 340
   }
 }
