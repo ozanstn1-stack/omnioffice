@@ -31,7 +31,11 @@ export function formatBatchCsv(entries: BatchVerifyEntry[]): string {
 }
 
 export function formatBatchMarkdown(entries: BatchVerifyEntry[]): string {
-  const esc = (s: string) => s.replace(/\|/g, "\\|").replace(/[\r\n]/g, " ");
+  const esc = (s: string) =>
+    s
+      .replace(/\\/g, "\\\\")
+      .replace(/\|/g, "\\|")
+      .replace(/[\r\n]/g, " ");
   const header =
     "| File | Format | Verdict | Signatures | Valid | Trusted | Signer | Error |\n" +
     "| --- | --- | --- | ---: | ---: | ---: | --- | --- |";

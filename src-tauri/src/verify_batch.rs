@@ -163,7 +163,7 @@ pub fn format_batch_verify_markdown(entries: &[BatchVerifyEntry]) -> String {
          | --- | --- | --- | ---: | ---: | ---: | --- | --- |\n",
     );
     for entry in entries {
-        let esc = |s: &str| s.replace('|', "\\|").replace(['\r', '\n'], " ");
+        let esc = |s: &str| s.replace('\\', "\\\\").replace('|', "\\|").replace(['\r', '\n'], " ");
         out.push_str(&format!(
             "| {} | {} | {} | {} | {} | {} | {} | {} |\n",
             esc(&entry.file_name),
