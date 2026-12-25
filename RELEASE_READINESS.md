@@ -1,4 +1,4 @@
-# Release Readiness — OmniOffice 10.0.0
+# Release Readiness — OmniOffice 10.1.0
 
 This file states what is actually implemented, tested and benchmarked, and
 what is not. It is deliberately conservative: nothing is claimed as released,
@@ -11,6 +11,23 @@ the test that proves it (or an explicit `(no test: …)` reason);
 test cannot leave an unsupported claim behind. Since v6.0.1 the CI jobs that
 run the suites also verify the markers against the test output
 (`--rust-log` / `--junit`), so a claim cannot outlive its passing test.
+
+## Implemented (this cycle, 10.1.0) - UYAP `.udf` e-İmza Signing, Smart PDF Split 2.0, Recipes 2.0, Desktop CLI 2.0 & Compare Export
+
+- **UYAP `.udf` e-İmza Signing (`crates/pdfcore/src/{sign,cms_verify}.rs`, `src-tauri/src/{sign_cng,udf_sign,sign,ipc,lib}.rs`, `crates/officecore/src/compat_writer.rs`, `src/lib/api.ts`, `src/screens/{PdfStudio,Verify,studio/SignaturesPanel}.tsx`, `src/App.tsx`):** adds detached CMS/PKCS#7 signing (`sign_detached_cms`, `sign_detached_cms_with_signer`), Windows CNG smartcard fallback (`sign_detached_cms_with_store_index`), `.udf` re-packaging with atomic write & post-sign verification (`udf_sign`), lazy `SignaturesPanel` signing card, and Verify shortcut for unsigned `.udf` archives (`test:crates/pdfcore/src/cms_verify.rs#sign_detached_cms_public_api_roundtrips_and_detects_tampering`, `test:src-tauri/src/udf_sign.rs#sign_udf_with_key_produces_verifiable_sign_sgn_and_detects_tampering`, `test:src/screens/studio/UdfSign.test.tsx#signs a picked UYAP .udf file and renders the verified signer badge`).
+- **Smart PDF Split 2.0 (`crates/pdfcore/src/{pages,organize}.rs`, `src/lib/types.ts`, `src/screens/Split.tsx`):** adds `SplitMode::MaxSizeBytes` (doubling probe + binary search packing with UYAP 5 MB / e-Devlet 10 MB / Email 20 MB presets) and `SplitMode::ByBookmarks` (`/Outlines` level 1–2 with sanitized names) (`test:crates/pdfcore/tests/split_v10_test.rs#split_by_bookmarks_splits_at_outline_pages_with_sanitized_names`, `test:crates/pdfcore/tests/split_v10_test.rs#split_by_max_size_keeps_multi_page_parts_under_limit_and_preserves_all_pages`, `test:src/screens/Split.v10.test.tsx#submits max_size_bytes preset (UYAP 5 MB) and bookmark level mode`).
+- **Recipes 2.0 & Watched Office/KVKK (`crates/pdfcore/src/{security,sanitize}.rs`, `src-tauri/src/recipes.rs`, `src/screens/Recipes.tsx`):** adds `ConvertToPdf`, `Watermark`, `Sanitize`, `Protect`, and `KvkkAutoRedact` recipe steps, Office/image watched-folder conversion to `<stem>.pdf`, one-click UYAP/KVKK/Archive presets, and JSON import/export (`test:src-tauri/src/recipes.rs#recipe_v10_convert_watermark_and_sanitize_chain_runs_without_engines`, `test:src-tauri/src/recipes.rs#watched_folder_with_convert_step_processes_office_documents_to_pdf`, `test:src-tauri/src/recipes.rs#redaction_areas_from_matches_maps_coordinates_cleanly`, `test:src/screens/Recipes.test.tsx#loads a one-click UYAP preset and validates imported recipe JSON`).
+- **Desktop CLI 2.0 (`src-tauri/src/{cli,cli_exec,lib}.rs`):** expands `OmniOffice.exe --cli` with `convert`, `split` (`--ranges`/`--every`/`--max-mb`/`--bookmarks [--level]`), `pdfa`, `verify` (`.pdf`/`.udf` with `--json` and exit 1 on invalid/tampered signatures), `sanitize`, `watermark`, `recipe`, and `info` (`--json`), keeping `merge`, `compress`, and `ocr` backward-compatible (`test:src-tauri/src/cli_exec.rs#parses_v10_cli_subcommands_and_flags`, `test:src-tauri/src/cli_exec.rs#executes_convert_split_sanitize_watermark_info_verify_and_recipe_cli`).
+- **PDF Compare Report Export (`crates/pdfcore/src/compare.rs`, `src-tauri/src/{compare_export,ipc,lib}.rs`, `src/lib/api.ts`, `src/screens/Compare.tsx`):** adds `format_compare_report_markdown`, `pdf_export_compare_report` (Redline PDF via `officecore::layout::document_to_pdf` and Markdown), and PDF/Markdown export buttons (`TOTAL = 267`, `pdf: 87 -> 89`) (`test:crates/pdfcore/src/compare.rs#format_compare_report_markdown_lists_text_and_visual_diffs`, `test:src-tauri/src/compare_export.rs#compare_export_builds_valid_pdf_and_markdown`, `test:src/screens/Compare.v10.test.tsx#exports comparison report as Redline PDF and Markdown`).
+
+### Not done / Known limitations (10.1.0)
+
+- `KvkkAutoRedact` recipe step relies on PDFium character extraction (`pdfcore::textbox::page_chars`); when PDFium is absent it returns `EngineMissing` instead of silently skipping PII redaction.
+  (no test: requires bundled PDFium binary.)
+- Windows CNG direct hardware-token `.udf` signing is compiled under `#[cfg(windows)]` and verified via Windows CI builds; physical smart-card/PIN prompting is not exercised by headless CI runners.
+  (no test: requires physical Windows smart-card token.)
+- Windows installer Authenticode signing & IzzyOnDroid catalogue listing remain owner-gated (`release.yml`, `android.yml`, `fastlane`).
+  (no test: requires external accounts/secrets.)
 
 ## Implemented (this cycle, 10.0.0) - Reader Continuous/Paged & Forms, Calc Analytics 10.0, Writer Redline/Equations, Impress Presenter 2.0 & Android Tablet/Stylus
 

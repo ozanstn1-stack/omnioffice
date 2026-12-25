@@ -69,6 +69,8 @@ bindings = ["dep:tauri-specta", "dep:specta", "dep:specta-typescript", "pdfcore/
 tempfile = "3"
 # The scanner test writes small PNG pages to correct and assemble.
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+# Already in Cargo.lock (used by pdfcore tests); used by udf_sign round-trip tests.
+rcgen = "0.13"
 
 # OS credential vault for OAuth tokens (Windows Credential Manager, macOS
 # Keychain, Secret Service). The Android build uses the app's secret file

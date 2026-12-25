@@ -91,6 +91,49 @@ pub fn enrich_udf_report_trust(app: Option<&tauri::AppHandle>, path: &Path, repo
     *report = verify_udf_bytes(&bytes, &roots);
 }
 
+/// Extracts `content.xml` from a UYAP `.udf` ZIP archive for detached signing.
+pub fn extract_udf_content_xml(udf_bytes: &[u8]) -> Result<Vec<u8>, pdfcore::error::PdfError> {
+    let zip = ZipReader::open(udf_bytes.to_vec())
+        .map_err(|e| pdfcore::error::PdfError::InvalidInput(format!("Could not open UYAP UDF archive: {e}")))?;
+    find_entry_bytes(&zip, "content.xml")
+        .ok_or_else(|| pdfcore::error::PdfError::InvalidInput("UYAP UDF archive is missing content.xml.".into()))
+}
+
+/// Rewrites a UYAP `.udf` ZIP archive replacing any prior `.sgn` entry with a
+/// fresh detached CMS/PKCS#7 `sign.sgn`.
+pub fn embed_udf_signature(udf_bytes: &[u8], cms_der: &[u8]) -> Result<Vec<u8>, pdfcore::error::PdfError> {
+    let zip = ZipReader::open(udf_bytes.to_vec())
+        .map_err(|e| pdfcore::error::PdfError::InvalidInput(format!("Could not open UYAP UDF archive: {e}")))?;
+    let mut writer = officecore::zip::ZipWriter::new();
+    let names: Vec<String> = zip.names().map(str::to_string).collect();
+    for name in names {
+        if name.to_ascii_lowercase().ends_with(".sgn") {
+            continue;
+        }
+        let data = zip
+            .read(&name)
+            .map_err(|e| pdfcore::error::PdfError::InvalidInput(format!("Could not read UDF entry {name}: {e}")))?;
+        writer.add(&name, &data);
+    }
+    writer.add("sign.sgn", cms_der);
+    Ok(writer.finish())
+}
+
+/// Signs a UYAP `.udf` archive's `content.xml` with a PKCS#8 private key and
+/// embeds the resulting detached CMS/PKCS#7 signature as `sign.sgn`.
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn sign_udf_with_key(
+    udf_bytes: &[u8],
+    cert_der: &[u8],
+    key_pkcs8_der: &[u8],
+    chain_der: &[Vec<u8>],
+    timestamp: Option<&pdfcore::sign::TimestampProvider<'_>>,
+) -> Result<Vec<u8>, pdfcore::error::PdfError> {
+    let content_xml = extract_udf_content_xml(udf_bytes)?;
+    let cms_der = pdfcore::sign::sign_detached_cms(&content_xml, cert_der, key_pkcs8_der, chain_der, timestamp)?;
+    embed_udf_signature(udf_bytes, &cms_der)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,5 +175,39 @@ mod tests {
         let report = verify_udf_bytes(&zw.finish(), &[]);
         assert!(!report.warnings.is_empty());
         assert!(report.signatures.is_empty());
+    }
+
+    #[test]
+    fn sign_udf_with_key_produces_verifiable_sign_sgn_and_detects_tampering() {
+        let mut ca_params = rcgen::CertificateParams::new(vec!["ca.test".into()]).expect("ca params");
+        ca_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        let ca_kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("ca key");
+        let ca_cert = ca_params.self_signed(&ca_kp).expect("ca cert");
+
+        let leaf_kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("leaf key");
+        let leaf_params = rcgen::CertificateParams::new(vec!["avukat.test".into()]).expect("leaf params");
+        let leaf_cert = leaf_params.signed_by(&leaf_kp, &ca_cert, &ca_kp).expect("leaf cert");
+
+        let ca_der = ca_cert.der().to_vec();
+        let leaf_der = leaf_cert.der().to_vec();
+        let key_der = leaf_kp.serialize_der();
+
+        let original = make_udf(b"<template><elements><paragraph>Dilekce</paragraph></elements></template>", None);
+        let signed =
+            sign_udf_with_key(&original, &leaf_der, &key_der, std::slice::from_ref(&ca_der), None).expect("sign udf");
+        let report = verify_udf_bytes(&signed, std::slice::from_ref(&ca_der));
+        assert_eq!(report.signatures.len(), 1);
+        assert!(report.signatures[0].signature_valid);
+        assert!(report.signatures[0].digest_matches);
+        assert_eq!(report.signatures[0].trust, "trusted");
+
+        let zip = ZipReader::open(signed).expect("open signed");
+        let sig = find_entry_bytes(&zip, "sign.sgn").expect("sign.sgn present");
+        let tampered =
+            make_udf(b"<template><elements><paragraph>Degisti</paragraph></elements></template>", Some(&sig));
+        let tampered_report = verify_udf_bytes(&tampered, &[ca_der]);
+        assert_eq!(tampered_report.signatures.len(), 1);
+        assert!(!tampered_report.signatures[0].digest_matches);
+        assert!(tampered_report.signatures[0].modified_after_signing);
     }
 }

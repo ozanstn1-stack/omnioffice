@@ -565,6 +565,7 @@ export const commands = {
 	/**  N-up sheets and saddle-stitch booklets. */
 	nupPdf: (request: NupRequest_Deserialize) => typedError<OpResult_Serialize, PdfError>(__TAURI_INVOKE("nup_pdf", { request })),
 	comparePdfs: (request: CompareRequest_Deserialize) => typedError<CompareReport, PdfError>(__TAURI_INVOKE("compare_pdfs", { request })),
+	pdfExportCompareReport: (request: CompareExportRequest) => typedError<string, PdfError>(__TAURI_INVOKE("pdf_export_compare_report", { request })),
 	inspectDocument: (path: string, password: string | null) => typedError<DocumentInspection, PdfError>(__TAURI_INVOKE("inspect_document", { path, password })),
 	signatureSave: (name: string, imageBase64: string) => typedError<null, PdfError>(__TAURI_INVOKE("signature_save", { name, imageBase64 })),
 	signatureList: () => typedError<SignatureEntry[], PdfError>(__TAURI_INVOKE("signature_list")),
@@ -604,6 +605,13 @@ export const commands = {
 	 *  report of the signature that was actually produced.
 	 */
 	pdfSign: (input: string, output: string, pfxPath: string | null, pfxPassword: string | null, certIndex: number | null, options: SignOptionsDto_Deserialize, tsaUrl: string | null) => typedError<SignResultDto_Serialize, PdfError>(__TAURI_INVOKE("pdf_sign", { input, output, pfxPath, pfxPassword, certIndex, options, tsaUrl })),
+	/**
+	 *  Signs a UYAP `.udf` archive (`content.xml` -> detached CMS/PKCS#7 `sign.sgn`)
+	 *  using a PKCS#12 file or a Windows MY certificate (with CNG smartcard fallback)
+	 *  and an optional RFC 3161 TSA URL, writes the signed archive atomically, and
+	 *  re-verifies it before returning success.
+	 */
+	udfSign: (input: string, output: string, pfxPath: string | null, pfxPassword: string | null, certIndex: number | null, tsaUrl: string | null) => typedError<SignResultDto_Serialize, PdfError>(__TAURI_INVOKE("udf_sign", { input, output, pfxPath, pfxPassword, certIndex, tsaUrl })),
 	/**  Verifies every signature embedded in a PDF on disk. */
 	pdfVerifySignatures: (path: string) => typedError<SignatureReport_Serialize, PdfError>(__TAURI_INVOKE("pdf_verify_signatures", { path })),
 	/**
@@ -1607,6 +1615,15 @@ export type ColorSpaceInfo = {
 	components: number,
 	occurrences: number,
 	deviceDependent: boolean,
+};
+
+export type CompareExportRequest = {
+	report: CompareReport,
+	leftName: string,
+	rightName: string,
+	/**  `"pdf"` or `"markdown"` / `"md"`. */
+	format: string,
+	output: string,
 };
 
 export type CompareOptions = {
@@ -4342,6 +4359,26 @@ export type PluginPdfRead = {
 	text: string,
 };
 
+export type ProtectOptions = ProtectOptions_Serialize | ProtectOptions_Deserialize;
+
+export type ProtectOptions_Deserialize = {
+	user_password: string,
+	owner_password: string,
+	allow_printing?: boolean,
+	allow_copying?: boolean,
+	allow_editing?: boolean,
+	allow_commenting?: boolean,
+};
+
+export type ProtectOptions_Serialize = {
+	user_password: string,
+	owner_password: string,
+	allow_printing: boolean,
+	allow_copying: boolean,
+	allow_editing: boolean,
+	allow_commenting: boolean,
+};
+
 export type ProtectRequest = ProtectRequest_Serialize | ProtectRequest_Deserialize;
 
 export type ProtectRequest_Deserialize = {
@@ -4626,7 +4663,15 @@ export type RecipeStep = RecipeStep_Serialize | RecipeStep_Deserialize;
  *  `headerFooter` reaches `header_footer` (it used to be silently dropped, and
  *  the stamp step ran empty).
  */
-export type RecipeStep_Deserialize = { kind: "compress"; options: CompressOptions_Deserialize } | { kind: "stamp"; headerFooter?: HeaderFooterOptions_Deserialize | null; bates?: BatesOptions_Deserialize | null } | { kind: "pdfa"; level: string } | { kind: "ocr"; options: OcrOptions_Deserialize } | { kind: "redact"; areas?: RedactionArea[]; options: RedactionOptions_Deserialize };
+export type RecipeStep_Deserialize = { kind: "compress"; options: CompressOptions_Deserialize } | { kind: "stamp"; headerFooter?: HeaderFooterOptions_Deserialize | null; bates?: BatesOptions_Deserialize | null } | { kind: "pdfa"; level: string } | { kind: "ocr"; options: OcrOptions_Deserialize } | { kind: "redact"; areas?: RedactionArea[]; options: RedactionOptions_Deserialize } | 
+/**
+ *  Converts Office documents (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`,
+ *  `.udf`, `.rtf`, `.txt`, `.md`, `.html`) or images into a PDF before later steps.
+ *  Existing `.pdf` inputs pass through unchanged.
+ */
+{ kind: "convertToPdf" } | { kind: "watermark"; options: WatermarkOptions_Deserialize } | { kind: "sanitize"; options?: SanitizeOptions_Deserialize } | { kind: "protect"; options: ProtectOptions_Deserialize } | 
+/**  Detects Turkish PII (TCKN, IBAN, phone, email) across all pages and redacts it. */
+{ kind: "kvkkAutoRedact"; options?: RedactionOptions_Deserialize };
 
 /**
  *  One step of a recipe. The `kind` tag matches the frontend's step palette.
@@ -4634,7 +4679,15 @@ export type RecipeStep_Deserialize = { kind: "compress"; options: CompressOption
  *  `headerFooter` reaches `header_footer` (it used to be silently dropped, and
  *  the stamp step ran empty).
  */
-export type RecipeStep_Serialize = { kind: "compress"; options: CompressOptions_Serialize } | { kind: "stamp"; headerFooter?: HeaderFooterOptions_Serialize; bates?: BatesOptions_Serialize } | { kind: "pdfa"; level: string } | { kind: "ocr"; options: OcrOptions_Serialize } | { kind: "redact"; areas: RedactionArea[]; options: RedactionOptions_Serialize };
+export type RecipeStep_Serialize = { kind: "compress"; options: CompressOptions_Serialize } | { kind: "stamp"; headerFooter?: HeaderFooterOptions_Serialize; bates?: BatesOptions_Serialize } | { kind: "pdfa"; level: string } | { kind: "ocr"; options: OcrOptions_Serialize } | { kind: "redact"; areas: RedactionArea[]; options: RedactionOptions_Serialize } | 
+/**
+ *  Converts Office documents (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`,
+ *  `.udf`, `.rtf`, `.txt`, `.md`, `.html`) or images into a PDF before later steps.
+ *  Existing `.pdf` inputs pass through unchanged.
+ */
+{ kind: "convertToPdf" } | { kind: "watermark"; options: WatermarkOptions_Serialize } | { kind: "sanitize"; options: SanitizeOptions_Serialize } | { kind: "protect"; options: ProtectOptions_Serialize } | 
+/**  Detects Turkish PII (TCKN, IBAN, phone, email) across all pages and redacts it. */
+{ kind: "kvkkAutoRedact"; options: RedactionOptions_Serialize };
 
 export type Recipe_Deserialize = {
 	id: string,
@@ -4965,7 +5018,42 @@ export type SanitizeFindingsBefore = {
  *  Which classes of content the sanitizer removes. Every switch defaults to
  *  `true`; the user turns off only what they intentionally want to keep.
  */
-export type SanitizeOptions = {
+export type SanitizeOptions = SanitizeOptions_Serialize | SanitizeOptions_Deserialize;
+
+/**
+ *  Which classes of content the sanitizer removes. Every switch defaults to
+ *  `true`; the user turns off only what they intentionally want to keep.
+ */
+export type SanitizeOptions_Deserialize = {
+	/**  Removes `/JavaScript` name trees and every `/JS` / `/JavaScript` key. */
+	removeJavascript?: boolean,
+	/**  Removes the `/EmbeddedFiles` name tree and every file specification. */
+	removeEmbeddedFiles?: boolean,
+	/**
+	 *  Removes Launch, URI, SubmitForm, ImportData, GoToR and GoToE actions,
+	 *  plus the `/AA` additional-action dictionaries.
+	 */
+	removeActions?: boolean,
+	/**  Removes the Info dictionary and every XMP `/Metadata` stream. */
+	removeMetadata?: boolean,
+	/**  Removes the catalog `/OpenAction`. */
+	removeOpenAction?: boolean,
+	/**  Removes `/A` and `/AA` entries from form fields and widgets. */
+	removeFormActions?: boolean,
+	/**
+	 *  Removes annotations with a hazardous subtype (FileAttachment, Sound,
+	 *  Movie, Screen, RichMedia) or with an attached action.
+	 */
+	removeAnnotationsUnsafe?: boolean,
+	/**  Removes every link annotation, including its target action. */
+	removeLinks?: boolean,
+};
+
+/**
+ *  Which classes of content the sanitizer removes. Every switch defaults to
+ *  `true`; the user turns off only what they intentionally want to keep.
+ */
+export type SanitizeOptions_Serialize = {
 	/**  Removes `/JavaScript` name trees and every `/JS` / `/JavaScript` key. */
 	removeJavascript: boolean,
 	/**  Removes the `/EmbeddedFiles` name tree and every file specification. */
@@ -5007,14 +5095,14 @@ export type SanitizeRequest = SanitizeRequest_Serialize | SanitizeRequest_Deseri
 export type SanitizeRequest_Deserialize = {
 	input: string,
 	output?: OutputSpec_Deserialize | null,
-	options?: SanitizeOptions | null,
+	options?: SanitizeOptions_Deserialize | null,
 	jobId?: string | null,
 };
 
 export type SanitizeRequest_Serialize = {
 	input: string,
 	output: OutputSpec_Serialize | null,
-	options: SanitizeOptions | null,
+	options: SanitizeOptions_Serialize | null,
 	jobId: string | null,
 };
 
@@ -5482,7 +5570,10 @@ export type SpellCheckResponse = {
 };
 
 /**  A split strategy chosen by the user. */
-export type SplitMode = 
+export type SplitMode = SplitMode_Serialize | SplitMode_Deserialize;
+
+/**  A split strategy chosen by the user. */
+export type SplitMode_Deserialize = 
 /**  One range per group, e.g. "1-5", "6-10", "11-20". */
 { mode: "ranges"; ranges: string[] } | 
 /**  New document every N pages. */
@@ -5490,7 +5581,26 @@ export type SplitMode =
 /**  One document per page. */
 { mode: "individual" } | 
 /**  Cut before each of the given pages (page 1 is always a start). */
-{ mode: "at_pages"; pages: number[] };
+{ mode: "at_pages"; pages: number[] } | 
+/**  Greedy packing so each output PDF stays within `max_bytes` (best-effort per page). */
+{ mode: "max_size_bytes"; max_bytes: number } | 
+/**  Split at PDF `/Outlines` bookmark destinations up to `max_level` (default 1). */
+{ mode: "by_bookmarks"; max_level?: number | null };
+
+/**  A split strategy chosen by the user. */
+export type SplitMode_Serialize = 
+/**  One range per group, e.g. "1-5", "6-10", "11-20". */
+{ mode: "ranges"; ranges: string[] } | 
+/**  New document every N pages. */
+{ mode: "every_n"; n: number } | 
+/**  One document per page. */
+{ mode: "individual" } | 
+/**  Cut before each of the given pages (page 1 is always a start). */
+{ mode: "at_pages"; pages: number[] } | 
+/**  Greedy packing so each output PDF stays within `max_bytes` (best-effort per page). */
+{ mode: "max_size_bytes"; max_bytes: number } | 
+/**  Split at PDF `/Outlines` bookmark destinations up to `max_level` (default 1). */
+{ mode: "by_bookmarks"; max_level: number | null };
 
 export type SplitPart = {
 	path: string,
@@ -5502,7 +5612,7 @@ export type SplitRequest = SplitRequest_Serialize | SplitRequest_Deserialize;
 
 export type SplitRequest_Deserialize = {
 	input: string,
-	mode: SplitMode,
+	mode: SplitMode_Deserialize,
 	outputDir: string,
 	overwrite?: string | null,
 	password?: string | null,
@@ -5511,7 +5621,7 @@ export type SplitRequest_Deserialize = {
 
 export type SplitRequest_Serialize = {
 	input: string,
-	mode: SplitMode,
+	mode: SplitMode_Serialize,
 	outputDir: string,
 	overwrite: string | null,
 	password: string | null,

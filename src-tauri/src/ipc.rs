@@ -14,9 +14,10 @@ use crate::ai::edit as ai_edit;
 #[cfg(target_os = "android")]
 use crate::android_update;
 use crate::{
-    ai, ai_vault, android_intent, android_share, commands, diagnostics, evidence, file_dirs, files, invoice_hybrid,
-    jobs, lan_sync, launch, links, oauth, office, office_pdfa, office_tools, pdf_attachments, pdf_form_builder, pdf_v3,
-    person_cards, plugin, provenance, recent, recipes, scanner, sign, signatures, sync, trust_store, update, vault,
+    ai, ai_vault, android_intent, android_share, commands, compare_export, diagnostics, evidence, file_dirs, files,
+    invoice_hybrid, jobs, lan_sync, launch, links, oauth, office, office_pdfa, office_tools, pdf_attachments,
+    pdf_form_builder, pdf_v3, person_cards, plugin, provenance, recent, recipes, scanner, sign, signatures, sync,
+    trust_store, update, vault,
 };
 use tauri::ipc::Invoke;
 use tauri::Wry;
@@ -153,6 +154,7 @@ domain! {
         commands::stamp_pdf,
         commands::nup_pdf,
         commands::compare_pdfs,
+        compare_export::pdf_export_compare_report,
         commands::inspect_document,
         signatures::signature_save,
         signatures::signature_list,
@@ -184,6 +186,7 @@ domain! {
         pdf_v3::pdf_edit_text_runs,
         sign::pdf_archive_validation_data,
         sign::pdf_sign,
+        sign::udf_sign,
         sign::pdf_verify_signatures,
         sign::pdf_verify_signatures_online,
         sign::pdf_list_signing_certificates,
@@ -453,5 +456,5 @@ mod tests {
     }
 
     /// The number of entries in the domain lists, Android-only ones included.
-    const TOTAL: usize = 265;
+    const TOTAL: usize = 267;
 }

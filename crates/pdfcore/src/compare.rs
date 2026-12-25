@@ -405,6 +405,68 @@ pub fn write_visual_diff(
     Ok(target.to_string_lossy().to_string())
 }
 
+/// Formats a [`CompareReport`] as a portable Markdown summary with page counts,
+/// warnings, text diffs, and visual diff percentages.
+pub fn format_compare_report_markdown(report: &CompareReport, left_name: &str, right_name: &str) -> String {
+    let mut out = String::new();
+    out.push_str("# PDF Comparison Report\n\n");
+    out.push_str(&format!("- **Original:** `{left_name}` ({} page(s))\n", report.left_pages));
+    out.push_str(&format!("- **Modified:** `{right_name}` ({} page(s))\n", report.right_pages));
+    out.push_str(&format!("- **Status:** {}\n", if report.identical { "Identical" } else { "Differences detected" }));
+    if !report.removed_pages.is_empty() {
+        out.push_str(&format!(
+            "- **Removed pages:** {}\n",
+            report.removed_pages.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")
+        ));
+    }
+    if !report.added_pages.is_empty() {
+        out.push_str(&format!(
+            "- **Added pages:** {}\n",
+            report.added_pages.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")
+        ));
+    }
+    if !report.warnings.is_empty() {
+        out.push_str("\n## Warnings\n\n");
+        for warning in &report.warnings {
+            out.push_str(&format!("- {warning}\n"));
+        }
+    }
+    out.push_str("\n## Text Differences\n\n");
+    if report.text_differences.is_empty() {
+        out.push_str("_No text differences reported._\n");
+    } else {
+        for diff in &report.text_differences {
+            out.push_str(&format!("### Page {} ({})\n\n", diff.page, diff.kind));
+            if !diff.left.is_empty() {
+                out.push_str("**Original:**\n\n```text\n");
+                out.push_str(&diff.left.chars().take(1500).collect::<String>());
+                out.push_str("\n```\n\n");
+            }
+            if !diff.right.is_empty() {
+                out.push_str("**Modified:**\n\n```text\n");
+                out.push_str(&diff.right.chars().take(1500).collect::<String>());
+                out.push_str("\n```\n\n");
+            }
+        }
+    }
+    if !report.visual_differences.is_empty() || report.visual_truncated {
+        out.push_str("## Visual Differences\n\n");
+        for v in &report.visual_differences {
+            out.push_str(&format!(
+                "- **Page {}:** {:.2}% changed ({} / {} pixels)\n",
+                v.page,
+                v.difference * 100.0,
+                v.changed_pixels,
+                v.total_pixels
+            ));
+        }
+        if report.visual_truncated {
+            out.push_str("\n_Visual comparison was truncated or skipped._\n");
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -474,5 +536,38 @@ mod tests {
     fn a_short_buffer_produces_no_preview() {
         assert_eq!(tint(4, 4, &[0, 0, 0], None, 0), "");
         assert_eq!(tint(0, 0, &[], None, 0), "");
+    }
+
+    #[test]
+    fn format_compare_report_markdown_lists_text_and_visual_diffs() {
+        let report = CompareReport {
+            left_pages: 3,
+            right_pages: 4,
+            removed_pages: vec![],
+            added_pages: vec![4],
+            text_differences: vec![TextDifference {
+                page: 2,
+                kind: "changed".into(),
+                left: "Tutar: 100 TL".into(),
+                right: "Tutar: 150 TL".into(),
+            }],
+            visual_truncated: false,
+            visual_differences: vec![VisualDifference {
+                page: 2,
+                difference: 0.0425,
+                changed_pixels: 425,
+                total_pixels: 10000,
+                preview: String::new(),
+            }],
+            identical: false,
+            warnings: vec!["Only first pages checked".into()],
+        };
+        let md = format_compare_report_markdown(&report, "v1.pdf", "v2.pdf");
+        assert!(md.contains("v1.pdf") && md.contains("v2.pdf"));
+        assert!(md.contains("Added pages:** 4"));
+        assert!(md.contains("Only first pages checked"));
+        assert!(md.contains("### Page 2 (changed)"));
+        assert!(md.contains("Tutar: 100 TL") && md.contains("Tutar: 150 TL"));
+        assert!(md.contains("4.25% changed (425 / 10000 pixels)"));
     }
 }

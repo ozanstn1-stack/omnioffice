@@ -53,7 +53,7 @@ pub fn parse_page_selection(input: &str, total_pages: u32) -> PdfResult<Vec<u32>
 
 /// A split strategy chosen by the user.
 #[cfg_attr(feature = "bindings", derive(specta::Type))]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "mode")]
 pub enum SplitMode {
     /// One range per group, e.g. "1-5", "6-10", "11-20".
@@ -64,6 +64,13 @@ pub enum SplitMode {
     Individual,
     /// Cut before each of the given pages (page 1 is always a start).
     AtPages { pages: Vec<u32> },
+    /// Greedy packing so each output PDF stays within `max_bytes` (best-effort per page).
+    MaxSizeBytes { max_bytes: u64 },
+    /// Split at PDF `/Outlines` bookmark destinations up to `max_level` (default 1).
+    ByBookmarks {
+        #[serde(default)]
+        max_level: Option<u32>,
+    },
 }
 
 /// Returns the page groups (1-based inclusive ranges) for a split request.
@@ -132,6 +139,9 @@ pub fn plan_split(mode: &SplitMode, total_pages: u32) -> PdfResult<Vec<(u32, u32
             }
             Ok(groups)
         }
+        SplitMode::MaxSizeBytes { .. } | SplitMode::ByBookmarks { .. } => Err(PdfError::InvalidInput(
+            "this split mode depends on document contents and must run through organize::split_pdf".into(),
+        )),
     }
 }
 

@@ -274,6 +274,114 @@ pub async fn pdf_sign(
     .map_err(|error| PdfError::Internal(format!("worker thread failed: {error}")))?
 }
 
+/// Signs a UYAP `.udf` archive (`content.xml` -> detached CMS/PKCS#7 `sign.sgn`)
+/// using a PKCS#12 file or a Windows MY certificate (with CNG smartcard fallback)
+/// and an optional RFC 3161 TSA URL, writes the signed archive atomically, and
+/// re-verifies it before returning success.
+#[tauri::command]
+#[cfg_attr(feature = "bindings", specta::specta)]
+pub async fn udf_sign(
+    app: tauri::AppHandle,
+    input: String,
+    output: String,
+    pfx_path: Option<String>,
+    pfx_password: Option<String>,
+    cert_index: Option<usize>,
+    tsa_url: Option<String>,
+) -> Result<SignResultDto, PdfError> {
+    let _permit = crate::concurrency::acquire().await;
+    tauri::async_runtime::spawn_blocking(move || {
+        let udf = crate::paths::read_input_file(&input, 256u64 * 1024 * 1024)?;
+        let content_xml = crate::udf_sign::extract_udf_content_xml(&udf)?;
+        let tsa = tsa_url.unwrap_or_default().trim().to_string();
+
+        let (cms_der, cert_der) = if let Some(path) = pfx_path.as_deref() {
+            let pfx = crate::paths::read_input_file(path, 64u64 * 1024 * 1024)?;
+            let password = pfx_password.as_deref().unwrap_or("");
+            let identity = sign::parse_pkcs12(&pfx, password)?;
+            let cms = if tsa.is_empty() {
+                sign::sign_detached_cms(
+                    &content_xml,
+                    &identity.cert_der,
+                    &identity.key_pkcs8_der,
+                    &identity.chain_der,
+                    None,
+                )?
+            } else {
+                let provider = move |signature: &[u8]| request_timestamp(&tsa, signature);
+                let provider_ref: &sign::TimestampProvider<'_> = &provider;
+                sign::sign_detached_cms(
+                    &content_xml,
+                    &identity.cert_der,
+                    &identity.key_pkcs8_der,
+                    &identity.chain_der,
+                    Some(provider_ref),
+                )?
+            };
+            (cms, identity.cert_der)
+        } else if let Some(index) = cert_index {
+            #[cfg(windows)]
+            {
+                match windows_store::certificate_with_private_key(index) {
+                    Ok((cert_der, key_der, chain)) => {
+                        let cms = if tsa.is_empty() {
+                            sign::sign_detached_cms(&content_xml, &cert_der, &key_der, &chain, None)?
+                        } else {
+                            let provider = move |signature: &[u8]| request_timestamp(&tsa, signature);
+                            let provider_ref: &sign::TimestampProvider<'_> = &provider;
+                            sign::sign_detached_cms(&content_xml, &cert_der, &key_der, &chain, Some(provider_ref))?
+                        };
+                        (cms, cert_der)
+                    }
+                    Err(_) => {
+                        if tsa.is_empty() {
+                            crate::sign_cng::win::sign_detached_cms_with_store_index(index, &content_xml, None)?
+                        } else {
+                            let provider = move |signature: &[u8]| request_timestamp(&tsa, signature);
+                            let provider_ref: &sign::TimestampProvider<'_> = &provider;
+                            crate::sign_cng::win::sign_detached_cms_with_store_index(
+                                index,
+                                &content_xml,
+                                Some(provider_ref),
+                            )?
+                        }
+                    }
+                }
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = (index, tsa);
+                return Err(PdfError::Unsupported(
+                    "the system certificate store is only available on Windows; choose a PFX file".into(),
+                ));
+            }
+        } else {
+            return Err(PdfError::InvalidInput("choose a certificate (a PFX file, or a Windows store entry)".into()));
+        };
+
+        let signed = crate::udf_sign::embed_udf_signature(&udf, &cms_der)?;
+        let target = crate::paths::output_file(&output)?;
+        write_atomic(target.as_path(), &signed)?;
+
+        let roots = crate::trust_store::load_combined_roots(Some(&app));
+        let report = crate::udf_sign::verify_udf_bytes(&signed, &roots);
+        let expected = sign::certificate_fingerprint(&cert_der)?;
+        let signature =
+            report.signatures.into_iter().rfind(|entry| entry.signer.sha256_fingerprint == expected).ok_or_else(
+                || PdfError::ProcessingFailed("the produced UDF signature could not be verified after writing".into()),
+            )?;
+        if !signature.signature_valid || !signature.digest_matches {
+            return Err(PdfError::ProcessingFailed(
+                "the produced UDF signature failed cryptographic verification; the file was not trusted".into(),
+            ));
+        }
+
+        Ok(SignResultDto { output, signature })
+    })
+    .await
+    .map_err(|error| PdfError::Internal(format!("worker thread failed: {error}")))?
+}
+
 /// Archives the validation data of every signature in the document.
 ///
 /// This is the offline half of PAdES B-LT: the certificates of each chain (and

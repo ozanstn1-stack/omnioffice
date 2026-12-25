@@ -178,7 +178,12 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // gzip; every per-route cap holds (`entry` 60.8 / 62 KB, `Reader` 10.8 / 12 KB,
 // `CalcEditor` 49.7 / 52 KB, `WriterEditor` 32.4 / 35 KB, `ImpressEditor`
 // 27.2 / 30 KB, `calc-functions` 26.1 / 27 KB, `Invoices` 8.4 / 10 KB).
-const TOTAL_BUDGET_KB = 630;
+// Raised to 633 in 10.1.0 (Paket A): lazy `SignaturesPanel` UYAP `.udf` signing,
+// Smart PDF Split 2.0 (max MB presets & bookmark split), Recipes 2.0 (presets &
+// JSON import/export), and PDF Compare Redline PDF/Markdown export bring total
+// JS to 630.2 / 633 KB gzip while every per-route cap holds (and `PdfStudio`
+// shrank further thanks to lazy-loading `SignaturesPanel`).
+const TOTAL_BUDGET_KB = 633;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);

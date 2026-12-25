@@ -650,7 +650,9 @@ export default function App() {
       evidence: <Screens.EvidenceBundleScreen initialFiles={files} dragging={dragging} />,
       kvkk: <Screens.KvkkWizardScreen onNavigate={navigate} />,
       documentHealth: <Screens.DocumentHealthScreen initialText={selectionText} onNavigate={navigate} />,
-      verify: <Screens.VerifyScreen initialFiles={files} dragging={dragging} />,
+      verify: (
+        <Screens.VerifyScreen initialFiles={files} dragging={dragging} onOpenStudio={() => navigate("pdfStudio")} />
+      ),
       tools: <Screens.ToolsScreen onNavigate={navigate} />,
     }),
     [

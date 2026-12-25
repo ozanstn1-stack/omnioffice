@@ -41,7 +41,7 @@ describe("batch recipes screen", () => {
     render(<Recipes />);
     await screen.findByText(/Build a recipe/i);
     await user.type(screen.getByPlaceholderText(/Arşiv/i), "Arşiv");
-    await user.click(screen.getByRole("button", { name: /compress/i }));
+    await user.click(screen.getByRole("button", { name: /^compress$/i }));
     await user.click(screen.getByRole("button", { name: /^stamp$/i }));
     await user.click(screen.getByRole("button", { name: /Save recipe/i }));
     await waitFor(() =>
@@ -55,5 +55,35 @@ describe("batch recipes screen", () => {
         }),
       ),
     );
+  });
+
+  it("loads a one-click UYAP preset and validates imported recipe JSON", async () => {
+    const user = userEvent.setup();
+    render(<Recipes />);
+    await screen.findByTestId("recipe-presets");
+    await user.click(screen.getByTestId("recipe-preset-uyap"));
+    await user.click(screen.getByRole("button", { name: /Save recipe/i }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        "recipe_save",
+        expect.objectContaining({
+          recipe: expect.objectContaining({
+            steps: expect.arrayContaining([
+              expect.objectContaining({ kind: "convertToPdf" }),
+              expect.objectContaining({ kind: "sanitize" }),
+            ]),
+          }),
+        }),
+      ),
+    );
+
+    const fileInput = screen.getByTestId("recipe-import-input");
+    const good = new File(
+      [JSON.stringify({ id: "imp", name: "KVKK Imported", steps: [{ kind: "kvkkAutoRedact", options: {} }] })],
+      "r.json",
+      { type: "application/json" },
+    );
+    await user.upload(fileInput, good);
+    await waitFor(() => expect(screen.getByDisplayValue("KVKK Imported")).toBeTruthy());
   });
 });

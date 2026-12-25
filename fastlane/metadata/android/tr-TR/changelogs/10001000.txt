@@ -1,0 +1,5 @@
+- UYAP .udf e-İmza imzalama (PKCS#12, isteğe bağlı RFC 3161 zaman damgası, Doğrula kısayolu)
+- Akıllı PDF Bölme 2.0: maks. MB ön ayarları (UYAP 5 MB, e-Devlet 10 MB, E-posta 20 MB) ve yer imine göre bölme
+- Tarifler 2.0: Office→PDF, Filigran, Temizle, Şifrele, KVKK oto-sansür, hazır şablonlar ve JSON içe/dışa aktarma
+- Masaüstü CLI 2.0: convert, split, pdfa, verify (.pdf/.udf), sanitize, watermark, recipe ve info
+- PDF Karşılaştırma raporu dışa aktarma (Redline PDF ve Markdown)

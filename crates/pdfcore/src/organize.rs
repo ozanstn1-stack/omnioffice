@@ -133,8 +133,148 @@ pub struct SplitPart {
     pub last_page: u32,
 }
 
+/// Turns a PDF bookmark title into a safe, concise filename segment.
+pub fn sanitize_bookmark_slug(title: &str) -> String {
+    let mut out = String::new();
+    let mut prev_sep = false;
+    for ch in title.trim().chars() {
+        if ch.is_alphanumeric() {
+            out.push(ch);
+            prev_sep = false;
+        } else if !prev_sep && !out.is_empty() {
+            out.push('_');
+            prev_sep = true;
+        }
+        if out.chars().count() >= 40 {
+            break;
+        }
+    }
+    out.trim_matches('_').to_string()
+}
+
+fn build_part_bytes(base: &lopdf::Document, start: u32, end: u32) -> PdfResult<Vec<u8>> {
+    let mut working = base.clone();
+    let plan: Vec<PagePlanItem> =
+        (start..=end).map(|p| PagePlanItem { source_page: p, ..Default::default() }).collect();
+    rebuild_page_tree(&mut working, &plan)?;
+    working.compress();
+    crate::annotate::prune_orphan_annotations(&mut working);
+    working.prune_objects();
+    working.renumber_objects();
+    let mut buf = Vec::new();
+    working.save_to(&mut buf).map_err(PdfError::from_io)?;
+    Ok(buf)
+}
+
+fn plan_split_by_bookmarks(
+    doc: &lopdf::Document,
+    total_pages: u32,
+    max_level: u32,
+) -> PdfResult<Vec<(u32, u32, Option<String>)>> {
+    let catalog = doc.catalog().map_err(|_| PdfError::InvalidPdf("missing catalog".into()))?;
+    let outline = crate::inspect::read_outline(doc, catalog)?;
+    let cap = max_level.max(1);
+    let mut starts: Vec<(u32, String)> = outline
+        .into_iter()
+        .filter(|entry| entry.depth < cap && entry.page >= 1 && entry.page <= total_pages)
+        .map(|entry| (entry.page, entry.title))
+        .collect();
+    if starts.is_empty() {
+        return Err(PdfError::InvalidInput("document has no bookmarks to split by".into()));
+    }
+    starts.sort_by_key(|(page, _)| *page);
+    let mut deduped: Vec<(u32, Option<String>)> = Vec::new();
+    for (page, title) in starts {
+        if deduped.last().is_some_and(|(p, _)| *p == page) {
+            continue;
+        }
+        let slug = sanitize_bookmark_slug(&title);
+        deduped.push((page, if slug.is_empty() { None } else { Some(slug) }));
+    }
+    if deduped.first().is_some_and(|(p, _)| *p > 1) {
+        deduped.insert(0, (1, None));
+    }
+    let mut groups = Vec::with_capacity(deduped.len());
+    for i in 0..deduped.len() {
+        let (start, slug) = &deduped[i];
+        let end = deduped.get(i + 1).map(|(next, _)| next.saturating_sub(1)).unwrap_or(total_pages);
+        if *start <= end {
+            groups.push((*start, end, slug.clone()));
+        }
+    }
+    Ok(groups)
+}
+
+fn split_by_max_size(
+    base: &lopdf::Document,
+    total: u32,
+    max_bytes: u64,
+    stem: &str,
+    output_dir: &Path,
+    policy: OverwritePolicy,
+    progress: &ProgressCallback,
+    cancel: &CancelToken,
+) -> PdfResult<Vec<SplitPart>> {
+    if max_bytes < 64 * 1024 {
+        return Err(PdfError::InvalidInput("target maximum size must be at least 64 KB".into()));
+    }
+    let mut parts = Vec::new();
+    let mut start = 1u32;
+    while start <= total {
+        cancel.check()?;
+        progress(ProgressEvent::new("split.part", start as u64, total as u64));
+        let single = build_part_bytes(base, start, start)?;
+        let (chosen_end, chosen_bytes) = if start == total || single.len() as u64 > max_bytes {
+            (start, single)
+        } else {
+            let mut low = start;
+            let mut high = total;
+            let mut best_end = start;
+            let mut best_bytes = single;
+            let mut probe = (start + 1).min(total);
+            while probe <= total {
+                cancel.check()?;
+                let candidate = build_part_bytes(base, start, probe)?;
+                if candidate.len() as u64 <= max_bytes {
+                    best_end = probe;
+                    best_bytes = candidate;
+                    low = probe;
+                    if probe == total {
+                        high = total;
+                        break;
+                    }
+                    let step = (probe - start).max(1);
+                    probe = probe.saturating_add(step).min(total);
+                } else {
+                    high = probe.saturating_sub(1);
+                    break;
+                }
+            }
+            while low < high {
+                cancel.check()?;
+                let mid = low + (high - low).div_ceil(2);
+                let candidate = build_part_bytes(base, start, mid)?;
+                if candidate.len() as u64 <= max_bytes {
+                    best_end = mid;
+                    best_bytes = candidate;
+                    low = mid;
+                } else {
+                    high = mid.saturating_sub(1);
+                }
+            }
+            (best_end, best_bytes)
+        };
+        let name = format!("{stem}_{start:04}-{chosen_end:04}.pdf");
+        let target = resolve_output_path(&output_dir.join(name), policy)?;
+        crate::docutil::write_bytes_atomic(&target, &chosen_bytes)?;
+        parts.push(SplitPart { path: target.display().to_string(), first_page: start, last_page: chosen_end });
+        start = chosen_end + 1;
+    }
+    Ok(parts)
+}
+
 /// Splits a document into several files. `output_dir` is created if missing.
-/// File names follow `<stem>_<range>.pdf`.
+/// File names follow `<stem>_<range>.pdf` (or `<stem>_<idx>_<bookmark>.pdf`).
 pub fn split_pdf(
     input: &Path,
     mode: &SplitMode,
@@ -144,23 +284,35 @@ pub fn split_pdf(
     progress: &ProgressCallback,
     cancel: &CancelToken,
 ) -> PdfResult<Vec<SplitPart>> {
-    let doc = load_document(input, password)?;
+    let mut doc = load_document(input, password)?;
     let total = doc.get_pages().len() as u32;
-    let groups = plan_split(mode, total)?;
+    if total == 0 {
+        return Err(PdfError::InvalidPdf("document has no pages".into()));
+    }
     if !output_dir.exists() {
         std::fs::create_dir_all(output_dir).map_err(PdfError::from_io)?;
     }
     let stem = input.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "document".to_string());
+    if let SplitMode::MaxSizeBytes { max_bytes } = mode {
+        materialize_all_pages(&mut doc)?;
+        return split_by_max_size(&doc, total, *max_bytes, &stem, output_dir, policy, progress, cancel);
+    }
+    let groups: Vec<(u32, u32, Option<String>)> = match mode {
+        SplitMode::ByBookmarks { max_level } => plan_split_by_bookmarks(&doc, total, max_level.unwrap_or(1))?,
+        _ => plan_split(mode, total)?.into_iter().map(|(a, b)| (a, b, None)).collect(),
+    };
+    materialize_all_pages(&mut doc)?;
     let mut parts = Vec::new();
-    for (index, (a, b)) in groups.iter().enumerate() {
+    for (index, (a, b, slug)) in groups.iter().enumerate() {
         cancel.check()?;
         progress(ProgressEvent::new("split.part", (index + 1) as u64, groups.len() as u64));
         let mut working = doc.clone();
-        materialize_all_pages(&mut working)?;
         let plan: Vec<PagePlanItem> =
             (*a..=*b).map(|p| PagePlanItem { source_page: p, ..Default::default() }).collect();
         rebuild_page_tree(&mut working, &plan)?;
-        let name = if groups.len() == 1 || a == b && groups.len() > 50 {
+        let name = if let Some(s) = slug {
+            format!("{stem}_{:02}_{s}.pdf", index + 1)
+        } else if groups.len() == 1 || a == b && groups.len() > 50 {
             format!("{stem}_page_{a:04}.pdf")
         } else {
             format!("{stem}_{a:04}-{b:04}.pdf")

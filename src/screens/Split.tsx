@@ -10,7 +10,13 @@ import { splitPdf } from "../lib/api";
 import { fileBaseName, parsePageList } from "../lib/format";
 import type { SplitMode } from "../lib/types";
 
-type Mode = "ranges" | "every_n" | "individual" | "at_pages";
+type Mode = "ranges" | "every_n" | "individual" | "at_pages" | "max_size_bytes" | "by_bookmarks";
+
+const SIZE_PRESETS = [
+  { mb: 5, labelKey: "split.presetUyap" },
+  { mb: 10, labelKey: "split.presetEdevlet" },
+  { mb: 20, labelKey: "split.presetEmail" },
+];
 
 export function Split({ initialFiles, dragging }: { initialFiles?: string[]; dragging: boolean }) {
   const t = useT();
@@ -24,6 +30,8 @@ export function Split({ initialFiles, dragging }: { initialFiles?: string[]; dra
   const [rangesText, setRangesText] = useState("1-5\n6-10");
   const [everyN, setEveryN] = useState(5);
   const [atPagesText, setAtPagesText] = useState("5");
+  const [maxMb, setMaxMb] = useState(5);
+  const [bookmarkLevel, setBookmarkLevel] = useState(1);
   const [parts, setParts] = useState<{ path: string; first_page: number; last_page: number }[] | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -56,6 +64,16 @@ export function Split({ initialFiles, dragging }: { initialFiles?: string[]; dra
         return null;
       }
       return { mode: "at_pages", pages };
+    }
+    if (mode === "max_size_bytes") {
+      if (!Number.isFinite(maxMb) || maxMb < 0.1) {
+        setValidationError(t("errors.invalid_input"));
+        return null;
+      }
+      return { mode: "max_size_bytes", max_bytes: Math.round(maxMb * 1024 * 1024) };
+    }
+    if (mode === "by_bookmarks") {
+      return { mode: "by_bookmarks", max_level: bookmarkLevel };
     }
     return { mode: "individual" };
   };
@@ -124,6 +142,8 @@ export function Split({ initialFiles, dragging }: { initialFiles?: string[]; dra
                         { value: "every_n", label: t("split.modeEveryN") },
                         { value: "individual", label: t("split.modeIndividual") },
                         { value: "at_pages", label: t("split.modeAtPages") },
+                        { value: "max_size_bytes", label: t("split.modeMaxSize") },
+                        { value: "by_bookmarks", label: t("split.modeBookmarks") },
                       ]}
                     />
                   </Field>
@@ -154,6 +174,46 @@ export function Split({ initialFiles, dragging }: { initialFiles?: string[]; dra
                         onChange={(event) => setAtPagesText(event.target.value)}
                         placeholder="4, 10"
                       />
+                    </Field>
+                  ) : null}
+                  {mode === "max_size_bytes" ? (
+                    <div className="flex flex-col gap-2">
+                      <Field label={t("split.maxSizeLabel")} hint={t("split.maxSizeHint")}>
+                        <TextInput
+                          type="number"
+                          min={0.5}
+                          step={0.5}
+                          data-testid="split-max-mb"
+                          value={maxMb}
+                          onChange={(event) => setMaxMb(Math.max(0.1, Number(event.target.value) || 0.5))}
+                        />
+                      </Field>
+                      <div className="flex flex-wrap gap-1.5">
+                        {SIZE_PRESETS.map((preset) => (
+                          <Button
+                            key={preset.mb}
+                            size="sm"
+                            variant={maxMb === preset.mb ? "primary" : "ghost"}
+                            data-testid={`split-preset-${preset.mb}`}
+                            onClick={() => setMaxMb(preset.mb)}
+                          >
+                            {t(preset.labelKey)}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  {mode === "by_bookmarks" ? (
+                    <Field label={t("split.bookmarkLevel")} hint={t("split.bookmarkHint")}>
+                      <select
+                        className="input"
+                        data-testid="split-bookmark-level"
+                        value={bookmarkLevel}
+                        onChange={(event) => setBookmarkLevel(Number(event.target.value) || 1)}
+                      >
+                        <option value={1}>{t("split.bookmarkLevel1")}</option>
+                        <option value={2}>{t("split.bookmarkLevel2")}</option>
+                      </select>
                     </Field>
                   ) : null}
                   {mode === "individual" ? (
