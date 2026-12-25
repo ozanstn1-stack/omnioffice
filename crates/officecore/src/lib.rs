@@ -28,6 +28,8 @@ pub mod docx;
 pub mod docx_provenance;
 pub mod eml;
 pub mod encoding;
+pub mod epub;
+mod epub_read;
 pub mod error;
 pub mod formula;
 mod fuzz;
@@ -51,7 +53,10 @@ pub mod mailmerge;
 pub mod math_xml;
 mod math_xml_read;
 pub mod model;
+mod model_calc;
 mod model_defaults;
+mod model_impress;
+mod model_writer;
 pub mod odf;
 mod ooxml_chart;
 pub mod pdfcanvas;
@@ -78,5 +83,5 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Human readable summary used by the About/Settings screen.
 pub fn engine_summary() -> String {
-    format!("Office engine {VERSION} (docx, odt, rtf, xlsx, ods, csv, pptx, odp, pdf export)")
+    format!("Office engine {VERSION} (docx, odt, epub, rtf, xlsx, ods, csv, pptx, odp, pdf export)")
 }

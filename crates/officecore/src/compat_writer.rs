@@ -66,6 +66,15 @@ pub(crate) fn writer_format_capabilities(ext: &str) -> Vec<FeatureSupport> {
             feature("tables", SupportLevel::Full, "Tables with merged cells and shading render to PDF."),
             feature("images", SupportLevel::Full, "Embedded images render to PDF with alt text."),
         ],
+        "epub" => vec![
+            feature("paragraphs", SupportLevel::Full, "Paragraphs, headings (H1-H6) and bullet/numbered lists round-trip as XHTML chapters."),
+            feature("characterFormatting", SupportLevel::Full, "Bold, italic, underline, strikethrough, super/subscript and http(s)/mailto links round-trip."),
+            feature("tables", SupportLevel::Partial, "Rows, header rows and cells round-trip as HTML tables; cell spans and borders are simplified."),
+            feature("images", SupportLevel::Partial, "Embedded images round-trip in the OPF manifest; wrap/crop hints are not stored."),
+            feature("sections", SupportLevel::Partial, "Heading 1 boundaries split chapters; page setup and headers/footers do not apply to reflowable e-books."),
+            feature("watermark", SupportLevel::Unsupported, "Watermarks are not written to EPUB."),
+            feature("charts", SupportLevel::Unsupported, "Charts export as text summaries in EPUB; DOCX, ODT, PDF and .oswk keep full charts."),
+        ],
         _ => vec![
             feature("sections", SupportLevel::Partial, "Sections become page breaks."),
             feature("footnotes", SupportLevel::Partial, "Note text is appended at the end of the document."),

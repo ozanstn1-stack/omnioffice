@@ -1,0 +1,6 @@
+OmniOffice 11.2.0:
+• Saf Rust EPUB 3 dışa ve içe aktarma (görseller, bölüm ayrımı, güvenli okuma)
+• Calc 11.2: 16 yeni işlev (301→317), adlı LAMBDA yöneticisi/testi, Veri Birleştir ve Çözücü Yanıt/Duyarlılık Raporu
+• Impress 11.2: Asıl Slayt (Master) düzenleyici, 6 Akıllı Diyagram ve HTML5 Sunum 2.0 (ızgara, lazer, zamanlayıcı)
+• Writer 11.2: Sürükle-bırak Anahat paneli, Odak modu ve MailMerge ZIP/AES-256 PDF şifreleme
+• Yeni bağımlılık yok; model.rs ve office.rs modüllere ayrıldı.

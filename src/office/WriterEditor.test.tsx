@@ -1,4 +1,4 @@
-﻿import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -247,7 +247,9 @@ describe("Writer structural editing stays in sync with the model", () => {
 
     await user.click(screen.getByRole("button", { name: "View" }));
     await user.click(screen.getByRole("button", { name: "Navigation" }));
-    expect(document.querySelector(".writer-nav-pane")?.textContent).toContain("Chapter one");
+    await waitFor(() => {
+      expect(document.querySelector(".writer-nav-pane")?.textContent).toContain("Chapter one");
+    });
   });
 
   it("does not resurrect the split tail when typing continues fast", async () => {
@@ -258,6 +260,21 @@ describe("Writer structural editing stays in sync with the model", () => {
     await user.click(paragraphs()[0]);
     await user.keyboard("One{Enter}Two{Enter}Three");
     expect(blockTexts()).toEqual(["One", "Two", "Three"]);
+  });
+
+  it("toggles Focus Mode on and exits via Escape", async () => {
+    const user = userEvent.setup();
+    const id = useOfficeTabs.getState().create("writer", "Untitled");
+    render(<Harness id={id} />);
+
+    await user.click(screen.getByRole("button", { name: "View" }));
+    await user.click(screen.getByRole("button", { name: "Focus mode" }));
+    expect(screen.getByTestId("writer-focus-pill")).toBeTruthy();
+    expect(document.querySelector(".editor-toolbar")).toBeNull();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("writer-focus-pill")).toBeNull();
+    expect(document.querySelector(".editor-toolbar")).not.toBeNull();
   });
 });
 

@@ -2,9 +2,11 @@ import { Suspense, lazy } from "react";
 import type { Sheet, Sparkline, Workbook } from "../../../lib/office-types";
 import { addressesInRange, parseAddress } from "../formula";
 import { applyCellEdit, computeSheetValues } from "../cells";
+import type { ConsolidateResult } from "../consolidate";
 import { solveGoalSeek } from "../goal-seek";
-import { runSolver } from "../solver";
+import { runSolver, type SolverResult } from "../solver";
 import type { WhatIfTable } from "../what-if";
+import type { SolverDialogParams } from "./SolverDialog";
 import { SparklineCell } from "./SparklineCell";
 
 const loadCalcDialogs = () => import("./CalcDialogsBundle");
@@ -12,6 +14,7 @@ const GoalSeekDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.Go
 const SparklineDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.SparklineDialog })));
 const WhatIfDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.WhatIfDialog })));
 const SolverDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.SolverDialog })));
+const ConsolidateDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.ConsolidateDialog })));
 
 export function renderCellSparkline(
   sheet: Sheet,
@@ -47,6 +50,7 @@ export function CalcAnalyticsDialogs({
   sparklineOpen,
   whatIfOpen = false,
   solverOpen = false,
+  consolidateOpen = false,
   defaultCell,
   defaultRange,
   workbook,
@@ -56,7 +60,9 @@ export function CalcAnalyticsDialogs({
   onCloseSparkline,
   onCloseWhatIf,
   onCloseSolver,
+  onCloseConsolidate,
   onWriteWhatIf,
+  onApplyConsolidate,
   onApplyValue,
   onApplyValues,
   onAddSparkline,
@@ -65,6 +71,7 @@ export function CalcAnalyticsDialogs({
   sparklineOpen: boolean;
   whatIfOpen?: boolean;
   solverOpen?: boolean;
+  consolidateOpen?: boolean;
   defaultCell: string;
   defaultRange: string;
   workbook: Workbook;
@@ -74,12 +81,17 @@ export function CalcAnalyticsDialogs({
   onCloseSparkline: () => void;
   onCloseWhatIf?: () => void;
   onCloseSolver?: () => void;
+  onCloseConsolidate?: () => void;
   onWriteWhatIf?: (anchorCell: string, table: WhatIfTable) => void;
+  onApplyConsolidate?: (result: ConsolidateResult, target: "newSheet" | "activeCell") => void;
   onApplyValue: (address: string, value: number) => void;
-  onApplyValues?: (values: Record<string, number>) => void;
+  onApplyValues?: (
+    values: Record<string, number>,
+    options?: { generateReport: boolean; params: SolverDialogParams; result: SolverResult },
+  ) => void;
   onAddSparkline: (sparkline: Sparkline) => void;
 }) {
-  if (!goalSeekOpen && !sparklineOpen && !whatIfOpen && !solverOpen) return null;
+  if (!goalSeekOpen && !sparklineOpen && !whatIfOpen && !solverOpen && !consolidateOpen) return null;
   const evalWithValues = (vars: Array<{ address: string }>, candidate: number[]) => {
     let nextWb = workbook;
     vars.forEach((v, i) => {
@@ -161,6 +173,15 @@ export function CalcAnalyticsDialogs({
           }
           onApply={onApplyValues}
           onClose={onCloseSolver}
+        />
+      ) : null}
+      {consolidateOpen && onCloseConsolidate && onApplyConsolidate ? (
+        <ConsolidateDialog
+          workbook={workbook}
+          currentSheet={sheet.name}
+          defaultRange={defaultRange}
+          onApply={onApplyConsolidate}
+          onClose={onCloseConsolidate}
         />
       ) : null}
     </Suspense>

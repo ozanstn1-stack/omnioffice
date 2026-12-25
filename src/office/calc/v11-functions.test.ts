@@ -8,8 +8,8 @@ const ctx = {
 };
 
 describe("Calc v11.0.0 functions", () => {
-  it("reaches 301 registered functions", () => {
-    expect(functionCount()).toBe(301);
+  it("reaches 317 registered functions", () => {
+    expect(functionCount()).toBe(317);
   });
 
   it("evaluates VALUETOTEXT, BASE, DECIMAL", () => {

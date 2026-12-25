@@ -93,6 +93,7 @@ import { uniqueColumnName, uniqueTableName } from "./calc/table-names";
 import { CalcRibbon } from "./calc/ui/CalcRibbon";
 import { CfDecor } from "./calc/ui/CfDecor";
 import { CalcAnalyticsDialogs, renderCellSparkline } from "./calc/ui/CalcAnalyticsHost";
+import { buildSolverReportSheet } from "./calc/solver-report";
 import { cellTextStyle } from "./calc/ui/cell-style";
 const CalcSheetOverlays = lazy(() =>
   import("./calc/ui/CalcSheetOverlays").then((m) => ({ default: m.CalcSheetOverlays })),
@@ -179,6 +180,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
   const [goalSeekOpen, setGoalSeekOpen] = useState(false);
   const [whatIfOpen, setWhatIfOpen] = useState(false);
   const [solverOpen, setSolverOpen] = useState(false);
+  const [consolidateOpen, setConsolidateOpen] = useState(false);
   const [showPageBreaks, setShowPageBreaks] = useState(false);
   const [sparklineOpen, setSparklineOpen] = useState(false);
   const [nameDialog, setNameDialog] = useState(false);
@@ -1818,6 +1820,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
           openGoalSeek: () => setGoalSeekOpen(true),
           openWhatIf: () => setWhatIfOpen(true),
           openSolver: () => setSolverOpen(true),
+          openConsolidate: () => setConsolidateOpen(true),
           openSparkline: () => setSparklineOpen(true),
           sort: (ascending) => sortByColumn(selection.focus.col, ascending),
           openSort: openSortDialog,
@@ -2226,6 +2229,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
           sparklineOpen={sparklineOpen}
           whatIfOpen={whatIfOpen}
           solverOpen={solverOpen}
+          consolidateOpen={consolidateOpen}
           defaultCell={nameBox}
           defaultRange={`${formatAddress(selectionBounds.start.row, selectionBounds.start.col)}:${formatAddress(selectionBounds.end.row, selectionBounds.end.col)}`}
           workbook={workbook}
@@ -2235,25 +2239,88 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
           onCloseSparkline={() => setSparklineOpen(false)}
           onCloseWhatIf={() => setWhatIfOpen(false)}
           onCloseSolver={() => setSolverOpen(false)}
+          onCloseConsolidate={() => setConsolidateOpen(false)}
           onWriteWhatIf={(anchorCell, table) => {
             const pos = parseAddress(anchorCell);
             if (!pos) return;
             const rows = [table.headers.map(String), ...table.rows.map((r) => r.map(String))];
             update((wb) => applyCellEdits(wb, sheetIndex, pos, rows));
           }}
+          onApplyConsolidate={(result, target) => {
+            const rows = result.matrix.map((row) => row.map((v) => String(v ?? "")));
+            if (target === "newSheet") {
+              update((wb) => {
+                const targetName = uniqueSheetName(wb, t("calc.consolidate.sheetName"));
+                const created = newSheet(targetName);
+                const next = { ...wb, sheets: [...wb.sheets, created] };
+                return applyCellEdits(next, next.sheets.length - 1, { row: 0, col: 0 }, rows);
+              });
+              useToasts.getState().push({ kind: "success", title: t("calc.consolidate.sheetName") });
+              return;
+            }
+            update((wb) => applyCellEdits(wb, sheetIndex, selection.focus, rows));
+          }}
           onApplyValue={(addr, val) => {
             const pos = parseAddress(addr);
             if (pos) update((wb) => applyCellEdit(wb, sheetIndex, pos.row, pos.col, String(val)));
           }}
-          onApplyValues={(values) => {
+          onApplyValues={(values, opts) => {
             update((wb) => {
+              const evalSheet = (candidateWb: Workbook) =>
+                computeSheetValues(candidateWb, candidateWb.sheets[sheetIndex] ?? wb.sheets[sheetIndex]!);
+              const asNum = (v: unknown) => (typeof v === "number" ? v : Number(v));
+              const beforeVals = opts?.generateReport ? evalSheet(wb) : null;
+              const initialVariables: Record<string, number> = {};
+              if (opts?.generateReport) {
+                for (const v of opts.params.variables) {
+                  initialVariables[v.address] = asNum(beforeVals?.get(v.address) ?? 0);
+                }
+              }
               let next = wb;
               for (const [addr, val] of Object.entries(values)) {
                 const pos = parseAddress(addr);
                 if (pos) next = applyCellEdit(next, sheetIndex, pos.row, pos.col, String(val));
               }
+              if (opts?.generateReport) {
+                const afterVals = evalSheet(next);
+                const initialObjective = asNum(beforeVals?.get(opts.params.objectiveCell) ?? NaN);
+                const constraints = opts.params.constraints.map((c) => ({
+                  cell: c.cell,
+                  op: c.op,
+                  rhs: c.rhs,
+                  finalValue: asNum(afterVals.get(c.cell) ?? NaN),
+                }));
+                const gradients: Record<string, number> = {};
+                const finalObj = asNum(afterVals.get(opts.params.objectiveCell) ?? NaN);
+                for (const v of opts.params.variables) {
+                  const pos = parseAddress(v.address);
+                  if (!pos || !Number.isFinite(finalObj)) {
+                    gradients[v.address] = NaN;
+                    continue;
+                  }
+                  const curVal = values[v.address] ?? asNum(afterVals.get(v.address) ?? 0);
+                  const h = Math.max(1e-4, Math.abs(curVal) * 1e-4);
+                  const perturbed = applyCellEdit(next, sheetIndex, pos.row, pos.col, String(curVal + h));
+                  const pObj = asNum(evalSheet(perturbed).get(opts.params.objectiveCell) ?? NaN);
+                  gradients[v.address] = Number.isFinite(pObj) ? (pObj - finalObj) / h : NaN;
+                }
+                const reportName = uniqueSheetName(next, t("calc.solver.reportSheet"));
+                const reportSheet = buildSolverReportSheet(
+                  reportName,
+                  opts.params,
+                  opts.result,
+                  initialObjective,
+                  initialVariables,
+                  constraints,
+                  gradients,
+                );
+                next = { ...next, sheets: [...next.sheets, reportSheet] };
+              }
               return next;
             });
+            if (opts?.generateReport) {
+              useToasts.getState().push({ kind: "success", title: t("calc.solver.reportSheet") });
+            }
           }}
           onAddSparkline={(sp) =>
             updateSheet((c) => ({
@@ -2316,7 +2383,6 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
             onClose={() => setNameDialog(false)}
             onChange={(names) => {
               update((current) => ({ ...current, names }));
-              setNameDialog(false);
             }}
           />
         ) : null}

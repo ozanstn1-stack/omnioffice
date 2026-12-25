@@ -2,13 +2,12 @@
  * Writer editor: page-aware rich text editor on the shared document model. Each paragraph
  * is a native contentEditable synced to model runs; structural edits mutate the model directly.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { pickFileBytes } from "../lib/mobile";
 import { initialWriterZoom } from "./writer/zoom";
 import { documentLocationLabel } from "./location-label";
 import { pickDocumentToken } from "../lib/file-tokens";
-import { X } from "lucide-react";
 import type { OfficeTab, TextDocument } from "../lib/office-store";
 import { useOfficeTabs } from "../lib/office-store";
 import { useToasts, reportError, useSettings } from "../lib/store";
@@ -89,6 +88,10 @@ import { paginate, pageOfBlock, type BlockMetrics, type Fragment, type PageLayou
 import { WatermarkLayer } from "./writer/objects";
 import { WriterRuler } from "./writer/WriterRuler";
 import { sizeDimensions } from "./writer/panels/SectionsDialog";
+const WriterOutlinePane = lazy(() =>
+  import("./writer/panels/WriterOutlinePane").then((m) => ({ default: m.WriterOutlinePane })),
+);
+import { changeHeadingLevel, moveOutlineSection } from "./writer/outline";
 import { WriterRibbon } from "./writer/panels/WriterRibbon";
 import { WriterStatusExtras } from "./writer/panels/WriterStatusExtras";
 import { defaultWriterChart } from "./charts/chart-helpers";
@@ -164,7 +167,21 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
   ]);
   const pageCount = view === "paginated" ? pages.length : measuredPageCount;
   const [navOpen, setNavOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+
+  useEffect(() => {
+    const onFocusKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        setFocusMode((v) => !v);
+      } else if (event.key === "Escape" && focusMode) {
+        setFocusMode(false);
+      }
+    };
+    window.addEventListener("keydown", onFocusKey);
+    return () => window.removeEventListener("keydown", onFocusKey);
+  }, [focusMode]);
   const [spellOpen, setSpellOpen] = useState(false);
   const [spellErrors, setSpellErrors] = useState<WordSpellError[]>([]);
   const [spellLoading, setSpellLoading] = useState(false);
@@ -1902,157 +1919,155 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
   };
 
   return (
-    <div className="editor writer-editor">
-      <WriterRibbon
-        active={ribbon}
-        onSelect={setRibbon}
-        state={{
-          document,
-          selection,
-          activeStyle,
-          activeRun,
-          styleOptions,
-          historyDepth,
-          busy: session.busy,
-          aiConfigured: aiStatus.configured,
-          formatPainterActive: formatPainter !== null,
-          editingHeader,
-          reviewOpen,
-          commentsOpen,
-          spellOpen,
-          regulationOpen,
-          view,
-          navOpen,
-          zoom,
-        }}
-        actions={{
-          undo: undoEdit,
-          redo: redoEdit,
-          setParagraphStyle,
-          applyRunChange,
-          toggleInline,
-          applyRunColor,
-          clearFormatting,
-          toggleFormatPainter,
-          setAlign,
-          toggleList,
-          changeListLevel,
-          setIndent,
-          setLineSpacing,
-          openFind: () => setFindOpen(true),
-          startAi,
-          insertImageBlock,
-          insertChartBlock: openInsertChart,
-          insertEquationBlock: () => {
-            const eq: Block = { type: "equation", latex: "E = mc^2", display: true, label: "" };
-            const index = activeIndex();
-            if (index !== null) insertBlockAfter(index, eq);
-            else update((doc) => ({ ...doc, blocks: [...doc.blocks, eq] }));
-          },
-          insertQrBlock: () => setQrOpen(true),
-          openTableDialog: () => setInsertTable(true),
-          insertLink,
-          insertPageBreak,
-          insertRule,
-          insertSectionBreak,
-          insertFootnote,
-          insertField,
-          openCrossReference: () => setFieldOpen(true),
-          openCitations: () => setCitationsOpen(true),
-          insertToc,
-          updateToc,
-          compareWithFile: () => void compareWithFile(),
-          toggleHeaderFooter: (target) => setEditingHeader(editingHeader === target ? null : target),
-          openSymbols: () => setSymbolOpen(true),
-          insertPageNumbers: () =>
-            update((doc) => ({
-              ...doc,
-              footer: [
-                {
-                  type: "paragraph",
-                  props: { ...defaultParaProps(), align: "center", spaceAfterPt: 0 },
-                  runs: [{ ...emptyRun("Page {{page}} / {{pages}}") }],
-                },
-              ],
-            })),
-          addComment,
-          setPageSize,
-          setOrientation,
-          applyMarginPreset,
-          setColumns,
-          openSections: () => setSectionsOpen(true),
-          openWatermark: () => setWatermarkOpen(true),
-          setSpace,
-          setMargin,
-          toggleTrackChanges,
-          toggleShowRevisions,
-          toggleReviewPane: () => setReviewOpen((open) => !open),
-          jumpToRevision,
-          acceptAllRevisions: () => {
-            update((doc) => acceptAll(doc));
-            setActiveRevision(null);
-            setLayoutVersion((version) => version + 1);
-          },
-          rejectAllRevisions: () => {
-            update((doc) => rejectAll(doc));
-            setActiveRevision(null);
-            setLayoutVersion((version) => version + 1);
-          },
-          exportRedlinePdf: () =>
-            void session.exportPdf({ suffix: "_redline", modelOverride: { ...document, showRevisions: true } }),
-          toggleComments: () => setCommentsOpen(!commentsOpen),
-          runSpellCheck: () => void runSpellCheck(),
-          runRegulationCheck,
-          setView,
-          toggleNav: () => setNavOpen((open) => !open),
-          setZoom,
-          print: handlePrint,
-          exportPdf: handleExportPdf,
-          save: () => void session.save(),
-          saveAs: () => void session.saveAs(),
-        }}
-      />
+    <div className={`editor writer-editor${focusMode ? " is-focus-mode" : ""}`}>
+      {!focusMode ? (
+        <WriterRibbon
+          active={ribbon}
+          onSelect={setRibbon}
+          state={{
+            document,
+            selection,
+            activeStyle,
+            activeRun,
+            styleOptions,
+            historyDepth,
+            busy: session.busy,
+            aiConfigured: aiStatus.configured,
+            formatPainterActive: formatPainter !== null,
+            editingHeader,
+            reviewOpen,
+            commentsOpen,
+            spellOpen,
+            regulationOpen,
+            view,
+            navOpen,
+            focusMode,
+            zoom,
+          }}
+          actions={{
+            undo: undoEdit,
+            redo: redoEdit,
+            setParagraphStyle,
+            applyRunChange,
+            toggleInline,
+            applyRunColor,
+            clearFormatting,
+            toggleFormatPainter,
+            setAlign,
+            toggleList,
+            changeListLevel,
+            setIndent,
+            setLineSpacing,
+            openFind: () => setFindOpen(true),
+            startAi,
+            insertImageBlock,
+            insertChartBlock: openInsertChart,
+            insertEquationBlock: () => {
+              const eq: Block = { type: "equation", latex: "E = mc^2", display: true, label: "" };
+              const index = activeIndex();
+              if (index !== null) insertBlockAfter(index, eq);
+              else update((doc) => ({ ...doc, blocks: [...doc.blocks, eq] }));
+            },
+            insertQrBlock: () => setQrOpen(true),
+            openTableDialog: () => setInsertTable(true),
+            insertLink,
+            insertPageBreak,
+            insertRule,
+            insertSectionBreak,
+            insertFootnote,
+            insertField,
+            openCrossReference: () => setFieldOpen(true),
+            openCitations: () => setCitationsOpen(true),
+            insertToc,
+            updateToc,
+            compareWithFile: () => void compareWithFile(),
+            toggleHeaderFooter: (target) => setEditingHeader(editingHeader === target ? null : target),
+            openSymbols: () => setSymbolOpen(true),
+            insertPageNumbers: () =>
+              update((doc) => ({
+                ...doc,
+                footer: [
+                  {
+                    type: "paragraph",
+                    props: { ...defaultParaProps(), align: "center", spaceAfterPt: 0 },
+                    runs: [{ ...emptyRun("Page {{page}} / {{pages}}") }],
+                  },
+                ],
+              })),
+            addComment,
+            setPageSize,
+            setOrientation,
+            applyMarginPreset,
+            setColumns,
+            openSections: () => setSectionsOpen(true),
+            openWatermark: () => setWatermarkOpen(true),
+            setSpace,
+            setMargin,
+            toggleTrackChanges,
+            toggleShowRevisions,
+            toggleReviewPane: () => setReviewOpen((open) => !open),
+            jumpToRevision,
+            acceptAllRevisions: () => {
+              update((doc) => acceptAll(doc));
+              setActiveRevision(null);
+              setLayoutVersion((version) => version + 1);
+            },
+            rejectAllRevisions: () => {
+              update((doc) => rejectAll(doc));
+              setActiveRevision(null);
+              setLayoutVersion((version) => version + 1);
+            },
+            exportRedlinePdf: () =>
+              void session.exportPdf({ suffix: "_redline", modelOverride: { ...document, showRevisions: true } }),
+            toggleComments: () => setCommentsOpen(!commentsOpen),
+            runSpellCheck: () => void runSpellCheck(),
+            runRegulationCheck,
+            setView,
+            toggleNav: () => setNavOpen((open) => !open),
+            toggleFocusMode: () => setFocusMode((v) => !v),
+            setZoom,
+            print: handlePrint,
+            exportPdf: handleExportPdf,
+            exportEpub: () => void session.exportEpub(),
+            save: () => void session.save(),
+            saveAs: () => void session.saveAs(),
+          }}
+        />
+      ) : null}
 
-      <div className="editor-toolbar">
-        <span className="muted">{editingHeader ? t(`writer.${editingHeader}`) : tab.title}</span>
-        {editingHeader ? (
-          <button type="button" className="btn btn-soft" onClick={() => setEditingHeader(null)}>
-            {t("writer.doneEditing")}
-          </button>
-        ) : null}
-        <span className="spacer" />
-        <span className="muted">
-          {documentLocationLabel(tab.path) ?? t("writer.unsaved")} {tab.dirty ? "•" : ""}
-        </span>
-      </div>
+      {!focusMode ? (
+        <div className="editor-toolbar">
+          <span className="muted">{editingHeader ? t(`writer.${editingHeader}`) : tab.title}</span>
+          {editingHeader ? (
+            <button type="button" className="btn btn-soft" onClick={() => setEditingHeader(null)}>
+              {t("writer.doneEditing")}
+            </button>
+          ) : null}
+          <span className="spacer" />
+          <span className="muted">
+            {documentLocationLabel(tab.path) ?? t("writer.unsaved")} {tab.dirty ? "•" : ""}
+          </span>
+        </div>
+      ) : null}
 
       <div className="writer-stage">
-        {navOpen ? (
-          <div className="writer-nav-pane">
-            <div className="comments-head">
-              <strong>{t("writer.navigation")}</strong>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setNavOpen(false)}
-                aria-label={t("common.close")}
-              >
-                <X size={14} />
-              </button>
-            </div>
-            {headingOutline().length === 0 ? <p className="muted">{t("writer.noHeadings")}</p> : null}
-            {headingOutline().map((entry) => (
-              <button
-                key={entry.anchor}
-                type="button"
-                className="writer-nav-item"
-                style={{ paddingLeft: 10 + (entry.level - 1) * 12 }}
-                onClick={() => jumpToBlock(entry.anchor)}
-              >
-                {entry.text}
-              </button>
-            ))}
-          </div>
+        {navOpen && !focusMode ? (
+          <Suspense fallback={null}>
+            <WriterOutlinePane
+              blocks={document.blocks}
+              pages={pages}
+              onJump={jumpToBlock}
+              onMoveSection={(fromIndex, toIndex) => {
+                update((doc) => ({ ...doc, blocks: moveOutlineSection(doc.blocks, fromIndex, toIndex) }));
+                setLayoutVersion((version) => version + 1);
+              }}
+              onChangeLevel={(headingIndex, delta) => {
+                update((doc) => ({ ...doc, blocks: changeHeadingLevel(doc.blocks, headingIndex, delta) }));
+                setLayoutVersion((version) => version + 1);
+              }}
+              onClose={() => setNavOpen(false)}
+            />
+          </Suspense>
         ) : null}
 
         <div className="editor-scroll">
@@ -2244,19 +2259,28 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
         />
       </div>
 
-      <WriterStatusExtras
-        document={document}
-        words={stats.words}
-        characters={stats.characters}
-        pageCount={pageCount}
-        zoom={zoom}
-        statsOpen={statsOpen}
-        onToggleStats={() => setStatsOpen((v) => !v)}
-        onCloseStats={() => setStatsOpen(false)}
-        symbolOpen={symbolOpen}
-        onCloseSymbol={() => setSymbolOpen(false)}
-        onPickSymbol={(sym) => exec("insertText", sym)}
-      />
+      {!focusMode ? (
+        <WriterStatusExtras
+          document={document}
+          words={stats.words}
+          characters={stats.characters}
+          pageCount={pageCount}
+          zoom={zoom}
+          statsOpen={statsOpen}
+          onToggleStats={() => setStatsOpen((v) => !v)}
+          onCloseStats={() => setStatsOpen(false)}
+          symbolOpen={symbolOpen}
+          onCloseSymbol={() => setSymbolOpen(false)}
+          onPickSymbol={(sym) => exec("insertText", sym)}
+        />
+      ) : (
+        <div className="writer-focus-pill" data-testid="writer-focus-pill">
+          <span className="muted">{t("writer.outline.words", { count: stats.words })}</span>
+          <button type="button" className="btn btn-sm btn-soft" onClick={() => setFocusMode(false)}>
+            {t("writer.exitFocusMode")}
+          </button>
+        </div>
+      )}
 
       <WriterDialogsHost
         document={document}

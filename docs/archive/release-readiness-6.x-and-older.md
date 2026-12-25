@@ -1595,7 +1595,7 @@ with a regression test that failed before the fix:
   and the LCS trims prefix/suffix with a cell cap for memory.
 - **Blob store** (issue #195): blobs are marked sent only after the backend
   confirms the write `test:src/lib/blob-store.test.ts#resends the blobs after a failed save`;
-  `recovery_gc_blobs` runs on refresh `test:src-tauri/src/office.rs#blob_refs_are_collected_for_gc`.
+  `recovery_gc_blobs` runs on refresh `test:src-tauri/src/office_tests.rs#blob_refs_are_collected_for_gc`.
 - **Watched folder** (issue #197): overlapping folders are refused and never
   scanned `test:src-tauri/src/recipes.rs#a_watch_pass_never_writes_into_its_own_input_folder`,
   a generation counter plus `Notify` prevents two loops, and the password is

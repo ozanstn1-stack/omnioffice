@@ -18,6 +18,9 @@ export function MailMerge() {
   const [outputDir, setOutputDir] = useState("");
   const [format, setFormat] = useState<"pdf" | "docx">("pdf");
   const [nameField, setNameField] = useState("");
+  const [zipArchive, setZipArchive] = useState(false);
+  const [pdfPassword, setPdfPassword] = useState("");
+  const [passwordField, setPasswordField] = useState("");
   const [report, setReport] = useState<MailMergeReport | null>(null);
   const [preview, setPreview] = useState<MailMergePreviewResult | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
@@ -71,7 +74,16 @@ export function MailMerge() {
     setBusy(true);
     setReport(null);
     try {
-      const result = await mailMerge({ template, data, outputDir, format, nameField: nameField.trim() || undefined });
+      const result = await mailMerge({
+        template,
+        data,
+        outputDir,
+        format,
+        nameField: nameField.trim() || undefined,
+        zipArchive,
+        pdfPassword: format === "pdf" && pdfPassword ? pdfPassword : undefined,
+        passwordField: format === "pdf" && passwordField.trim() ? passwordField.trim() : undefined,
+      });
       setReport(result);
       useToasts.getState().push({
         kind: result.errors.length ? "info" : "success",
@@ -153,6 +165,29 @@ export function MailMerge() {
           <Field label={t("mailMerge.nameField")} hint={t("mailMerge.nameFieldHint")}>
             <TextInput value={nameField} onChange={(event) => setNameField(event.target.value)} />
           </Field>
+          <label className="check text-sm">
+            <input type="checkbox" checked={zipArchive} onChange={(e) => setZipArchive(e.target.checked)} />
+            {t("mailMerge.zipArchive")}
+          </label>
+          {format === "pdf" ? (
+            <div className="grid gap-3" style={{ gridTemplateColumns: "1fr 1fr" }}>
+              <Field label={t("mailMerge.pdfPassword")} hint={t("mailMerge.pdfPasswordHint")}>
+                <TextInput
+                  type="password"
+                  aria-label={t("mailMerge.pdfPassword")}
+                  value={pdfPassword}
+                  onChange={(event) => setPdfPassword(event.target.value)}
+                />
+              </Field>
+              <Field label={t("mailMerge.passwordField")} hint={t("mailMerge.passwordFieldHint")}>
+                <TextInput
+                  aria-label={t("mailMerge.passwordField")}
+                  value={passwordField}
+                  onChange={(event) => setPasswordField(event.target.value)}
+                />
+              </Field>
+            </div>
+          ) : null}
           <div className="flex items-center gap-2 flex-wrap">
             <Button size="sm" variant="ghost" disabled={previewBusy} onClick={() => void loadPreview(0)}>
               <Eye size={14} /> {t("mailMerge.previewBtn")}
@@ -233,6 +268,11 @@ export function MailMerge() {
             <p className="text-sm">
               {t.plural("mailMerge.produced", report.produced.length, { count: report.produced.length })}
             </p>
+            {report.archivePath ? (
+              <p className="text-xs muted" data-testid="mail-merge-archive-path">
+                {t("mailMerge.archiveCreated", { path: report.archivePath })}
+              </p>
+            ) : null}
             {report.errors.length ? (
               <ul className="text-sm" style={{ color: "var(--danger, #dc2626)" }}>
                 {report.errors.map((error) => (

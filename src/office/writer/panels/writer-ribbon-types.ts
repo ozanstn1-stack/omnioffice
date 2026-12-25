@@ -21,6 +21,7 @@ export interface WriterRibbonState {
   regulationOpen: boolean;
   view: "paginated" | "continuous";
   navOpen: boolean;
+  focusMode?: boolean;
   zoom: number;
 }
 
@@ -80,9 +81,11 @@ export interface WriterRibbonActions {
   runRegulationCheck: () => void;
   setView: (view: "paginated" | "continuous") => void;
   toggleNav: () => void;
+  toggleFocusMode?: () => void;
   setZoom: (zoom: number) => void;
   print: () => void;
   exportPdf: () => void;
+  exportEpub?: () => void;
   save: () => void;
   saveAs: () => void;
 }

@@ -63,4 +63,32 @@ describe("MailMerge Live Preview wizard", () => {
     });
     expect(mockPreview).toHaveBeenLastCalledWith({ template: "/tmp/t.docx", data: "/tmp/d.csv", rowIndex: 1 });
   });
+
+  it("passes ZIP archive and PDF password fields and shows archive path", async () => {
+    mockMerge.mockResolvedValueOnce({
+      produced: ["/tmp/out/Ayse.pdf"],
+      errors: [],
+      archivePath: "/tmp/out/merged.zip",
+    });
+
+    render(<MailMerge />);
+    const inputs = screen.getAllByRole("textbox");
+    fireEvent.change(inputs[0]!, { target: { value: "/tmp/t.docx" } });
+    fireEvent.change(inputs[1]!, { target: { value: "/tmp/d.csv" } });
+    fireEvent.change(inputs[2]!, { target: { value: "/tmp/out" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    const pwInput = screen.getByLabelText(/PDF password/i);
+    fireEvent.change(pwInput, { target: { value: "secret123" } });
+    fireEvent.click(screen.getByRole("button", { name: /Merge/i }));
+
+    await waitFor(() => {
+      expect(mockMerge).toHaveBeenCalledWith(
+        expect.objectContaining({
+          zipArchive: true,
+          pdfPassword: "secret123",
+        }),
+      );
+      expect(screen.getByText(/\/tmp\/out\/merged\.zip/)).toBeTruthy();
+    });
+  });
 });

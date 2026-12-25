@@ -22,6 +22,7 @@ import "./text";
 import "./regex";
 import "./turkish";
 import "./v11";
+import "./v11-2";
 
 let loaded = false;
 

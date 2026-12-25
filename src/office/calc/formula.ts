@@ -997,7 +997,19 @@ function evaluateCall(node: Extract<Node, { type: "call" }>, state: EvalState): 
     return invokeLambda(bound, args, state, EVAL_OPS);
   }
   const spec = lookupFunction(node.name);
-  if (!spec) return ERR.name();
+  if (!spec) {
+    const key = node.name.toUpperCase();
+    if (state.context.names?.[key] !== undefined) {
+      const resolved = resolveName(node.name, state);
+      if (isLambda(resolved)) {
+        const fn = resolved.selfName ? resolved : { ...resolved, selfName: key };
+        const callArgs = node.args.map((arg) => (arg.type === "omitted" ? OMITTED_SENTINEL : evaluateNode(arg, state)));
+        return invokeLambda(fn, callArgs, state, EVAL_OPS);
+      }
+      if (isError(resolved)) return resolved;
+    }
+    return ERR.name();
+  }
   if (node.args.length < spec.min || node.args.length > spec.max) return ERR.value();
   if (spec.contextFn) {
     const result = callContextFunction(node, spec.contextFn, state);
