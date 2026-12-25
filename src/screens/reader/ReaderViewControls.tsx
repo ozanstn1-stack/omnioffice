@@ -13,6 +13,7 @@ import {
   Moon,
   Pause,
   Play,
+  Printer,
   RotateCw,
   ScrollText,
   Share2,
@@ -23,7 +24,7 @@ import {
 import { IconButton } from "../../components/ui";
 import { pageText, redactCertificateVerify, type TextRunInfo } from "../../lib/api";
 import { useT } from "../../lib/i18n";
-import { isAndroid, openAnyFile } from "../../lib/mobile";
+import { isAndroid, openAnyFile, printPdfOnAndroid } from "../../lib/mobile";
 import { shareWithCheck } from "../../lib/presend-gate";
 import type { ReaderLayoutMode, ReaderScrollMode, ReaderTheme } from "../../lib/reader-search";
 import { clampSpeechRate, pageTextFromRuns, speechSupported, type SpeechWindow } from "../../lib/reader-text";
@@ -278,12 +279,28 @@ export function ReaderToolbarExtras({
         <ExternalLink size={15} />
       </IconButton>
       {isAndroid() ? (
-        <IconButton
-          label={t("reader.share")}
-          onClick={() => void shareWithCheck(path, t("reader.share")).catch(() => undefined)}
-        >
-          <Share2 size={15} />
-        </IconButton>
+        <>
+          <IconButton
+            label={t("reader.print")}
+            data-testid="reader-print-button"
+            onClick={() =>
+              void printPdfOnAndroid(path)
+                .then((ok) => {
+                  if (!ok) return openAnyFile(path);
+                  return undefined;
+                })
+                .catch(() => undefined)
+            }
+          >
+            <Printer size={15} />
+          </IconButton>
+          <IconButton
+            label={t("reader.share")}
+            onClick={() => void shareWithCheck(path, t("reader.share")).catch(() => undefined)}
+          >
+            <Share2 size={15} />
+          </IconButton>
+        </>
       ) : null}
     </>
   );

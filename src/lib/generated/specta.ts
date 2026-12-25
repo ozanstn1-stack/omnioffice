@@ -439,6 +439,7 @@ export const commands = {
 	 *  (exported on desktop) take their signature from it.
 	 */
 	shareDocumentFile: (path: string, mimeType: string | null, title: string | null) => typedError<null, PdfError>(__TAURI_INVOKE("share_document_file", { path, mimeType, title })),
+	printPdfFile: (path: string, jobName: string | null) => typedError<null, PdfError>(__TAURI_INVOKE("print_pdf_file", { path, jobName })),
 	logOperation: (entry: OperationLogRequest_Deserialize) => typedError<null, PdfError>(__TAURI_INVOKE("log_operation", { entry })),
 	loadOperations: () => __TAURI_INVOKE<OperationEntry_Serialize[]>("load_operations"),
 	clearOperations: () => typedError<null, PdfError>(__TAURI_INVOKE("clear_operations")),
@@ -488,6 +489,8 @@ export const commands = {
 	editMetadata: (request: MetadataRequest_Deserialize) => typedError<OpResult_Serialize, PdfError>(__TAURI_INVOKE("edit_metadata", { request })),
 	addPageNumbers: (request: NumberingRequest_Deserialize) => typedError<OpResult_Serialize, PdfError>(__TAURI_INVOKE("add_page_numbers", { request })),
 	watermarkPdf: (request: WatermarkRequest_Deserialize) => typedError<OpResult_Serialize, PdfError>(__TAURI_INVOKE("watermark_pdf", { request })),
+	qrGenerate: (payload: string, sizePx: number | null) => typedError<QrGenerateResult, PdfError>(__TAURI_INVOKE("qr_generate", { payload, sizePx })),
+	qrDecodeImage: (imageBase64: string) => typedError<string | null, PdfError>(__TAURI_INVOKE("qr_decode_image", { imageBase64 })),
 	annotatePdf: (request: AnnotateRequest_Deserialize) => typedError<OpResult_Serialize, PdfError>(__TAURI_INVOKE("annotate_pdf", { request })),
 	/**  Lists a document's annotations in display space (top-left origin). */
 	pdfListAnnotations: (path: string, password: string | null) => typedError<EditableAnnotation[], PdfError>(__TAURI_INVOKE("pdf_list_annotations", { path, password })),
@@ -551,6 +554,11 @@ export const commands = {
 	personCardSave: (card: PersonCard_Deserialize) => typedError<PersonCard_Serialize, PdfError>(__TAURI_INVOKE("person_card_save", { card })),
 	/**  Deletes a card; false when it was not there. */
 	personCardDelete: (id: string) => typedError<boolean, PdfError>(__TAURI_INVOKE("person_card_delete", { id })),
+	privacyLockStatus: () => typedError<PrivacyLockStatus, PdfError>(__TAURI_INVOKE("privacy_lock_status")),
+	privacyLockConfigure: (input: PrivacyLockConfigInput_Deserialize) => typedError<PrivacyLockStatus, PdfError>(__TAURI_INVOKE("privacy_lock_configure", { input })),
+	privacyLockVerifyPin: (pin: string) => typedError<VerifyPinResult, PdfError>(__TAURI_INVOKE("privacy_lock_verify_pin", { pin })),
+	privacyLockClear: (currentPin: string | null) => typedError<PrivacyLockStatus, PdfError>(__TAURI_INVOKE("privacy_lock_clear", { currentPin })),
+	privacyLockBiometricUnlock: (title: string, subtitle: string) => typedError<boolean, PdfError>(__TAURI_INVOKE("privacy_lock_biometric_unlock", { title, subtitle })),
 	/**
 	 *  Keyword and regular-expression matches for redaction, in page order. The
 	 *  single-page [`detect_sensitive_text`] built-in detector stays separate.
@@ -3053,6 +3061,8 @@ export type LanHostView_Deserialize = {
 	code?: string | null,
 	expiresInSecs: number,
 	attemptsLeft: number,
+	hostIp?: string | null,
+	pairingQrPayload?: string | null,
 };
 
 export type LanHostView_Serialize = {
@@ -3062,6 +3072,8 @@ export type LanHostView_Serialize = {
 	code: string | null,
 	expiresInSecs: number,
 	attemptsLeft: number,
+	hostIp: string | null,
+	pairingQrPayload: string | null,
 };
 
 export type LanIdentityView = {
@@ -4359,6 +4371,40 @@ export type PluginPdfRead = {
 	text: string,
 };
 
+export type PrivacyLockConfigInput = PrivacyLockConfigInput_Serialize | PrivacyLockConfigInput_Deserialize;
+
+export type PrivacyLockConfigInput_Deserialize = {
+	enabled: boolean,
+	pin?: string | null,
+	currentPin?: string | null,
+	vaultOnly: boolean,
+	autoLockMinutes: number,
+	blockScreenshots: boolean,
+	biometricEnabled: boolean,
+};
+
+export type PrivacyLockConfigInput_Serialize = {
+	enabled: boolean,
+	pin: string | null,
+	currentPin: string | null,
+	vaultOnly: boolean,
+	autoLockMinutes: number,
+	blockScreenshots: boolean,
+	biometricEnabled: boolean,
+};
+
+export type PrivacyLockStatus = {
+	enabled: boolean,
+	vaultOnly: boolean,
+	autoLockMinutes: number,
+	blockScreenshots: boolean,
+	biometricEnabled: boolean,
+	biometricAvailable: boolean,
+	failedAttempts: number,
+	lockedUntilEpochMs: number,
+	storageKind: string,
+};
+
 export type ProtectOptions = ProtectOptions_Serialize | ProtectOptions_Deserialize;
 
 export type ProtectOptions_Deserialize = {
@@ -4582,6 +4628,11 @@ export type ProviderCapabilities = {
 	vision: boolean,
 	structured_output: boolean,
 	streaming: boolean,
+};
+
+export type QrGenerateResult = {
+	pngBase64: string,
+	svg: string,
 };
 
 /**  The stored shape (a real path and its metadata). */
@@ -6461,6 +6512,12 @@ export type VaultStatus_Serialize = {
 	 *  app-private import directory (true on every platform).
 	 */
 	canImportFiles: boolean,
+};
+
+export type VerifyPinResult = {
+	unlocked: boolean,
+	failedAttempts: number,
+	lockedUntilEpochMs: number,
 };
 
 /**  How two pages look different. */

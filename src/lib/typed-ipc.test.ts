@@ -159,8 +159,8 @@ describe("typed bindings: the app group", () => {
   const generated = read("src/lib/generated/specta.ts");
 
   it("generates a typed wrapper for every app command but the Android-only two", () => {
-    expect(appCommands.length).toBe(47);
-    expect(typed.length).toBe(45);
+    expect(appCommands.length).toBe(53);
+    expect(typed.length).toBe(51);
     for (const name of typed) {
       expect(generated, name).toMatch(new RegExp(`__TAURI_INVOKE(?:<[^>]*>)?\\("${name}"`));
     }
@@ -188,7 +188,7 @@ describe("typed bindings: the pdf group", () => {
   const generated = read("src/lib/generated/specta.ts");
 
   it("generates a typed wrapper for every PDF command", () => {
-    expect(pdfCommands.length).toBe(89);
+    expect(pdfCommands.length).toBe(91);
     for (const name of pdfCommands) {
       expect(generated, name).toMatch(new RegExp(`__TAURI_INVOKE(?:<[^>]*>)?\\("${name}"`));
     }

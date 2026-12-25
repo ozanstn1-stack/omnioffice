@@ -10,6 +10,7 @@ import {
   openAnyFile,
   pickAndroidSaveTarget,
   pickOfficeFiles,
+  printPdfOnAndroid,
   publishOutputs,
   updatePublishedOutput,
   type AndroidTarget,
@@ -415,8 +416,11 @@ export function useOfficeSession(tab: OfficeTab) {
     setBusy(true);
     try {
       const result = await api.exportPdf(tab.kind, tab.model, await scratchPath("pdf"));
-      await openAnyFile(result.path);
-      useToasts.getState().push({ kind: "info", title: t("office.printAndroid") });
+      const printed = await printPdfOnAndroid(result.path, tab.title);
+      if (!printed) {
+        await openAnyFile(result.path);
+        useToasts.getState().push({ kind: "info", title: t("office.printAndroid") });
+      }
     } catch (error) {
       reportError(error, t);
     } finally {

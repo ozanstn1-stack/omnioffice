@@ -14,10 +14,10 @@ use crate::ai::edit as ai_edit;
 #[cfg(target_os = "android")]
 use crate::android_update;
 use crate::{
-    ai, ai_vault, android_intent, android_share, commands, compare_export, diagnostics, evidence, file_dirs, files,
-    invoice_hybrid, jobs, lan_sync, launch, links, oauth, office, office_pdfa, office_tools, pdf_attachments,
-    pdf_form_builder, pdf_v3, person_cards, plugin, provenance, recent, recipes, scanner, sign, signatures, sync,
-    trust_store, update, vault,
+    ai, ai_vault, android_intent, android_print, android_share, commands, compare_export, diagnostics, evidence,
+    file_dirs, files, invoice_hybrid, jobs, lan_sync, launch, links, oauth, office, office_pdfa, office_tools,
+    pdf_attachments, pdf_form_builder, pdf_v3, person_cards, plugin, privacy_lock, provenance, qr_cmd, recent, recipes,
+    scanner, sign, signatures, sync, trust_store, update, vault,
 };
 use tauri::ipc::Invoke;
 use tauri::Wry;
@@ -93,6 +93,7 @@ domain! {
         android_intent::android_take_pending_open,
         android_intent::android_open_with_diagnostics,
         android_share::share_document_file,
+        android_print::print_pdf_file,
         commands::log_operation,
         commands::load_operations,
         commands::clear_operations,
@@ -102,6 +103,11 @@ domain! {
         person_cards::person_card_list,
         person_cards::person_card_save,
         person_cards::person_card_delete,
+        privacy_lock::privacy_lock_status,
+        privacy_lock::privacy_lock_configure,
+        privacy_lock::privacy_lock_verify_pin,
+        privacy_lock::privacy_lock_clear,
+        privacy_lock::privacy_lock_biometric_unlock,
     }
 }
 
@@ -133,6 +139,8 @@ domain! {
         commands::edit_metadata,
         commands::add_page_numbers,
         commands::watermark_pdf,
+        qr_cmd::qr_generate,
+        qr_cmd::qr_decode_image,
         commands::annotate_pdf,
         commands::pdf_list_annotations,
         commands::pdf_annotate_editable,
@@ -456,5 +464,5 @@ mod tests {
     }
 
     /// The number of entries in the domain lists, Android-only ones included.
-    const TOTAL: usize = 267;
+    const TOTAL: usize = 275;
 }

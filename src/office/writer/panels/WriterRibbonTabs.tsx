@@ -27,6 +27,7 @@ import {
   Minus,
   Outdent,
   Paintbrush,
+  QrCode,
   Redo2,
   RefreshCw,
   Search,
@@ -259,6 +260,9 @@ export function WriterInsertTab({
             label={t("writer.insertEquation")}
             onClick={actions.insertEquationBlock}
           />
+        ) : null}
+        {actions.insertQrBlock ? (
+          <ToolButton icon={<QrCode size={16} />} label={t("writer.qrInsertButton")} onClick={actions.insertQrBlock} />
         ) : null}
       </RibbonGroup>
       <RibbonGroup label={t("writer.pages")}>

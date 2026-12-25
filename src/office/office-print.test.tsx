@@ -12,6 +12,7 @@ const invoke = vi.fn(async (command: string, args?: Record<string, unknown>) =>
 );
 let android = false;
 const openAnyFile = vi.fn(async (_path: string) => undefined);
+const printPdfOnAndroid = vi.fn(async (_path: string, _jobName?: string) => true);
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (command: string, args?: Record<string, unknown>) => invoke(command, args),
@@ -26,6 +27,7 @@ vi.mock("../lib/mobile", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/mobile")>()),
   isAndroid: () => android,
   openAnyFile: (path: string) => openAnyFile(path),
+  printPdfOnAndroid: (path: string, jobName?: string) => printPdfOnAndroid(path, jobName),
 }));
 
 import { useOfficeSession } from "./useOfficeSession";
@@ -53,6 +55,8 @@ describe("office print", () => {
   beforeEach(() => {
     invoke.mockClear();
     openAnyFile.mockClear();
+    printPdfOnAndroid.mockReset();
+    printPdfOnAndroid.mockResolvedValue(true);
     session = null;
   });
 
@@ -66,13 +70,27 @@ describe("office print", () => {
     print.mockRestore();
   });
 
-  it("renders a PDF into the cache and opens it on Android", async () => {
+  it("sends the rendered PDF to Android PrintManager when available", async () => {
     android = true;
     const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
     const current = renderSession();
     await act(() => current.print());
     const exportCall = invoke.mock.calls.find(([command]) => command === "office_export_pdf");
     expect(exportCall?.[1]?.path).toMatch(/^\/cache\/.*\.pdf$/);
+    expect(printPdfOnAndroid).toHaveBeenCalledWith(exportCall?.[1]?.path, "Letter");
+    expect(openAnyFile).not.toHaveBeenCalled();
+    expect(print).not.toHaveBeenCalled();
+    print.mockRestore();
+  });
+
+  it("falls back to opening the PDF when Android native print returns false", async () => {
+    android = true;
+    printPdfOnAndroid.mockResolvedValueOnce(false);
+    const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    const current = renderSession();
+    await act(() => current.print());
+    const exportCall = invoke.mock.calls.find(([command]) => command === "office_export_pdf");
+    expect(printPdfOnAndroid).toHaveBeenCalledWith(exportCall?.[1]?.path, "Letter");
     expect(openAnyFile).toHaveBeenCalledWith(exportCall?.[1]?.path);
     expect(print).not.toHaveBeenCalled();
     print.mockRestore();

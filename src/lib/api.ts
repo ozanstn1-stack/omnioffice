@@ -947,3 +947,13 @@ export const pdfEditTextRuns = (request: {
   edits: TextRunEdit[];
   password?: string | null;
 }) => call((c) => c.pdfEditTextRuns(request));
+
+export interface QrGenerateResult {
+  pngBase64: string;
+  svg: string;
+}
+
+export const qrGenerate = (payload: string, sizePx?: number) =>
+  call<QrGenerateResult>((c) => c.qrGenerate(payload, sizePx ?? null));
+
+export const qrDecodeImage = (imageBase64: string) => call<string | null>((c) => c.qrDecodeImage(imageBase64));

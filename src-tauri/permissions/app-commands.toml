@@ -45,6 +45,7 @@ commands.allow = [
   "android_take_pending_open",
   "android_open_with_diagnostics",
   "share_document_file",
+  "print_pdf_file",
   "log_operation",
   "load_operations",
   "clear_operations",
@@ -54,4 +55,9 @@ commands.allow = [
   "person_card_list",
   "person_card_save",
   "person_card_delete",
+  "privacy_lock_status",
+  "privacy_lock_configure",
+  "privacy_lock_verify_pin",
+  "privacy_lock_clear",
+  "privacy_lock_biometric_unlock",
 ]

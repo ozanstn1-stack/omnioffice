@@ -1,5 +1,6 @@
 import { registerCommand, unregisterCommand } from "./commands";
 import type { Navigate, ScreenId } from "./nav";
+import { usePrivacyLock } from "./privacy-lock";
 import { enabledRoutes } from "./routes";
 import { HOME_TAB_ID, useWorkbench } from "./workbench-store";
 
@@ -64,6 +65,14 @@ export function registerAppCommands({
     keybinding: "Ctrl+K",
     enabled: () => true,
     execute: openSearch,
+  });
+  registerCommand({
+    id: "app.lockNow",
+    titleKey: "privacyLock.lockNow",
+    category: "settings",
+    keybinding: "Ctrl+Alt+L",
+    enabled: () => usePrivacyLock.getState().status.enabled,
+    execute: () => usePrivacyLock.getState().lockNow(),
   });
   registerCommand({
     id: "workbench.toggleSplit",
@@ -145,6 +154,7 @@ export function registerAppCommands({
     "app.commandPalette",
     "app.globalSearch",
     "app.quickOmnibar",
+    "app.lockNow",
     "workbench.toggleSplit",
     "workbench.nextTab",
     "workbench.prevTab",

@@ -183,7 +183,11 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // JSON import/export), and PDF Compare Redline PDF/Markdown export bring total
 // JS to 630.2 / 633 KB gzip while every per-route cap holds (and `PdfStudio`
 // shrank further thanks to lazy-loading `SignaturesPanel`).
-const TOTAL_BUDGET_KB = 633;
+// Raised to 640 in 10.2.0 (Paket B): lazy `privacy-lock-overlay` (1.3 KB),
+// lazy `privacy-lock-card` (1.4 KB), lazy `WriterQrDialog`, PDF QR watermark,
+// and LAN pairing QR UI bring total JS to 637.3 / 640 KB gzip while every
+// per-route cap holds unchanged.
+const TOTAL_BUDGET_KB = 640;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);
