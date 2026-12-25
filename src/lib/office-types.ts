@@ -309,6 +309,19 @@ export interface Watermark {
   bold: boolean;
 }
 
+export type CitationStyle = "apa" | "ieee" | "mla";
+
+export interface CitationEntry {
+  id: string;
+  key: string;
+  kind: string;
+  authors: string;
+  title: string;
+  year: string;
+  venue: string;
+  url: string;
+}
+
 export interface TextDocument {
   id: string;
   title: string;
@@ -327,6 +340,10 @@ export interface TextDocument {
   showRevisions?: boolean;
   /** Page watermark; null/undefined means none. */
   watermark?: Watermark | null;
+  /** Bibliography entries managed by the Writer Citations & Bibliography panel. */
+  citations?: CitationEntry[];
+  /** Citation formatting style (`apa`, `ieee`, `mla`). */
+  citationStyle?: CitationStyle;
   /** UDF elements the importer did not model, kept so an export writes them back. */
   preservedUdf?: PreservedUdf[];
 }

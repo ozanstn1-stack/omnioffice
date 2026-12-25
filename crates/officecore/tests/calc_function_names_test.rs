@@ -20,18 +20,18 @@ use officecore::{odf, xlsx};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-/// Stored as `_xlfn.NAME` (92 functions, the Excel 2010 to 365 additions).
+/// Stored as `_xlfn.NAME` (100 functions, the Excel 2010 to 365 additions).
 #[rustfmt::skip]
 const PREFIXED: &[&str] = &[
-    "AGGREGATE", "ARRAYTOTEXT", "BINOM.DIST", "BINOM.DIST.RANGE", "BINOM.INV", "BYCOL", "BYROW", "CEILING.MATH", "CEILING.PRECISE",
+    "AGGREGATE", "ARRAYTOTEXT", "BASE", "BINOM.DIST", "BINOM.DIST.RANGE", "BINOM.INV", "BITAND", "BITOR", "BITXOR", "BYCOL", "BYROW", "CEILING.MATH", "CEILING.PRECISE",
     "CHOOSECOLS", "CHOOSEROWS", "COMBINA", "CONCAT", "CONFIDENCE.NORM", "CONFIDENCE.T", "COVARIANCE.P",
-    "COVARIANCE.S", "DAYS", "DROP", "EXPAND", "EXPON.DIST", "FLOOR.MATH", "FLOOR.PRECISE", "FORECAST.LINEAR",
+    "COVARIANCE.S", "DAYS", "DECIMAL", "DROP", "EXPAND", "EXPON.DIST", "FLOOR.MATH", "FLOOR.PRECISE", "FORECAST.LINEAR",
     "FORMULATEXT", "GAUSS", "GROUPBY", "HSTACK", "IFNA", "IFS", "ISFORMULA", "ISOMITTED", "ISOWEEKNUM", "LAMBDA", "LET", "MAKEARRAY", "MAP", "MAXIFS", "MINIFS",
-    "MODE.MULT", "MODE.SNGL", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV", "NUMBERVALUE", "PERCENTILE.EXC",
+    "MODE.MULT", "MODE.SNGL", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV", "NUMBERVALUE", "PDURATION", "PERCENTILE.EXC",
     "PERCENTILE.INC", "PERCENTOF", "PERCENTRANK.EXC", "PERCENTRANK.INC", "PERMUTATIONA", "PHI", "PIVOTBY", "POISSON.DIST", "QUARTILE.EXC",
-    "QUARTILE.INC", "RANK.EQ", "REDUCE", "REGEXEXTRACT", "REGEXREPLACE", "REGEXTEST", "SCAN", "SEQUENCE", "SORTBY", "STDEV.P",
+    "QUARTILE.INC", "RANK.EQ", "REDUCE", "REGEXEXTRACT", "REGEXREPLACE", "REGEXTEST", "RRI", "SCAN", "SEQUENCE", "SORTBY", "STDEV.P",
     "STDEV.S", "SWITCH", "T.DIST", "T.DIST.2T", "T.DIST.RT", "T.INV", "T.INV.2T", "TAKE", "TEXTAFTER", "TEXTBEFORE",
-    "TEXTJOIN", "TEXTSPLIT", "TOCOL", "TOROW", "TRIMRANGE", "UNICHAR", "UNICODE", "UNIQUE", "VAR.P", "VAR.S", "VSTACK",
+    "TEXTJOIN", "TEXTSPLIT", "TOCOL", "TOROW", "TRIMRANGE", "UNICHAR", "UNICODE", "UNIQUE", "VALUETOTEXT", "VAR.P", "VAR.S", "VSTACK",
     "WRAPCOLS", "WRAPROWS", "XLOOKUP", "XMATCH", "XOR",
 ];
 
@@ -69,7 +69,7 @@ fn registered() -> BTreeSet<&'static str> {
 #[test]
 fn every_registered_function_is_classified_once() {
     let total = PREFIXED.len() + WORKSHEET_NAMESPACE.len() + PLAIN.len();
-    assert_eq!(total, 293, "the catalogue has 293 functions; update the lists and the README count together");
+    assert_eq!(total, 301, "the catalogue has 301 functions; update the lists and the README count together");
     assert_eq!(registered().len(), total, "a function is listed in two groups");
 }
 

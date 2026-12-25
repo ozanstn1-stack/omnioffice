@@ -79,11 +79,20 @@ const NAMED_KEYS: Record<string, string> = {
 };
 
 const commands = new Map<string, CommandDefinition>();
+let keybindingOverrides: Record<string, string> = {};
 
 let translator: (key: string) => string = (key) => key;
 
 export function setCommandTranslator(fn: (key: string) => string): void {
   translator = fn;
+}
+
+export function setKeybindingOverrides(overrides?: Record<string, string>): void {
+  keybindingOverrides = overrides ? { ...overrides } : {};
+}
+
+export function getKeybindingOverrides(): Record<string, string> {
+  return { ...keybindingOverrides };
 }
 
 export function registerCommand(definition: CommandDefinition): void {
@@ -103,6 +112,9 @@ export function getCommand(id: string): CommandDefinition | undefined {
 }
 
 export function commandKeybinding(id: string): string | undefined {
+  if (Object.prototype.hasOwnProperty.call(keybindingOverrides, id)) {
+    return keybindingOverrides[id] || undefined;
+  }
   return commands.get(id)?.keybinding;
 }
 
@@ -310,9 +322,26 @@ export function matchKeybinding(event: CommandKeyEvent): string | undefined {
   };
   if (!chord.key) return undefined;
   for (const command of commands.values()) {
-    if (!command.keybinding || !isEnabled(command)) continue;
-    const binding = parseChord(command.keybinding);
+    const bindingText = commandKeybinding(command.id);
+    if (!bindingText || !isEnabled(command)) continue;
+    const binding = parseChord(bindingText);
     if (binding && chordsEqual(binding, chord)) return command.id;
   }
   return undefined;
+}
+
+export function formatKeyEventChord(event: CommandKeyEvent): string | null {
+  const raw = event.key;
+  if (raw === "Control" || raw === "Shift" || raw === "Alt" || raw === "Meta") return null;
+  const key = normalizeKey(raw);
+  if (!key) return null;
+  const isFn = /^F([1-9]|1[0-2])$/.test(key);
+  const ctrl = Boolean(event.ctrlKey || event.metaKey);
+  if (!ctrl && !event.altKey && !event.shiftKey && !isFn) return null;
+  const parts: string[] = [];
+  if (ctrl) parts.push("Ctrl");
+  if (event.altKey) parts.push("Alt");
+  if (event.shiftKey) parts.push("Shift");
+  parts.push(key);
+  return parts.join("+");
 }

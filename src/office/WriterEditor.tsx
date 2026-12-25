@@ -2,7 +2,7 @@
  * Writer editor: page-aware rich text editor on the shared document model. Each paragraph
  * is a native contentEditable synced to model runs; structural edits mutate the model directly.
  */
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { pickFileBytes } from "../lib/mobile";
 import { initialWriterZoom } from "./writer/zoom";
@@ -38,17 +38,9 @@ import {
   newTextDocument,
   sectionForBlock,
 } from "../lib/office-types";
-import { Dialog, useTablePicker } from "./office-ui";
+import { useTablePicker } from "./office-ui";
 import { useEditorShortcuts, useOfficeSession } from "./useOfficeSession";
-import {
-  acceptAll,
-  acceptRevision,
-  nextRevision,
-  rejectAll,
-  rejectRevision,
-  revisionList,
-  trackRunChanges,
-} from "./writer/revisions";
+import { acceptAll, nextRevision, rejectAll, revisionList, trackRunChanges } from "./writer/revisions";
 import {
   emptyHistory,
   record as recordHistory,
@@ -89,24 +81,19 @@ import {
 } from "./writer/find-replace";
 import { canProbeRegex, probeRegex, type ProbeStatus, type RegexProbe } from "./writer/regex-probe";
 import { applyAiText } from "./writer/ai-edit";
-import { WriterAiDialog, type WriterAiTask } from "./writer/WriterAiDialog";
+import type { WriterAiTask } from "./writer/WriterAiDialog";
 import { AI_EDIT_MAX_CHARS, useAiStatus } from "./ai/editor-ai";
 import type { AiEditResult } from "../lib/types";
 import { measureBlocks } from "./writer/measure";
 import { paginate, pageOfBlock, type BlockMetrics, type Fragment, type PageLayout } from "./writer/pagination";
-import { ImageOptions, WatermarkLayer, WatermarkOptions } from "./writer/objects";
+import { WatermarkLayer } from "./writer/objects";
 import { WriterRuler } from "./writer/WriterRuler";
-import { FindReplaceDialog } from "./writer/panels/FindReplaceDialog";
-import { CommentsPane } from "./writer/panels/CommentsPane";
-import { ReviewPane } from "./writer/panels/ReviewPane";
-import { SpellPane } from "./writer/panels/SpellPane";
-import { RegulationPane } from "./writer/panels/RegulationPane";
-import { CrossReferenceDialog } from "./writer/panels/CrossReferenceDialog";
-import { SectionsDialog, sizeDimensions } from "./writer/panels/SectionsDialog";
+import { sizeDimensions } from "./writer/panels/SectionsDialog";
 import { WriterRibbon } from "./writer/panels/WriterRibbon";
 import { WriterStatusExtras } from "./writer/panels/WriterStatusExtras";
 import { defaultWriterChart } from "./charts/chart-helpers";
-import { WriterChartModal, type WriterChartDialogState } from "./writer/WriterChartBlock";
+import type { WriterChartDialogState } from "./writer/WriterChartBlock";
+import { WriterDialogsHost } from "./writer/WriterDialogsHost";
 import {
   applyVisualStyle,
   estimateNoteHeight,
@@ -120,8 +107,6 @@ import { openDocument } from "../lib/office-api";
 import { diffDocuments } from "./writer/compare";
 import { checkDocumentSpelling, replaceMisspelledWord, type WordSpellError } from "./writer/spell";
 import { checkOfficialLetter, fixOfficialLetterViolation, type LetterViolation } from "../lib/official-letter";
-
-const WriterQrDialog = lazy(() => import("./writer/WriterQrDialog").then((m) => ({ default: m.WriterQrDialog })));
 
 export { runsToHtml, domToRuns };
 
@@ -190,6 +175,7 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
   const [statsOpen, setStatsOpen] = useState(false);
   const [symbolOpen, setSymbolOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [citationsOpen, setCitationsOpen] = useState(false);
   const [fieldKind, setFieldKind] = useState<FieldRef["kind"]>("ref");
   const [fieldTarget, setFieldTarget] = useState("");
   const [activeRevision, setActiveRevision] = useState<string | null>(null);
@@ -261,8 +247,15 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
   // (audit M16: every ordered item showed "1" and PAGE never refreshed).
   const listNumbers = useMemo(() => orderedListNumbers(document.blocks), [document.blocks]);
   const documentFields = useMemo(
-    () => fieldValuesFor({ pages: pageCount, title: document.metadata.title, author: document.metadata.author }),
-    [pageCount, document.metadata.title, document.metadata.author],
+    () =>
+      fieldValuesFor({
+        pages: pageCount,
+        title: document.metadata.title,
+        author: document.metadata.author,
+        citations: document.citations,
+        citationStyle: document.citationStyle,
+      }),
+    [pageCount, document.metadata.title, document.metadata.author, document.citations, document.citationStyle],
   );
   const sections = useMemo(() => documentSections(document), [document]);
   const stats = useMemo(() => wordCount(document), [document]);
@@ -1965,6 +1958,7 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
           insertFootnote,
           insertField,
           openCrossReference: () => setFieldOpen(true),
+          openCitations: () => setCitationsOpen(true),
           insertToc,
           updateToc,
           compareWithFile: () => void compareWithFile(),
@@ -2264,179 +2258,107 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
         onPickSymbol={(sym) => exec("insertText", sym)}
       />
 
-      {findOpen ? (
-        <FindReplaceDialog
-          findText={findText}
-          replaceText={replaceText}
-          matchCase={matchCase}
-          wholeWord={wholeWord}
-          useRegex={useRegex}
-          onFindText={setFindText}
-          onReplaceText={setReplaceText}
-          onMatchCase={setMatchCase}
-          onWholeWord={setWholeWord}
-          onUseRegex={setUseRegex}
-          search={search}
-          status={findStatus}
-          onStep={findStep}
-          onReplace={replaceCurrent}
-          onReplaceAll={replaceAll}
-          onClose={closeFind}
-        />
-      ) : null}
-
-      {aiJob ? (
-        <WriterAiDialog
-          task={aiJob.task}
-          docId={tab.id}
-          status={aiStatus}
-          original={aiJob.original}
-          wholeParagraph={aiJob.wholeParagraph}
-          onAccept={acceptAi}
-          onClose={() => setAiJob(null)}
-        />
-      ) : null}
-
-      {insertTable ? (
-        <Dialog title={t("writer.insertTable")} onClose={() => setInsertTable(false)}>
-          {picker.grid}
-        </Dialog>
-      ) : null}
-
-      {selectedImage !== null && document.blocks[selectedImage]?.type === "image" ? (
-        <Dialog title={t("writer.imageOptions")} onClose={() => setSelectedImage(null)}>
-          <ImageOptions
-            block={document.blocks[selectedImage]}
-            onChange={(width, height, align, caption, wrap) =>
-              update((doc) => {
-                const blocks = [...doc.blocks];
-                const block = blocks[selectedImage];
-                if (block?.type === "image")
-                  blocks[selectedImage] = { ...block, widthPt: width, heightPt: height, align, caption, wrap };
-                return { ...doc, blocks };
-              })
-            }
-          />
-        </Dialog>
-      ) : null}
-
-      <WriterChartModal
-        dialog={chartDialog}
+      <WriterDialogsHost
+        document={document}
+        docId={tab.id}
+        revisionAuthorName={revisionAuthorName}
+        aiStatus={aiStatus}
+        sections={sections}
+        findOpen={findOpen}
+        findText={findText}
+        replaceText={replaceText}
+        matchCase={matchCase}
+        wholeWord={wholeWord}
+        useRegex={useRegex}
+        search={search}
+        findStatus={findStatus}
+        onFindText={setFindText}
+        onReplaceText={setReplaceText}
+        onMatchCase={setMatchCase}
+        onWholeWord={setWholeWord}
+        onUseRegex={setUseRegex}
+        onFindStep={findStep}
+        onReplaceCurrent={replaceCurrent}
+        onReplaceAll={replaceAll}
+        onCloseFind={closeFind}
+        aiJob={aiJob}
+        onAcceptAi={acceptAi}
+        onCloseAi={() => setAiJob(null)}
+        insertTable={insertTable}
+        tableGrid={picker.grid}
+        onCloseTable={() => setInsertTable(false)}
+        selectedImage={selectedImage}
+        onCloseImage={() => setSelectedImage(null)}
+        chartDialog={chartDialog}
         currentBlocks={currentBlocks}
         insertBlockAfter={insertBlockAfter}
         updateBlock={updateBlock}
         selectBlock={setSelectedImage}
-        onClose={() => setChartDialog(null)}
+        onCloseChart={() => setChartDialog(null)}
+        watermarkOpen={watermarkOpen}
+        onCloseWatermark={() => setWatermarkOpen(false)}
+        commentsOpen={commentsOpen}
+        onCloseComments={() => setCommentsOpen(false)}
+        reviewOpen={reviewOpen}
+        activeRevision={activeRevision}
+        onSelectRevision={setActiveRevision}
+        onBumpLayout={() => setLayoutVersion((version) => version + 1)}
+        onCloseReview={() => setReviewOpen(false)}
+        spellOpen={spellOpen}
+        spellErrors={spellErrors}
+        spellLoading={spellLoading}
+        onRecheckSpell={() => void runSpellCheck()}
+        onJumpToBlock={jumpToBlock}
+        onApplySpell={applySpellSuggestion}
+        onCloseSpell={() => setSpellOpen(false)}
+        regulationOpen={regulationOpen}
+        regulationViolations={regulationViolations}
+        onRecheckRegulation={runRegulationCheck}
+        onFixRegulation={applyRegulationFix}
+        onFixAllRegulations={applyAllRegulationFixes}
+        onCloseRegulation={() => setRegulationOpen(false)}
+        fieldOpen={fieldOpen}
+        fieldKind={fieldKind}
+        onFieldKind={setFieldKind}
+        fieldTarget={fieldTarget}
+        onFieldTarget={setFieldTarget}
+        bookmarkName={bookmarkName}
+        onBookmarkName={setBookmarkName}
+        onInsertField={insertField}
+        onAddBookmark={addBookmark}
+        onCloseField={() => setFieldOpen(false)}
+        sectionsOpen={sectionsOpen}
+        onUpdateSection={updateSection}
+        onRemoveSectionBreak={removeSectionBreak}
+        onCloseSections={() => setSectionsOpen(false)}
+        qrOpen={qrOpen}
+        onCloseQr={() => setQrOpen(false)}
+        citationsOpen={citationsOpen}
+        onCloseCitations={() => setCitationsOpen(false)}
+        onInsertCitationField={(entry, formatted) => {
+          const caret = caretAt();
+          const fieldRun: Run = { ...emptyRun(""), field: { kind: "citation", target: entry.key, cached: formatted } };
+          if (caret) {
+            const block = currentBlocks()[caret.index];
+            if (block?.type === "paragraph") {
+              const [left, right] = splitRuns(block.runs, caret.offset);
+              updateBlock(caret.index, { ...block, runs: [...left, fieldRun, ...right] });
+              return;
+            }
+          }
+          update((doc) => {
+            const blocks = [...doc.blocks];
+            const last = blocks[blocks.length - 1];
+            if (last?.type === "paragraph") {
+              blocks[blocks.length - 1] = { ...last, runs: [...last.runs, fieldRun] };
+            } else {
+              blocks.push({ type: "paragraph", props: defaultParaProps(), runs: [fieldRun] });
+            }
+            return { ...doc, blocks };
+          });
+        }}
+        update={update}
       />
-
-      {watermarkOpen ? (
-        <Dialog title={t("writer.watermark")} onClose={() => setWatermarkOpen(false)}>
-          <WatermarkOptions
-            watermark={document.watermark ?? null}
-            onApply={(watermark) => {
-              update((doc) => ({ ...doc, watermark }));
-              setWatermarkOpen(false);
-            }}
-            onRemove={() => {
-              update((doc) => ({ ...doc, watermark: null }));
-              setWatermarkOpen(false);
-            }}
-          />
-        </Dialog>
-      ) : null}
-
-      {commentsOpen ? (
-        <CommentsPane
-          document={document}
-          author={revisionAuthorName}
-          update={update}
-          onClose={() => setCommentsOpen(false)}
-        />
-      ) : null}
-
-      {reviewOpen ? (
-        <ReviewPane
-          revisions={revisionList(document)}
-          active={activeRevision}
-          onSelect={setActiveRevision}
-          onResolve={(id, accept) => {
-            update((doc) => (accept ? acceptRevision : rejectRevision)(doc, id));
-            setActiveRevision(null);
-            setLayoutVersion((version) => version + 1);
-          }}
-          onClose={() => setReviewOpen(false)}
-        />
-      ) : null}
-
-      {spellOpen ? (
-        <SpellPane
-          errors={spellErrors}
-          loading={spellLoading}
-          onRecheck={() => void runSpellCheck()}
-          onJump={jumpToBlock}
-          onApply={applySpellSuggestion}
-          onClose={() => setSpellOpen(false)}
-        />
-      ) : null}
-
-      {regulationOpen ? (
-        <RegulationPane
-          violations={regulationViolations}
-          onRecheck={runRegulationCheck}
-          onJump={jumpToBlock}
-          onFix={applyRegulationFix}
-          onFixAll={applyAllRegulationFixes}
-          onClose={() => setRegulationOpen(false)}
-        />
-      ) : null}
-
-      {fieldOpen ? (
-        <CrossReferenceDialog
-          kind={fieldKind}
-          onKind={setFieldKind}
-          target={fieldTarget}
-          onTarget={setFieldTarget}
-          bookmarks={document.bookmarks ?? []}
-          bookmarkName={bookmarkName}
-          onBookmarkName={setBookmarkName}
-          onInsert={insertField}
-          onAddBookmark={addBookmark}
-          onClose={() => setFieldOpen(false)}
-        />
-      ) : null}
-
-      {sectionsOpen ? (
-        <SectionsDialog
-          sections={sections}
-          onUpdate={updateSection}
-          onRemoveBreak={removeSectionBreak}
-          onClose={() => setSectionsOpen(false)}
-        />
-      ) : null}
-
-      {qrOpen ? (
-        <Suspense fallback={null}>
-          <WriterQrDialog
-            onInsert={(pngBase64, payload, sizePt) => {
-              const image: ImageData = { name: "qr-code.png", mime: "image/png", dataBase64: pngBase64, alt: payload };
-              const active = window.document.activeElement as HTMLElement | null;
-              const index = active?.dataset?.blockIndex
-                ? Number(active.dataset.blockIndex) + 1
-                : currentBlocks().length;
-              insertBlockAfter(index - 1, {
-                type: "image",
-                image,
-                widthPt: sizePt,
-                heightPt: sizePt,
-                align: "center",
-                caption: payload,
-                wrap: "inline",
-              });
-            }}
-            onClose={() => setQrOpen(false)}
-          />
-        </Suspense>
-      ) : null}
     </div>
   );
 }

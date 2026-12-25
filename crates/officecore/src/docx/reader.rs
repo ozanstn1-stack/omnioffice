@@ -681,6 +681,29 @@ fn read_paragraph(node: &XmlNode, context: &mut PartContext, reader: &ZipReader,
         }
     }
     context.para_align = props.align.clone();
+    if let Some(math_node) = node.children.iter().find(|c| matches!(c.local_name(), "oMathPara" | "oMath")) {
+        let latex = crate::math_xml::omml_to_latex(math_node);
+        let mut sibling_text = String::new();
+        for child in &node.children {
+            if child.local_name() == "r" {
+                for part in &child.children {
+                    if part.local_name() == "t" {
+                        sibling_text.push_str(&part.deep_text());
+                    }
+                }
+            }
+        }
+        let trimmed = sibling_text.trim();
+        let label = if let Some(inner) = trimmed.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+            inner.trim().to_string()
+        } else {
+            String::new()
+        };
+        if !latex.trim().is_empty() && (trimmed.is_empty() || !label.is_empty()) {
+            context.para_align = "center".into();
+            return vec![Block::Equation { latex, display: true, label }];
+        }
+    }
     let mut runs = Vec::new();
     let mut blocks = Vec::new();
     let mut first_break = true;
@@ -1096,6 +1119,12 @@ fn read_body(
                         block: blocks.len() as u32,
                         offset: 0,
                     });
+                }
+            }
+            "oMathPara" | "oMath" => {
+                let latex = crate::math_xml::omml_to_latex(child);
+                if !latex.trim().is_empty() {
+                    blocks.push(Block::Equation { latex, display: true, label: String::new() });
                 }
             }
             "bookmarkEnd" | "proofErr" | "commentRangeStart" | "commentRangeEnd" => {}

@@ -25,6 +25,9 @@ import { consentScopeLabel } from "../lib/ai-consent";
 const PrivacyLockCard = lazy(() =>
   import("../components/privacy-lock-card").then((m) => ({ default: m.PrivacyLockCard })),
 );
+const ShortcutsEditorCard = lazy(() =>
+  import("../components/shortcuts-editor-card").then((m) => ({ default: m.ShortcutsEditorCard })),
+);
 
 function VersionLine() {
   const t = useT();
@@ -537,6 +540,10 @@ export function Settings() {
           </ul>
           <p className="text-xs muted">{t("settings.shortcutsHint")}</p>
         </Card>
+
+        <Suspense fallback={null}>
+          <ShortcutsEditorCard />
+        </Suspense>
 
         <AiSettings />
         <StorageCleanupCard />

@@ -4,11 +4,12 @@
  * local Ollama server (nothing is bundled with the installer); when the saved
  * provider is not local the screen says so and offers a one-click switch.
  */
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { FileSearch, Play, ShieldAlert, ShieldCheck, Wifi, WifiOff } from "lucide-react";
 import { Badge, Button, Card, Checkbox, Field } from "../components/ui";
 import { Screen } from "../components/layout";
 import { AiPackGrid } from "../components/ai-pack-grid";
+import { CustomAiPacksSection } from "../components/custom-ai-packs-section";
 import { useDev } from "../lib/store";
 import { useTool } from "../lib/useTool";
 import { uid } from "../lib/format";
@@ -22,11 +23,16 @@ import {
   type TaskPackResult,
   type VerificationIssue,
 } from "../lib/ai-task-packs";
+import { loadCustomAiPacks, saveCustomAiPack, toRuntimeTaskPack, type CustomAiPack } from "../lib/custom-ai-packs";
 import { runTaskPack } from "../lib/ai-task-pack-runner";
 import { useScreenReady } from "../lib/screen-ready";
 import { reportError, useToasts } from "../lib/store";
 import type { AiSettingsView } from "../lib/types";
 import type { Translate } from "../lib/i18n";
+
+const CustomAiPackDialog = lazy(() =>
+  import("../components/custom-ai-pack-dialog").then((m) => ({ default: m.CustomAiPackDialog })),
+);
 
 const NO_FILES: string[] = [];
 
@@ -50,26 +56,13 @@ export function AiPacks({
   const t = useT();
   const push = useToasts((state) => state.push);
   const [settings, setSettings] = useState<AiSettingsView | null>(null);
-  const [packId, setPackId] = useState<TaskPackId>(initialPack ?? TASK_PACKS[0].id);
-  // The document goes through `useTool` like every other tool screen, so a pack
-  // can be opened with a file (open-with, drag and drop, dev launch) and the
-  // development auto-run hook works here too.
-  // The launch context reaches the screen as a prop, but the store copy is the
-  // reliable one when the screen's lazy chunk mounts late: whichever arrives
-  // first is used, and the other is empty in that case.
-  // A selector that builds a fresh array (`?? []`) would re-render forever, so
-  // the empty case reuses one stable reference.
+  const [packId, setPackId] = useState<string>(initialPack ?? TASK_PACKS[0].id);
+  const [customPacks, setCustomPacks] = useState<CustomAiPack[]>(() => loadCustomAiPacks());
+  const [editingCustom, setEditingCustom] = useState<CustomAiPack | "new" | null>(null);
   const launchFiles = useDev((state) => state.files);
   const handedOver = initialFiles.length ? initialFiles : (launchFiles ?? NO_FILES);
-  // A pack needs the document's text, and the office parsers read DOCX/XLSX/PPTX
-  // without a native engine - only PDFs go through pdfium. Accepting the whole
-  // document set is both more useful and the reason the flow can run where the
-  // engines are absent.
   const session = useTool({ suffix: "_pack", accept: "document", loadInfo: false, initialPaths: handedOver });
   const primary = session.primary;
-  // A dialog pick arrives as a capability token; a file handed over by the dev
-  // launch context (or another screen) is a path, which `ai_chat` resolves
-  // through the same policy. Either form is what the command wants.
   const file = primary ? { token: primary.token ?? primary.path, name: primary.name } : null;
   const [consent, setConsent] = useState(false);
   const [running, setRunning] = useState(false);
@@ -85,13 +78,16 @@ export function AiPacks({
       .catch(() => setSettings(null));
 
   useEffect(() => {
-    // The loader owns the settings state; a failed read leaves the cloud notice on.
     void loadSettings();
   }, []);
 
   useScreenReady("aiPacks", true);
 
-  const pack = useMemo(() => getTaskPack(packId), [packId]);
+  const activeCustom = useMemo(() => customPacks.find((c) => c.id === packId) ?? null, [customPacks, packId]);
+  const pack = useMemo(
+    () => (activeCustom ? toRuntimeTaskPack(activeCustom) : getTaskPack(packId as TaskPackId)),
+    [activeCustom, packId],
+  );
   const providerId = settings ? parseProviderId(settings.provider) : "deepseek";
   const local = settings ? isLocalProvider(settings.provider, settings.baseUrl) : false;
   const providerLabel =
@@ -194,9 +190,40 @@ export function AiPacks({
         <p className="muted small mt-1">{t("aiPacks.modelNote")}</p>
       </Card>
 
-      <AiPackGrid packs={TASK_PACKS} activeId={packId} onPick={pickPack} />
+      <AiPackGrid packs={TASK_PACKS} activeId={packId as TaskPackId} onPick={pickPack} />
+
+      <CustomAiPacksSection
+        customPacks={customPacks}
+        activeId={packId}
+        onSelect={(id) => {
+          setPackId(id);
+          setResult(null);
+          setRaw("");
+        }}
+        onEdit={setEditingCustom}
+        onChangePacks={(next, resetActive) => {
+          setCustomPacks(next);
+          if (resetActive) setPackId(TASK_PACKS[0].id);
+        }}
+      />
+
+      {editingCustom ? (
+        <Suspense fallback={null}>
+          <CustomAiPackDialog
+            initial={editingCustom === "new" ? null : editingCustom}
+            onSave={(saved) => {
+              setCustomPacks(saveCustomAiPack(saved));
+              setPackId(saved.id);
+              setResult(null);
+              setRaw("");
+            }}
+            onClose={() => setEditingCustom(null)}
+          />
+        </Suspense>
+      ) : null}
+
       <Card>
-        <p className="muted small">{t(`aiPacks.pack.${pack.id}.hint`)}</p>
+        <p className="muted small">{activeCustom ? activeCustom.description : t(`aiPacks.pack.${pack.id}.hint`)}</p>
         <div className="stack mt-2">
           <Field label={t("aiPacks.document")}>
             <div className="row">

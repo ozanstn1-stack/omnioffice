@@ -15,7 +15,9 @@ export type TaskPackId =
   | "tebligat-sure"
   | "efatura-analiz"
   | "kep-tebligat"
-  | "mahkeme-dilekce";
+  | "mahkeme-dilekce"
+  | "akademik-hakem"
+  | "toplanti-karar";
 
 export type FieldType = "string" | "number" | "array";
 

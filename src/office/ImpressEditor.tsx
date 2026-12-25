@@ -129,6 +129,8 @@ const LazyThemePaletteDialog = lazy(() =>
 import { documentLocationLabel } from "./location-label";
 
 const ImpressFindBar = lazy(() => import("./impress/ImpressFindBar").then((m) => ({ default: m.ImpressFindBar })));
+const SlideSorterView = lazy(() => import("./impress/SlideSorterView").then((m) => ({ default: m.SlideSorterView })));
+import { deleteSlideAt, duplicateSlideAt, toggleSlideHiddenAt } from "./impress/slide-ops";
 
 type ImpressTab = OfficeTab & { model: Deck };
 /** Path of object ids from the slide root; deeper paths are children of groups. */
@@ -628,25 +630,13 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
   };
 
   const duplicateSlide = () => {
-    const { objects, idMap } = cloneObjects(slide.objects);
-    const copy: Slide = JSON.parse(JSON.stringify(slide));
-    copy.id = uid();
-    copy.objects = objects;
-    copy.animations = (slide.animations ?? []).map((animation) => ({
-      ...animation,
-      id: uid(),
-      objectId: idMap.get(animation.objectId) ?? animation.objectId,
-    }));
-    update((current) => ({
-      ...current,
-      slides: [...current.slides.slice(0, slideIndex + 1), copy, ...current.slides.slice(slideIndex + 1)],
-    }));
+    update((current) => duplicateSlideAt(current, slideIndex));
     setSlideIndex(slideIndex + 1);
   };
 
   const deleteSlide = () => {
     if (deck.slides.length <= 1) return;
-    update((current) => ({ ...current, slides: current.slides.filter((_, index) => index !== slideIndex) }));
+    update((current) => deleteSlideAt(current, slideIndex));
     setSlideIndex(Math.max(0, slideIndex - 1));
   };
 
@@ -1763,51 +1753,38 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
 
       <div className={`impress-layout${view === "sorter" ? " is-sorter" : ""}`}>
         {view === "sorter" ? (
-          <div className="slide-sorter">
-            {deck.slides.map((candidate, index) => (
-              <div
-                key={candidate.id}
-                className={`sorter-item${index === slideIndex ? " is-active" : ""}${
-                  candidate.hidden ? " is-hidden" : ""
-                }${dropIndex === index ? " is-drop" : ""}`}
-                data-slide-index={index}
-                role="button"
-                tabIndex={0}
-                aria-label={`${t("impress.slide")} ${index + 1}`}
-                onPointerDown={(event) => {
-                  event.stopPropagation();
-                  setSlideIndex(index);
-                  setSelected([]);
-                  sorterDragRef.current = index;
-                  dropIndexRef.current = index;
-                  setDropIndex(index);
-                }}
-                onPointerEnter={() => {
-                  if (sorterDragRef.current === null) return;
-                  dropIndexRef.current = index;
-                  setDropIndex(index);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    setSlideIndex(index);
-                    setSelected([]);
-                  }
-                }}
-              >
-                <span className="slide-number">{index + 1}</span>
-                {candidate.hidden ? (
-                  <span className="slide-hidden-badge" title={t("impress.hiddenSlide")}>
-                    {t("impress.hiddenSlide")}
-                  </span>
-                ) : null}
-                <SlidePreview deck={deck} slide={candidate} theme={theme} width={210} />
-              </div>
-            ))}
-            <button type="button" className="btn btn-soft slide-add" onClick={addSlide}>
-              <Plus size={14} /> {t("impress.newSlide")}
-            </button>
-          </div>
+          <Suspense fallback={null}>
+            <SlideSorterView
+              deck={deck}
+              theme={theme}
+              slideIndex={slideIndex}
+              dropIndex={dropIndex}
+              sorterDragRef={sorterDragRef}
+              dropIndexRef={dropIndexRef}
+              onSetDropIndex={setDropIndex}
+              onSelect={(idx) => {
+                setSlideIndex(idx);
+                setSelected([]);
+              }}
+              onOpenNormal={(idx) => {
+                setSlideIndex(idx);
+                setSelected([]);
+                setView("normal");
+              }}
+              onAdd={addSlide}
+              onDuplicate={(idx) => {
+                update((cur) => duplicateSlideAt(cur, idx));
+                setSlideIndex(idx + 1);
+              }}
+              onDelete={(idx) => {
+                if (deck.slides.length <= 1) return;
+                update((cur) => deleteSlideAt(cur, idx));
+                setSlideIndex((cur) => Math.max(0, Math.min(cur, deck.slides.length - 2)));
+              }}
+              onMove={moveSlide}
+              onToggleHidden={(idx) => update((cur) => toggleSlideHiddenAt(cur, idx))}
+            />
+          </Suspense>
         ) : (
           <>
             <div className="slide-list">

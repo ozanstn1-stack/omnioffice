@@ -3,6 +3,7 @@ import type { Sheet, Sparkline, Workbook } from "../../../lib/office-types";
 import { addressesInRange, parseAddress } from "../formula";
 import { applyCellEdit, computeSheetValues } from "../cells";
 import { solveGoalSeek } from "../goal-seek";
+import { runSolver } from "../solver";
 import type { WhatIfTable } from "../what-if";
 import { SparklineCell } from "./SparklineCell";
 
@@ -10,6 +11,7 @@ const loadCalcDialogs = () => import("./CalcDialogsBundle");
 const GoalSeekDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.GoalSeekDialog })));
 const SparklineDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.SparklineDialog })));
 const WhatIfDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.WhatIfDialog })));
+const SolverDialog = lazy(() => loadCalcDialogs().then((m) => ({ default: m.SolverDialog })));
 
 export function renderCellSparkline(
   sheet: Sheet,
@@ -44,6 +46,7 @@ export function CalcAnalyticsDialogs({
   goalSeekOpen,
   sparklineOpen,
   whatIfOpen = false,
+  solverOpen = false,
   defaultCell,
   defaultRange,
   workbook,
@@ -52,13 +55,16 @@ export function CalcAnalyticsDialogs({
   onCloseGoalSeek,
   onCloseSparkline,
   onCloseWhatIf,
+  onCloseSolver,
   onWriteWhatIf,
   onApplyValue,
+  onApplyValues,
   onAddSparkline,
 }: {
   goalSeekOpen: boolean;
   sparklineOpen: boolean;
   whatIfOpen?: boolean;
+  solverOpen?: boolean;
   defaultCell: string;
   defaultRange: string;
   workbook: Workbook;
@@ -67,11 +73,22 @@ export function CalcAnalyticsDialogs({
   onCloseGoalSeek: () => void;
   onCloseSparkline: () => void;
   onCloseWhatIf?: () => void;
+  onCloseSolver?: () => void;
   onWriteWhatIf?: (anchorCell: string, table: WhatIfTable) => void;
   onApplyValue: (address: string, value: number) => void;
+  onApplyValues?: (values: Record<string, number>) => void;
   onAddSparkline: (sparkline: Sparkline) => void;
 }) {
-  if (!goalSeekOpen && !sparklineOpen && !whatIfOpen) return null;
+  if (!goalSeekOpen && !sparklineOpen && !whatIfOpen && !solverOpen) return null;
+  const evalWithValues = (vars: Array<{ address: string }>, candidate: number[]) => {
+    let nextWb = workbook;
+    vars.forEach((v, i) => {
+      const pos = parseAddress(v.address);
+      if (pos) nextWb = applyCellEdit(nextWb, sheetIndex, pos.row, pos.col, String(candidate[i] ?? 0));
+    });
+    const nextSheet = nextWb.sheets[sheetIndex] ?? sheet;
+    return computeSheetValues(nextWb, nextSheet);
+  };
   return (
     <Suspense fallback={null}>
       {goalSeekOpen ? (
@@ -84,17 +101,12 @@ export function CalcAnalyticsDialogs({
               return { converged: false, value: NaN, achieved: NaN, iterations: 0, error: "invalid_cell" };
             }
             const currentCell = sheet.cells[changingCell];
-            const initialValue =
-              currentCell?.value?.kind === "number"
-                ? Number(currentCell.value.value)
-                : Number(currentCell?.formula ? 0 : 0);
+            const initialValue = currentCell?.value?.kind === "number" ? Number(currentCell.value.value) : 0;
             return solveGoalSeek({
               initialValue: Number.isFinite(initialValue) ? initialValue : 0,
               targetValue,
               evaluate: (candidate) => {
-                const nextWb = applyCellEdit(workbook, sheetIndex, changePos.row, changePos.col, String(candidate));
-                const nextSheet = nextWb.sheets[sheetIndex] ?? sheet;
-                const vals = computeSheetValues(nextWb, nextSheet);
+                const vals = evalWithValues([{ address: changingCell }], [candidate]);
                 const out = vals.get(targetCell);
                 return typeof out === "number" ? out : Number(out);
               },
@@ -119,6 +131,36 @@ export function CalcAnalyticsDialogs({
           defaultCell={defaultCell}
           onWriteTable={onWriteWhatIf}
           onClose={onCloseWhatIf}
+        />
+      ) : null}
+      {solverOpen && onCloseSolver && onApplyValues ? (
+        <SolverDialog
+          defaultCell={defaultCell}
+          onRun={(params) =>
+            runSolver({
+              goal: params.goal,
+              targetValue: params.targetValue,
+              variables: params.variables.map((v) => {
+                const cell = sheet.cells[v.address];
+                const initial = cell?.value?.kind === "number" ? Number(cell.value.value) : 0;
+                return { address: v.address, initial: Number.isFinite(initial) ? initial : 0, min: v.min, max: v.max };
+              }),
+              evaluateObjective: (x) => {
+                const out = evalWithValues(params.variables, x).get(params.objectiveCell);
+                return typeof out === "number" ? out : Number(out);
+              },
+              constraints: params.constraints.map((c) => ({
+                op: c.op,
+                rhs: c.rhs,
+                evaluate: (x) => {
+                  const out = evalWithValues(params.variables, x).get(c.cell);
+                  return typeof out === "number" ? out : Number(out);
+                },
+              })),
+            })
+          }
+          onApply={onApplyValues}
+          onClose={onCloseSolver}
         />
       ) : null}
     </Suspense>

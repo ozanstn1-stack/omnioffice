@@ -78,6 +78,7 @@ export function ViewTab({
   onExportHandout,
   onExportSvg,
   onExportPng,
+  onExportHtml,
 }: {
   view: "normal" | "sorter";
   onView: (view: "normal" | "sorter") => void;
@@ -86,6 +87,7 @@ export function ViewTab({
   onExportHandout?: (slidesPerPage: 2 | 4 | 6) => void;
   onExportSvg?: () => void;
   onExportPng?: () => void;
+  onExportHtml?: () => void;
 }) {
   const t = useT();
   return (
@@ -134,6 +136,9 @@ export function ViewTab({
         ) : null}
         {onExportPng ? (
           <ToolButton icon={<Image size={16} />} label={t("impress.exportSlidePng")} onClick={onExportPng} />
+        ) : null}
+        {onExportHtml ? (
+          <ToolButton icon={<FileDown size={16} />} label={t("impress.exportHtmlDeck")} onClick={onExportHtml} />
         ) : null}
       </RibbonGroup>
     </>

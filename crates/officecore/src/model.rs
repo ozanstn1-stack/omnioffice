@@ -817,6 +817,26 @@ pub struct TextDocument {
     /// document as `.udf` writes them back instead of dropping them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub preserved_udf: Vec<PreservedUdf>,
+    /// Bibliography entries managed by the Writer Citations & Bibliography panel.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub citations: Vec<CitationEntry>,
+    /// Citation formatting style: `apa`, `ieee`, or `mla`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub citation_style: String,
+}
+
+/// One bibliography source stored on a Writer document.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CitationEntry {
+    pub id: String,
+    pub key: String,
+    pub kind: String,
+    pub authors: String,
+    pub title: String,
+    pub year: String,
+    pub venue: String,
+    pub url: String,
 }
 
 /// One UDF element the importer did not model, kept verbatim (name plus raw
@@ -854,6 +874,8 @@ impl Default for TextDocument {
             show_revisions: true,
             watermark: None,
             preserved_udf: Vec::new(),
+            citations: Vec::new(),
+            citation_style: String::new(),
         }
     }
 }

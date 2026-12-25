@@ -187,7 +187,15 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // lazy `privacy-lock-card` (1.4 KB), lazy `WriterQrDialog`, PDF QR watermark,
 // and LAN pairing QR UI bring total JS to 637.3 / 640 KB gzip while every
 // per-route cap holds unchanged.
-const TOTAL_BUDGET_KB = 640;
+// Raised to 660 in 11.0.0 (Paket C): lazy `CalcSheetOverlays` (8.6 kB) +
+// `pivot-chart` (bringing `CalcEditor` down to 44.2 / 52 KB), lazy
+// `SolverDialog`, `calc-functions` (+8 functions: 26.7 / 27 KB), lazy
+// `SlideSorterView` (1.8 kB) + HTML5 deck export, lazy `WriterCitationDialog`
+// (2.0 kB), lazy `workbench-workspaces-popover` (1.8 kB), lazy
+// `shortcuts-editor-card`, and AI Packs 2.0 (`custom-ai-pack-dialog` + 2 new
+// packs) bring total JS to 657.7 / 660 KB gzip while `entry` (61.9 / 62 KB)
+// and every per-route cap hold unchanged.
+const TOTAL_BUDGET_KB = 660;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);

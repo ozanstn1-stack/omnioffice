@@ -4,7 +4,6 @@
  * and SVG charts fed from cell ranges.
  */
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
 import { isAndroid } from "../lib/mobile";
 import type { OfficeTab, Workbook } from "../lib/office-store";
 import { useOfficeTabs } from "../lib/office-store";
@@ -95,13 +94,13 @@ import { CalcRibbon } from "./calc/ui/CalcRibbon";
 import { CfDecor } from "./calc/ui/CfDecor";
 import { CalcAnalyticsDialogs, renderCellSparkline } from "./calc/ui/CalcAnalyticsHost";
 import { cellTextStyle } from "./calc/ui/cell-style";
-import { ChartLayer } from "./calc/ui/ChartLayer";
-import { applyChartPatch } from "./calc/chart-drag";
+const CalcSheetOverlays = lazy(() =>
+  import("./calc/ui/CalcSheetOverlays").then((m) => ({ default: m.CalcSheetOverlays })),
+);
 import { FormulaAssistPopup } from "./calc/ui/FormulaAssistPopup";
 import { HeaderMenu, type HeaderMenuItem } from "./calc/ui/HeaderMenu";
 import { isValidDefinedName } from "./calc/defined-name";
 import { applyPivotEdit, type PivotEditDraft } from "./calc/pivot-core";
-import { PivotBox } from "./calc/ui/PivotPanel";
 import { SheetTabs } from "./calc/ui/SheetTabs";
 import { FindReplacePanel } from "./calc/ui/FindReplacePanel";
 import { useFindReplace } from "./calc/ui/useFindReplace";
@@ -113,7 +112,6 @@ import { useFormulaDraft } from "./calc/ui/useFormulaDraft";
 import { usePasteSpecial, type InternalClipboard } from "./calc/ui/usePasteSpecial";
 import { useVisibilityActions, type Axis } from "./calc/ui/useVisibilityActions";
 import { useCellAnnotations } from "./calc/ui/useCellAnnotations";
-import { VisibleNotes } from "./calc/ui/NoteViews";
 import { FormulaBar } from "./calc/ui/FormulaBar";
 import { ColumnHeaders, RowHeaders } from "./calc/ui/GridHeaders";
 import { CellEditor } from "./calc/ui/CellEditor";
@@ -180,6 +178,8 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
   const [validationDialog, setValidationDialog] = useState(false);
   const [goalSeekOpen, setGoalSeekOpen] = useState(false);
   const [whatIfOpen, setWhatIfOpen] = useState(false);
+  const [solverOpen, setSolverOpen] = useState(false);
+  const [showPageBreaks, setShowPageBreaks] = useState(false);
   const [sparklineOpen, setSparklineOpen] = useState(false);
   const [nameDialog, setNameDialog] = useState(false);
   const [printDialog, setPrintDialog] = useState(false);
@@ -1792,6 +1792,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
         activeStyle={activeCell?.style}
         frozen={sheet.freezeRows > 0 || sheet.freezeCols > 0}
         showGridlines={sheet.showGridlines}
+        showPageBreaks={showPageBreaks}
         tablesPanelOpen={tablesPanel}
         traceActive={trace !== null}
         aiConfigured={aiStatus.configured}
@@ -1816,6 +1817,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
           openValidation: () => setValidationDialog(true),
           openGoalSeek: () => setGoalSeekOpen(true),
           openWhatIf: () => setWhatIfOpen(true),
+          openSolver: () => setSolverOpen(true),
           openSparkline: () => setSparklineOpen(true),
           sort: (ascending) => sortByColumn(selection.focus.col, ascending),
           openSort: openSortDialog,
@@ -1834,6 +1836,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
           openPrint: () => setPrintDialog(true),
           toggleFreeze,
           toggleGridlines: () => updateSheet((current) => ({ ...current, showGridlines: !current.showGridlines })),
+          togglePageBreaks: () => setShowPageBreaks((v) => !v),
           hideRows: () => visibility.change("row", "hide"),
           unhideRows: () => visibility.change("row", "unhide"),
           hideColumns: () => visibility.change("col", "hide"),
@@ -2130,113 +2133,36 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
                 display: fillHandlePlace.hidden ? "none" : undefined,
               }}
             />
-            <ChartLayer
-              sheet={sheet}
-              workbook={workbook}
-              rowLayout={rowLayout}
-              zoom={gridZoom}
-              onChange={(id, patch) =>
-                updateSheet((current) => ({ ...current, charts: applyChartPatch(current.charts, id, patch) }))
-              }
-            />
-            <VisibleNotes
-              cells={sheet.cells}
-              place={(row, col) => ({
-                left: columnX(col) + (sheet.colWidths[String(col)] ?? DEFAULT_COL_WIDTH),
-                top: HEADER_HEIGHT + rowLayout.offsetOf(row),
-              })}
-            />
-            {(sheet.pivotTables ?? []).map((pivot) => {
-              const position = parseAddress(pivot.anchor) ?? { row: 0, col: 0 };
-              return (
-                <PivotBox
-                  key={pivot.id}
-                  pivot={pivot}
-                  sheet={sheet}
-                  workbook={workbook}
-                  x={columnX(position.col)}
-                  y={HEADER_HEIGHT + rowLayout.offsetOf(position.row)}
-                  onEdit={() => setPivotEditor(pivot)}
-                  onChangeFilters={(filters) =>
-                    updateSheet((current) => ({
-                      ...current,
-                      pivotTables: (current.pivotTables ?? []).map((candidate) =>
-                        candidate.id === pivot.id ? { ...candidate, filters } : candidate,
-                      ),
-                    }))
-                  }
-                  onRemove={() =>
-                    updateSheet((current) => ({
-                      ...current,
-                      pivotTables: (current.pivotTables ?? []).filter((candidate) => candidate.id !== pivot.id),
-                    }))
-                  }
-                />
-              );
-            })}
-            {listCell ? (
-              <button
-                type="button"
-                className="calc-list-arrow"
-                data-list-arrow=""
-                tabIndex={-1}
-                aria-label={t("calc.listShow")}
-                aria-haspopup="listbox"
-                aria-expanded={list.open}
-                style={{ left: listCell.left + listCell.width, top: listCell.top, height: listCell.height }}
-                // The grid would start a selection or pan gesture and capture
-                // the pointer; the arrow only needs its click.
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => (list.open ? list.close() : list.show())}
-              >
-                <ChevronDown size={13} />
-              </button>
-            ) : null}
-            {listCell && list.open ? (
-              <div
-                ref={listDropdownRef}
-                className="calc-list-popup"
-                role="listbox"
-                tabIndex={-1}
-                aria-label={t("calc.listValues")}
-                aria-activedescendant={`${list.id}-${list.index}`}
-                style={{
-                  left: listCell.left,
-                  top: listCell.above ? listCell.top : listCell.top + listCell.height,
-                  minWidth: listCell.width,
-                  transform: listCell.above ? "translateY(-100%)" : undefined,
+            <Suspense fallback={null}>
+              <CalcSheetOverlays
+                sheet={sheet}
+                workbook={workbook}
+                rowLayout={rowLayout}
+                gridZoom={gridZoom}
+                columnX={columnX}
+                defaultColWidth={DEFAULT_COL_WIDTH}
+                headerHeight={HEADER_HEIGHT}
+                showPageBreaks={showPageBreaks}
+                totalWidthPx={totalWidth}
+                totalHeightPx={rowLayout.total}
+                updateSheet={updateSheet}
+                onEditPivot={(pivot) => setPivotEditor(pivot)}
+                onCreatePivotChart={(pivot) => {
+                  void import("./calc/pivot-chart").then(({ pivotToChartPlacement }) => {
+                    const placement = pivotToChartPlacement(pivot, workbook, sheet, "column");
+                    if (!placement) {
+                      useToasts.getState().push({ kind: "info", title: t("calc.pivotChartEmpty") });
+                      return;
+                    }
+                    updateSheet((current) => ({ ...current, charts: [...current.charts, placement] }));
+                  });
                 }}
-                onPointerDown={(event) => event.stopPropagation()}
-                onKeyDown={list.handleKey}
-                // One click handler for every option; a tap is a click too,
-                // while a touch scroll of the list never produces one.
-                onClick={(event) => {
-                  const option = (event.target as HTMLElement).closest<HTMLElement>("[data-list-index]");
-                  if (option) list.choose(activeListItems[Number(option.dataset.listIndex)]);
-                }}
-                onBlur={(event) => {
-                  // Focus moving to the arrow belongs to the arrow's own toggle.
-                  const next = event.relatedTarget as HTMLElement | null;
-                  if (next?.closest?.("[data-list-arrow]") || event.currentTarget.contains(next)) return;
-                  list.dismiss();
-                }}
-              >
-                {activeListItems.map((item, index) => (
-                  <div
-                    key={item}
-                    id={`${list.id}-${index}`}
-                    role="option"
-                    tabIndex={-1}
-                    data-list-index={index}
-                    aria-selected={index === list.index}
-                    className={`calc-list-option${index === list.index ? " is-active" : ""}`}
-                    onMouseEnter={() => list.highlight(index)}
-                  >
-                    {item}
-                  </div>
-                ))}
-              </div>
-            ) : null}
+                listCell={listCell}
+                listDropdownRef={listDropdownRef}
+                list={list}
+                activeListItems={activeListItems}
+              />
+            </Suspense>
           </div>
         </div>
       </div>
@@ -2299,6 +2225,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
           goalSeekOpen={goalSeekOpen}
           sparklineOpen={sparklineOpen}
           whatIfOpen={whatIfOpen}
+          solverOpen={solverOpen}
           defaultCell={nameBox}
           defaultRange={`${formatAddress(selectionBounds.start.row, selectionBounds.start.col)}:${formatAddress(selectionBounds.end.row, selectionBounds.end.col)}`}
           workbook={workbook}
@@ -2307,6 +2234,7 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
           onCloseGoalSeek={() => setGoalSeekOpen(false)}
           onCloseSparkline={() => setSparklineOpen(false)}
           onCloseWhatIf={() => setWhatIfOpen(false)}
+          onCloseSolver={() => setSolverOpen(false)}
           onWriteWhatIf={(anchorCell, table) => {
             const pos = parseAddress(anchorCell);
             if (!pos) return;
@@ -2316,6 +2244,16 @@ export function CalcEditor({ tab }: { tab: CalcTab }) {
           onApplyValue={(addr, val) => {
             const pos = parseAddress(addr);
             if (pos) update((wb) => applyCellEdit(wb, sheetIndex, pos.row, pos.col, String(val)));
+          }}
+          onApplyValues={(values) => {
+            update((wb) => {
+              let next = wb;
+              for (const [addr, val] of Object.entries(values)) {
+                const pos = parseAddress(addr);
+                if (pos) next = applyCellEdit(next, sheetIndex, pos.row, pos.col, String(val));
+              }
+              return next;
+            });
           }}
           onAddSparkline={(sp) =>
             updateSheet((c) => ({

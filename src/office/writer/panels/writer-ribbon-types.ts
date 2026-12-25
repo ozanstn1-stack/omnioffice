@@ -53,6 +53,7 @@ export interface WriterRibbonActions {
   insertFootnote: (endnote: boolean) => void;
   insertField: (kind: "page" | "pages" | "date") => void;
   openCrossReference: () => void;
+  openCitations?: () => void;
   insertToc: () => void;
   updateToc: () => void;
   compareWithFile: () => void;

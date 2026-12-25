@@ -67,6 +67,13 @@ interface WorkbenchState {
   resetSplitRatio: () => void;
   toggleRailExpanded: () => void;
   setRailExpanded: (expanded: boolean) => void;
+  applyWorkspaceSnapshot: (snapshot: {
+    tabs: Array<Omit<WorkbenchTab, "id">>;
+    activeIndex: number;
+    splitScreen: ScreenId | null;
+    splitFiles: string[];
+    splitRatio?: number;
+  }) => WorkbenchTab;
   reset: () => void;
 }
 
@@ -257,6 +264,28 @@ export const useWorkbench = create<WorkbenchState>((set, get) => ({
   setRailExpanded: (railExpanded) => {
     writePrefs({ railExpanded });
     set({ railExpanded });
+  },
+
+  applyWorkspaceSnapshot: (snapshot) => {
+    const rest = snapshot.tabs.slice(0, MAX_WORKBENCH_TABS - 1).map((tab) => ({
+      id: makeTabId(tab.screen),
+      screen: tab.screen,
+      files: [...tab.files],
+      title: tab.title ?? tabTitleFromFiles(tab.files),
+      pinned: tab.pinned,
+    }));
+    const tabs: WorkbenchTab[] = [INITIAL_TABS[0]!, ...rest];
+    const active = rest[snapshot.activeIndex] ?? rest[0] ?? INITIAL_TABS[0]!;
+    const splitRatio = snapshot.splitRatio !== undefined ? clampRatio(snapshot.splitRatio) : get().splitRatio;
+    writePrefs({ splitRatio });
+    set({
+      tabs,
+      activeTabId: active.id,
+      splitScreen: snapshot.splitScreen,
+      splitFiles: [...snapshot.splitFiles],
+      splitRatio,
+    });
+    return active;
   },
 
   reset: () => {

@@ -20,6 +20,7 @@ import {
   type Settings,
 } from "./types";
 import { paintAccent } from "./accent";
+import { setKeybindingOverrides } from "./commands";
 import { applyDensity } from "./workbench-store";
 import { rememberRecentNames as withNames } from "./file-token-names";
 
@@ -58,6 +59,7 @@ export const useSettings = create<SettingsState>((set, get) => ({
       set({ settings, engine, languages, loaded: true });
       applyTheme(settings.theme);
       applyDensity(settings.uiDensity);
+      setKeybindingOverrides(settings.shortcutOverrides);
       void import("./api").then(({ logFrontend }) => logFrontend("info", `engines: ${JSON.stringify(engine)}`));
     } catch {
       set({ loaded: true });
@@ -68,6 +70,7 @@ export const useSettings = create<SettingsState>((set, get) => ({
     set({ settings: next });
     if (patch.theme || patch.accent) applyTheme(next.theme);
     if (patch.uiDensity) applyDensity(next.uiDensity);
+    if (patch.shortcutOverrides !== undefined) setKeybindingOverrides(next.shortcutOverrides);
     await saveSettings(next).catch(() => undefined);
   },
 }));

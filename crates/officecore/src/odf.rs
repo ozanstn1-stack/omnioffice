@@ -23,7 +23,8 @@ const NS: &str = concat!(
     "xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" ",
     "xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" ",
     "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ",
-    "xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\""
+    "xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\" ",
+    "xmlns:math=\"http://www.w3.org/1998/Math/MathML\""
 );
 mod sheets_filter;
 mod sheets_read;

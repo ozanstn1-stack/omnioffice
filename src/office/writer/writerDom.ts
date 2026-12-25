@@ -6,8 +6,9 @@
  * directions in one module makes the round trip testable, which matters because
  * a lossy round trip silently drops formatting on save.
  */
-import type { Block, ParaProps, Run } from "../../lib/office-types";
+import type { Block, CitationEntry, CitationStyle, ParaProps, Run } from "../../lib/office-types";
 import { defaultParaProps } from "../../lib/office-types";
+import { formatInTextCitation } from "./citations";
 import { emptyRun, normalizeParagraphRuns } from "./runs";
 import { hyphenBreakOffsets } from "./hyphen-tr";
 
@@ -102,6 +103,8 @@ export interface DocumentFieldContext {
   pages?: number;
   title?: string;
   author?: string;
+  citations?: CitationEntry[];
+  citationStyle?: CitationStyle;
   /** Injectable clock so tests are deterministic. */
   now?: Date;
 }
@@ -122,6 +125,12 @@ export function fieldValuesFor(context: DocumentFieldContext = {}): Record<strin
   if (context.pages && context.pages > 0) values["pages:"] = String(context.pages);
   if (context.title) values["title:"] = context.title;
   if (context.author) values["author:"] = context.author;
+  if (context.citations?.length) {
+    const style = context.citationStyle ?? "apa";
+    context.citations.forEach((entry, index) => {
+      values[`citation:${entry.key}`] = formatInTextCitation(entry, index + 1, style);
+    });
+  }
   return values;
 }
 

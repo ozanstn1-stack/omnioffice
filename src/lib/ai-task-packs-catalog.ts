@@ -349,6 +349,60 @@ export const TASK_PACKS: TaskPack[] = [
     ],
     extra: verifyCourtPetition,
   },
+  {
+    id: "akademik-hakem",
+    titleKey: "aiPacks.pack.akademik.title",
+    descriptionKey: "aiPacks.pack.akademik.description",
+    prompt:
+      "Sen akademik bir hakemsin. Verilen makale veya bildiri metnini değerlendir: kısa özet, " +
+      "1-10 arası metodoloji puanı (methodologyScore), öneri kararı (decision: accept, minor, major, reject), " +
+      "güçlü yönler (strengths) ve zayıf yönler (weaknesses) listesini çıkar. Metinde olmayan bulgu uydurma.",
+    fields: [
+      { name: "summary", type: "string" },
+      { name: "methodologyScore", type: "number" },
+      { name: "decision", type: "string", values: ["accept", "minor", "major", "reject"] },
+      { name: "strengths", type: "array", itemType: "string" },
+      { name: "weaknesses", type: "array", itemType: "string" },
+    ],
+    extra: (value) => {
+      const issues: VerificationIssue[] = [];
+      const score = value.methodologyScore;
+      if (typeof score === "number" && (score < 1 || score > 10)) {
+        issues.push({ code: "range", field: "methodologyScore", params: { min: 1, max: 10 } });
+      }
+      return issues;
+    },
+  },
+  {
+    id: "toplanti-karar",
+    titleKey: "aiPacks.pack.toplanti.title",
+    descriptionKey: "aiPacks.pack.toplanti.description",
+    prompt:
+      "Sen toplantı tutanağı analiz eden bir asistansın. Verilen metinden kısa özet (summary), " +
+      "alınan kararlar (decisions) ve aksiyon maddelerini (actionItems: owner, task, dueDate YYYY-AA-GG) çıkar. " +
+      "Metinde geçmeyen tarih veya sorumlu uydurma.",
+    fields: [
+      { name: "summary", type: "string" },
+      { name: "decisions", type: "array", itemType: "string" },
+      {
+        name: "actionItems",
+        type: "array",
+        items: itemFields([
+          { name: "owner", type: "string" },
+          { name: "task", type: "string" },
+          { name: "dueDate", type: "string", optional: true },
+        ]),
+      },
+    ],
+    extra: (value) => {
+      const decisions = Array.isArray(value.decisions) ? value.decisions : [];
+      const items = Array.isArray(value.actionItems) ? value.actionItems : [];
+      if (decisions.length === 0 && items.length === 0) {
+        return [{ code: "tooFew", field: "decisions", params: { min: 1 } }];
+      }
+      return [];
+    },
+  },
 ];
 
 export function getTaskPack(id: TaskPack["id"]): TaskPack {

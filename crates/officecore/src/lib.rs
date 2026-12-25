@@ -19,6 +19,7 @@
 //! * `pdfcanvas` - vector PDF output with embedded OFL fonts
 
 pub mod address;
+pub mod citations;
 pub mod cleaner;
 pub mod compat;
 mod compat_writer;
@@ -47,6 +48,8 @@ mod layout_writer_chart;
 mod layout_writer_wrap;
 pub mod legacy;
 pub mod mailmerge;
+pub mod math_xml;
+mod math_xml_read;
 pub mod model;
 mod model_defaults;
 pub mod odf;

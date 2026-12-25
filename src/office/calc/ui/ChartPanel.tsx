@@ -45,11 +45,14 @@ export function ChartBox({
   const [legendHeight, setLegendHeight] = useState(LEGEND_HEIGHT);
   const values = useMemo(() => computeSheetValues(workbook, sheet), [workbook, sheet]);
   const data = chart.chart;
-  const categoryCells = addressesInRange(data.categories, 5000).map((address) => values.get(address) ?? "");
-  const categories = categoryCells.map(String);
-  const series: Series[] = data.series.map((entry) => ({
+  const categories = data.categories.trim()
+    ? addressesInRange(data.categories, 5000).map((address) => String(values.get(address) ?? ""))
+    : (data.categoriesCache ?? []);
+  const series: Series[] = data.series.map((entry, idx) => ({
     name: entry.name,
-    values: addressesInRange(entry.range, 5000).map((address) => Number(values.get(address) ?? 0)),
+    values: entry.range.trim()
+      ? addressesInRange(entry.range, 5000).map((address) => Number(values.get(address) ?? 0))
+      : (data.seriesValuesCache?.[idx] ?? []),
     color: entry.color,
   }));
   const width = chart.widthPx;
@@ -88,7 +91,7 @@ export function ChartBox({
         data-chart-kind={data.kind}
       >
         {data.kind === "scatter" ? (
-          <ScatterPlot chart={data} plot={plot} categories={categoryCells} series={series} />
+          <ScatterPlot chart={data} plot={plot} categories={categories} series={series} />
         ) : ring ? (
           <RingPlot chart={data} width={width} height={svgHeight} series={series} />
         ) : (

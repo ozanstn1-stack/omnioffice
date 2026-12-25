@@ -277,7 +277,7 @@ like the current ones.
   "özetle sözleşme maddesi", "çıkar KDV özeti" and "tebligattan süre çıkar" -
   each with a Turkish instruction, the expected JSON shape and a deterministic
   prompt that asks for JSON only.
-  `test:src/lib/ai-task-packs.test.ts#ships the seven Turkish packs (C7 + D5) with unique ids`
+  `test:src/lib/ai-task-packs.test.ts#ships the nine Turkish packs (C7 + D5 + v11.0) with unique ids`
   `test:src/lib/ai-task-packs.test.ts#asks for JSON only and shows the expected shape`
   `test:src/lib/ai-task-packs.test.ts#includes the pack's own instruction and is deterministic`
 - **Structured answer verification (C7, #518):** the JSON is extracted from
@@ -1572,7 +1572,7 @@ with a regression test that failed before the fix:
   the `Dependency audit` CI gate is green again. `(no test: the gate itself is the check — the Dependency audit job fails on any new advisory)`
 - **UTF-8 panic safety** (issue #183): `truncate_at_char_boundary` in the plugin
   PDF reader `test:src-tauri/src/plugin.rs#truncating_to_the_byte_limit_never_splits_a_character`;
-  `chunk_snippet` folds 1:1 (`fold_char`) `test:src-tauri/src/vault.rs#chunk_snippet_survives_turkish_case_folding`;
+  `chunk_snippet` folds 1:1 (`fold_char`) `test:src-tauri/src/vault_tests_import.rs#chunk_snippet_survives_turkish_case_folding`;
   `VectorStore::load` rejects a short `embeddings.bin` and `set/retain/search`
   skip missing vectors `test:src-tauri/src/vault_index.rs#a_truncated_embeddings_file_is_rejected_not_panicked_on`.
 - **`.eml` nesting** (issue #185): `parse_eml_with_depth` carries the depth

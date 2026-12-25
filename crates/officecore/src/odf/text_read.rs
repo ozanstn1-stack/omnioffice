@@ -484,10 +484,41 @@ pub(super) fn read_blocks(
                     runs.push(Run { text: child.text.clone(), ..Default::default() });
                 }
                 let mut media_blocks = Vec::new();
+                let mut equation_seen = false;
                 for inner in &child.children {
+                    if inner.local_name() == "math" {
+                        let latex = crate::math_xml::mathml_to_latex(inner);
+                        if !latex.trim().is_empty() {
+                            media_blocks.push(Block::Equation { latex, display: true, label: String::new() });
+                            equation_seen = true;
+                            continue;
+                        }
+                    }
                     if matches!(inner.local_name(), "frame" | "image") {
                         if frame_run_through(inner, styles) {
                             continue;
+                        }
+                        if let Some(obj) = inner.child("object") {
+                            if let Some(href) = obj.attr_any_ns("href") {
+                                let part =
+                                    format!("{}/content.xml", href.trim_start_matches("./").trim_end_matches('/'));
+                                if let Ok(xml) = reader.read_text(&part) {
+                                    if let Ok(obj_root) = parse_xml(&xml) {
+                                        if obj_root.local_name() == "math" {
+                                            let latex = crate::math_xml::mathml_to_latex(&obj_root);
+                                            if !latex.trim().is_empty() {
+                                                media_blocks.push(Block::Equation {
+                                                    latex,
+                                                    display: true,
+                                                    label: String::new(),
+                                                });
+                                                equation_seen = true;
+                                                continue;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         if let Some(chart) = read_odt_chart_block(
                             inner,
@@ -506,6 +537,18 @@ pub(super) fn read_blocks(
                         }
                     }
                     node_text_runs(inner, &mut runs, notes, styles);
+                }
+                if equation_seen {
+                    let combined: String = runs.iter().map(|r| r.text.as_str()).collect();
+                    let trimmed = combined.trim();
+                    if let Some(inner_lbl) = trimmed.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+                        if let Some(Block::Equation { label, .. }) =
+                            media_blocks.iter_mut().rev().find(|b| matches!(b, Block::Equation { .. }))
+                        {
+                            *label = inner_lbl.trim().to_string();
+                        }
+                        runs.clear();
+                    }
                 }
                 notes.anchor_paragraph(&mut runs);
                 if child.local_name() == "h" {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  AlignJustify,
   BookOpen,
   Combine,
   Download,
@@ -13,6 +14,7 @@ import {
   Moon,
   Puzzle,
   Scissors,
+  ShieldCheck,
   Stamp,
   Sun,
   Wand2,
@@ -28,6 +30,8 @@ import { PageOpsScreen } from "./screens/PageOps";
 import { CompressScreen } from "./screens/Compress";
 import { WatermarkScreen } from "./screens/Watermark";
 import { NumberingScreen } from "./screens/Numbering";
+import { HeaderFooterScreen } from "./screens/HeaderFooter";
+import { SanitizeScreen } from "./screens/Sanitize";
 import { MetadataScreen } from "./screens/Metadata";
 import { ConvertScreen } from "./screens/Convert";
 
@@ -185,6 +189,8 @@ export default function App() {
       pageops: <PageOpsScreen />,
       watermark: <WatermarkScreen />,
       numbering: <NumberingScreen />,
+      headerfooter: <HeaderFooterScreen />,
+      sanitize: <SanitizeScreen />,
       metadata: <MetadataScreen />,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -208,6 +214,8 @@ export default function App() {
         { id: "compress", label: "Compress", icon: <Minimize2 size={16} /> },
         { id: "watermark", label: "Watermark", icon: <Stamp size={16} /> },
         { id: "numbering", label: "Page Numbers", icon: <Hash size={16} /> },
+        { id: "headerfooter", label: "Headers & Bates", icon: <AlignJustify size={16} /> },
+        { id: "sanitize", label: "Sanitize", icon: <ShieldCheck size={16} /> },
         { id: "metadata", label: "Metadata", icon: <Files size={16} /> },
       ],
     },

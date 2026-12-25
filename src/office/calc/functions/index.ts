@@ -21,6 +21,7 @@ import "./statistics";
 import "./text";
 import "./regex";
 import "./turkish";
+import "./v11";
 
 let loaded = false;
 
