@@ -292,6 +292,9 @@ export function WriterInsertTab({
         <ToolButton label={t("writer.fieldPages")} onClick={() => actions.insertField("pages")} />
         <ToolButton label={t("writer.fieldDate")} onClick={() => actions.insertField("date")} />
         <ToolButton label={t("writer.crossReference")} onClick={actions.openCrossReference} />
+        {actions.openCitations ? (
+          <ToolButton icon={<FileText size={16} />} label={t("writer.citations")} onClick={actions.openCitations} />
+        ) : null}
       </RibbonGroup>
       <RibbonGroup label={t("writer.tableOfContents")}>
         <ToolButton icon={<TocIcon size={16} />} label={t("writer.insertToc")} onClick={actions.insertToc} />

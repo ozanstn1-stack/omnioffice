@@ -6,6 +6,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [11.0.0] - 2026-12-25
+
+### Added
+
+- **Writer 11.0 (OMML/MathML Equations & Citations):** adds pure-Rust LaTeX ↔ OOXML `<m:oMathPara>` / ODF `<math:math>` round-trip conversion (`crates/officecore/src/{math_xml,math_xml_read}.rs`) wired into DOCX/ODT readers and writers (including body-level `m:oMathPara` and `draw:object` sub-document formulas), plus APA/IEEE/MLA Citations & Bibliography management (`citations.rs`, `src/office/writer/citations.ts`, lazy `WriterCitationDialog.tsx`, live `citation:` field resolution, and BibTeX export).
+- **Calc 11.0:** adds deterministic box-bounded multi-variable Solver (`solver.ts`, lazy `SolverDialog.tsx` in `CalcDialogsBundle`), Pivot → Chart (`pivot-chart.ts`, `PivotPanel.tsx`, cached series fallback in `ChartPanel.tsx`), Page Break Preview overlay (`page-breaks.ts`), and 8 new Excel/ODF functions (`VALUETOTEXT`, `BASE`, `DECIMAL`, `BITAND`, `BITOR`, `BITXOR`, `PDURATION`, `RRI` — `293 -> 301` functions total).
+- **Impress 11.0:** extracts lazy `SlideSorterView.tsx` with zoom slider, move/duplicate/hide/delete quick actions, and notes indicators, plus offline standalone HTML5 interactive deck export (`html-deck.ts`, keyboard/touch nav, zero external URLs, XSS-escaped JSON).
+- **Workbench Workspaces & Customizable Shortcuts:** adds named tab+split workspace presets with `localStorage` persistence and JSON import/export (`workbench-workspaces.ts`, lazy `WorkspacesPopover` in `WorkbenchTopBar`) plus command keybinding overrides with conflict detection and chord recorder (`commands.ts`, `Settings.tsx` lazy `ShortcutsEditorCard.tsx`).
+- **AI Packs 2.0:** adds 2 new built-in Turkish task packs (`akademik-hakem`, `toplanti-karar`, `7 -> 9` total with eval cases) plus user-authored custom JSON-verified prompt packs with CRUD and JSON import/export (`custom-ai-packs.ts`, lazy `CustomAiPackDialog.tsx`, `CustomAiPacksSection.tsx`).
+- **Chrome Extension 2.0 (`v2.0.0`):** adds offline PDF Sanitize (`metadata`, XMP, `OpenAction`/`AA`/`JavaScript`, annotations, AcroForm flatten) and Headers/Footers/Bates numbering (`pdf-v2.ts`, `Sanitize.tsx`, `HeaderFooter.tsx`) with zero new dependencies and unchanged MV3 local-first permissions.
+
+### Changed
+
+- **Oversized File Splits & Line-Budget Ratchet:** splits `src-tauri/src/vault.rs` (`3369 -> 2145` lines) into `vault_extract.rs`, `vault_extract_path.rs`, and 3 test modules; extracts `WriterDialogsHost.tsx` from `WriterEditor.tsx`, `CalcSheetOverlays.tsx` (lazy-loaded) from `CalcEditor.tsx`, `SlideSorterView.tsx` + `slide-ops.ts` from `ImpressEditor.tsx`, and `CustomAiPacksSection.tsx` from `AiPacks.tsx`.
+- **Bundle Budget (`11.0.0`):** raised `TOTAL_BUDGET_KB` from `640` to `660 KB` gzip (`total` measured `657.7 KB`) for the lazy `CalcSheetOverlays`, `SolverDialog`, `SlideSorterView`, `WriterCitationDialog`, `workbench-workspaces-popover`, `shortcuts-editor-card`, AI Packs 2.0, and 8 new Calc functions, while `CalcEditor` dropped to `44.2 / 52 KB`, `entry` stayed at `61.9 / 62 KB`, and every per-route cap held unchanged.
+- **Zero New Dependencies (`11.0.0`):** no new Rust, Gradle, or Chrome-extension npm dependencies added.
+
 ## [10.2.0] - 2026-12-25
 
 ### Added

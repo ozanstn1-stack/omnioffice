@@ -71,6 +71,7 @@ export interface CalcRibbonActions {
   openSparkline?: () => void;
   openGoalSeek?: () => void;
   openWhatIf?: () => void;
+  openSolver?: () => void;
   insertLink: () => void;
   insertNote: () => void;
   openPivot: () => void;
@@ -97,6 +98,7 @@ export interface CalcRibbonActions {
   openPrint: () => void;
   toggleFreeze: () => void;
   toggleGridlines: () => void;
+  togglePageBreaks?: () => void;
   hideRows: () => void;
   unhideRows: () => void;
   hideColumns: () => void;
@@ -116,6 +118,7 @@ export interface CalcRibbonProps {
   activeStyle: CellStyle | undefined;
   frozen: boolean;
   showGridlines: boolean;
+  showPageBreaks?: boolean;
   tablesPanelOpen: boolean;
   traceActive: boolean;
   aiConfigured: boolean;
@@ -132,6 +135,7 @@ export function CalcRibbon({
   activeStyle,
   frozen,
   showGridlines,
+  showPageBreaks = false,
   tablesPanelOpen,
   traceActive,
   aiConfigured,
@@ -362,6 +366,9 @@ export function CalcRibbon({
             {actions.openWhatIf ? (
               <ToolButton icon={<GitBranch size={16} />} label={t("calc.whatIf.button")} onClick={actions.openWhatIf} />
             ) : null}
+            {actions.openSolver ? (
+              <ToolButton icon={<Sigma size={16} />} label={t("calc.solver.button")} onClick={actions.openSolver} />
+            ) : null}
             <ToolButton
               icon={<CopyX size={16} />}
               label={t("calc.removeDuplicates")}
@@ -412,6 +419,13 @@ export function CalcRibbon({
               label={showGridlines ? t("calc.hideGridlines") : t("calc.showGridlines")}
               onClick={actions.toggleGridlines}
             />
+            {actions.togglePageBreaks ? (
+              <ToolButton
+                label={t("calc.pageBreaks")}
+                onClick={actions.togglePageBreaks}
+                active={showPageBreaks}
+              />
+            ) : null}
           </RibbonGroup>
           <RibbonGroup label={t("calc.showHide")}>
             <ToolButton icon={<EyeOff size={16} />} label={t("calc.hideRows")} onClick={actions.hideRows} />

@@ -9,6 +9,8 @@ export type ScreenId =
   | "pageops"
   | "watermark"
   | "numbering"
+  | "headerfooter"
+  | "sanitize"
   | "metadata";
 
 export interface NavEntry {
@@ -28,6 +30,8 @@ export const NAV: NavEntry[] = [
   { id: "compress", label: "Compress", icon: "minimize", group: "PDF tools" },
   { id: "watermark", label: "Watermark", icon: "stamp", group: "PDF tools" },
   { id: "numbering", label: "Page Numbers", icon: "hash", group: "PDF tools" },
+  { id: "headerfooter", label: "Headers & Bates", icon: "align", group: "PDF tools" },
+  { id: "sanitize", label: "Sanitize", icon: "shield", group: "PDF tools" },
   { id: "metadata", label: "Metadata", icon: "files", group: "PDF tools" },
   { id: "convert", label: "Convert", icon: "images", group: "Convert" },
 ];

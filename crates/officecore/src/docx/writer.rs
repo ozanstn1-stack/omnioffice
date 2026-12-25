@@ -12,7 +12,8 @@ const NS_DECL: &str = concat!(
     "xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" ",
     "xmlns:v=\"urn:schemas-microsoft-com:vml\" ",
     "xmlns:o=\"urn:schemas-microsoft-com:office:office\" ",
-    "xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\""
+    "xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" ",
+    "xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\""
 );
 
 fn twips(points: f64) -> i64 {
@@ -770,12 +771,15 @@ fn write_block(state: &mut DocxState, writer: &mut XmlWriter, block: &Block, dep
             );
         }
         Block::Equation { latex, label, .. } => {
-            let rendered = crate::latex_math::latex_to_unicode(latex);
-            let text = if label.trim().is_empty() { rendered } else { format!("{rendered} ({})", label.trim()) };
-            let props =
-                ParaProps { align: "center".into(), space_before_pt: 6.0, space_after_pt: 6.0, ..Default::default() };
-            let run = Run { text, italic: true, ..Default::default() };
-            write_paragraph(state, writer, &props, &[run], None);
+            let omml = crate::math_xml::latex_to_omml(latex);
+            let label_run = if label.trim().is_empty() {
+                String::new()
+            } else {
+                format!("<w:r><w:t xml:space=\"preserve\"> ({})</w:t></w:r>", crate::xml::escape_text(label.trim()))
+            };
+            writer.raw(&format!(
+                "<w:p><w:pPr><w:jc w:val=\"center\"/><w:spacing w:before=\"120\" w:after=\"120\"/></w:pPr>{omml}{label_run}</w:p>"
+            ));
         }
         Block::PageBreak => {
             writer.raw("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>");

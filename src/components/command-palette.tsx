@@ -10,6 +10,7 @@ import type { VaultSearchHit, VaultSearchRequest_Deserialize } from "../lib/gene
 import { call } from "../lib/typed-call";
 import { Command as CommandIcon, FileText, Search } from "lucide-react";
 import {
+  commandKeybinding,
   isCommandEnabled,
   runCommand,
   searchCommands,
@@ -128,7 +129,7 @@ function CommandPaletteBody({
                 ) : null}
               </span>
               <span className="spacer" />
-              {command.keybinding ? <kbd>{command.keybinding}</kbd> : null}
+              {commandKeybinding(command.id) ? <kbd>{commandKeybinding(command.id)}</kbd> : null}
               <span className="muted small">{t(`palette.category.${command.category}`)}</span>
             </button>
           ))}

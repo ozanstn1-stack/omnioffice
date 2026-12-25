@@ -156,6 +156,66 @@ export const EVAL_CASES: Record<TaskPackId, EvalCase[]> = {
     { id: "unknown-court", answer: goodCourt.replace('"asliye-hukuk"', '"bölge-adliyesi"'), ok: false },
     { id: "no-evidence", answer: goodCourt.replace(/"evidence":\[[^\]]*\]/, '"evidence":[]'), ok: false },
   ],
+  "akademik-hakem": [
+    {
+      id: "golden",
+      answer: JSON.stringify({
+        summary: "Deneysel çalışma güçlü, örneklem dar.",
+        methodologyScore: 8,
+        decision: "minor",
+        strengths: ["Tekrarlanabilir deney düzeni"],
+        weaknesses: ["Küçük veri seti"],
+      }),
+      ok: true,
+    },
+    {
+      id: "bad-score",
+      answer: JSON.stringify({
+        summary: "Özet",
+        methodologyScore: 15,
+        decision: "accept",
+        strengths: ["İyi"],
+        weaknesses: [],
+      }),
+      ok: false,
+    },
+    {
+      id: "bad-decision",
+      answer: JSON.stringify({
+        summary: "Deneysel çalışma özeti.",
+        methodologyScore: 7,
+        decision: "pending",
+        strengths: ["Tekrarlanabilir"],
+        weaknesses: ["Dar kapsam"],
+      }),
+      ok: false,
+    },
+  ],
+  "toplanti-karar": [
+    {
+      id: "golden",
+      answer: JSON.stringify({
+        summary: "Q1 planlama toplantısı tamamlandı.",
+        decisions: ["Bütçe onaylandı"],
+        actionItems: [{ owner: "Ayşe", task: "Teklif gönder", dueDate: "2026-12-30" }],
+      }),
+      ok: true,
+    },
+    {
+      id: "empty-both",
+      answer: JSON.stringify({ summary: "Kısa özet", decisions: [], actionItems: [] }),
+      ok: false,
+    },
+    {
+      id: "missing-summary",
+      answer: JSON.stringify({
+        summary: "",
+        decisions: ["Karar alındı"],
+        actionItems: [{ owner: "Ali", task: "Rapor hazırla", dueDate: "2026-12-28" }],
+      }),
+      ok: false,
+    },
+  ],
 };
 
 /** Scores one pack's cases with the verifier the screen uses. */

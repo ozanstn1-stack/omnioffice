@@ -663,8 +663,12 @@ pub(super) fn write_blocks(
                 );
             }
             Block::Equation { latex, label, .. } => {
-                let rendered = crate::latex_math::latex_to_unicode(latex);
-                let text = if label.trim().is_empty() { rendered } else { format!("{rendered} ({})", label.trim()) };
+                let mathml = crate::math_xml::latex_to_mathml(latex);
+                let label_xml = if label.trim().is_empty() {
+                    String::new()
+                } else {
+                    format!("<text:span> ({})</text:span>", crate::xml::escape_text(label.trim()))
+                };
                 let props = ParaProps {
                     align: "center".into(),
                     space_before_pt: 6.0,
@@ -672,7 +676,7 @@ pub(super) fn write_blocks(
                     ..Default::default()
                 };
                 let name = styles.paragraph(paragraph_style_xml(&props, false));
-                writer.raw(&format!("<text:p text:style-name=\"{name}\">{}</text:p>", crate::xml::escape_text(&text)));
+                writer.raw(&format!("<text:p text:style-name=\"{name}\">{mathml}{label_xml}</text:p>"));
             }
             Block::PageBreak => {
                 let props = ParaProps { page_break_before: true, ..Default::default() };

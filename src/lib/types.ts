@@ -361,6 +361,8 @@ export interface Settings {
    * attachments, scripts, metadata and signatures (`lib/presend.ts`).
    */
   presendCheck: boolean;
+  /** User-customized command keybindings keyed by command id. */
+  shortcutOverrides?: Record<string, string>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -394,6 +396,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ownTaxId: "",
   onlineRevocationCheck: false,
   presendCheck: true,
+  shortcutOverrides: {},
 };
 
 export interface TextMatch {

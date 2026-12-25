@@ -1,0 +1,5 @@
+OmniOffice 11.0.0:
+- Writer: yerel OOXML OMML ve ODF MathML denklem gidiş-dönüşü + APA/IEEE/MLA Atıf ve Kaynakça (BibTeX dışa aktarım).
+- Calc: çok değişkenli Çözücü, Özet Tablodan Grafik, Sayfa Sonu Önizleme ve 8 yeni işlev (toplam 301).
+- Impress: Slayt Sıralayıcı 2.0 hızlı eylemleri + çevrimdışı tek dosya HTML5 sunum çıktısı.
+- Çalışma Alanları, özelleştirilebilir kısayollar, YZ Paketleri 2.0 (2 yeni + özel JSON paketleri) ve Chrome Eklentisi 2.0.

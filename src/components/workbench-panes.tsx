@@ -1,10 +1,11 @@
-import React, { useRef, useState, type ReactNode } from "react";
+import React, { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
   ArrowUpLeft,
   Columns2,
+  LayoutGrid,
   ListX,
   Pin,
   Plus,
@@ -23,6 +24,10 @@ import { useT } from "../lib/i18n";
 import { routeEnabled, routeFor } from "../lib/routes";
 import { HOME_TAB_ID, useWorkbench, type WorkbenchTab } from "../lib/workbench-store";
 import type { Navigate, ScreenId } from "../lib/nav";
+
+const WorkspacesPopover = lazy(() =>
+  import("./workbench-workspaces-popover").then((m) => ({ default: m.WorkspacesPopover })),
+);
 
 const QUICK_SHORTCUT = "Ctrl K";
 
@@ -57,6 +62,7 @@ export function WorkbenchTopBar({
   const [dragSourceId, setDragSourceId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [menuState, setMenuState] = useState<{ tabId: string; x: number; y: number } | null>(null);
+  const [workspacesOpen, setWorkspacesOpen] = useState(false);
   const splitActive = splitScreen !== null && routeEnabled(splitScreen);
   const activeTab = tabs.find((tab) => tab.id === activeTabId);
   const menuTab = menuState ? (tabs.find((tab) => tab.id === menuState.tabId) ?? null) : null;
@@ -187,7 +193,21 @@ export function WorkbenchTopBar({
             openSplit(split, []);
           }}
         />
+        <IconButton
+          label={t("workbench.workspaces")}
+          onClick={() => setWorkspacesOpen((open) => !open)}
+        >
+          <LayoutGrid size={15} />
+        </IconButton>
       </div>
+      {workspacesOpen ? (
+        <Suspense fallback={null}>
+          <WorkspacesPopover
+            onApply={(tab) => onActivateTab(tab)}
+            onClose={() => setWorkspacesOpen(false)}
+          />
+        </Suspense>
+      ) : null}
 
       {menuTab ? (
         <WorkbenchTabMenu

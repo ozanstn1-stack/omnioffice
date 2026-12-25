@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import {
+  AlignJustify,
   BookOpen,
   Combine,
   Files,
@@ -9,6 +10,7 @@ import {
   Lock,
   Minimize2,
   Scissors,
+  ShieldCheck,
   Stamp,
   Wand2,
 } from "lucide-react";
@@ -28,6 +30,8 @@ const CARDS: { id: ScreenId; title: string; description: string; icon: React.Rea
   { id: "pageops", title: "Page tools", description: "Extract, delete and rotate pages quickly.", icon: <Wand2 size={20} /> },
   { id: "watermark", title: "Watermark", description: "Text stamps with position and opacity.", icon: <Stamp size={20} /> },
   { id: "numbering", title: "Page numbers", description: "Four formats, six positions, start value.", icon: <Hash size={20} /> },
+  { id: "headerfooter", title: "Headers & Bates", description: "Stamp {page}, {pages}, and Bates IDs.", icon: <AlignJustify size={20} /> },
+  { id: "sanitize", title: "Sanitize PDF", description: "Strip metadata, XMP, scripts & annotations.", icon: <ShieldCheck size={20} />, accent: true },
   { id: "metadata", title: "Metadata", description: "Edit or clear title, author, keywords.", icon: <Files size={20} /> },
 ];
 

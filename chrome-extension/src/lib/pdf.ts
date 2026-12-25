@@ -621,3 +621,4 @@ export async function compressWithRenderer(
 }
 
 export { PAGE_SIZES };
+export { sanitizePdf, stampHeaderFooter } from "./pdf-v2";

@@ -1,6 +1,6 @@
 /** The live pivot overlay rendered over the sheet at the pivot's anchor. */
 import { useMemo, useState } from "react";
-import { Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { BarChart3, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { useT } from "../../../lib/i18n";
 import type { PivotTable, Sheet, Workbook } from "../../../lib/office-types";
 import { isError } from "../formula";
@@ -14,6 +14,7 @@ export function PivotBox({
   x,
   y,
   onEdit,
+  onCreateChart,
   onRemove,
   onChangeFilters,
 }: {
@@ -23,6 +24,7 @@ export function PivotBox({
   x: number;
   y: number;
   onEdit?: () => void;
+  onCreateChart?: () => void;
   onRemove: () => void;
   onChangeFilters?: (filters: PivotTable["filters"]) => void;
 }) {
@@ -70,6 +72,17 @@ export function PivotBox({
         {onEdit ? (
           <button type="button" className="icon-btn" onClick={onEdit} title={t("calc.pivotEdit")}>
             <Pencil size={12} />
+          </button>
+        ) : null}
+        {onCreateChart ? (
+          <button
+            type="button"
+            className="icon-btn"
+            data-testid="pivot-create-chart"
+            onClick={onCreateChart}
+            title={t("calc.pivotChart")}
+          >
+            <BarChart3 size={12} />
           </button>
         ) : null}
         <button

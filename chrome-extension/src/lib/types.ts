@@ -104,4 +104,27 @@ export interface FontResource {
   sansBold: Uint8Array;
 }
 
+export interface SanitizeOptions {
+  stripMetadata: boolean;
+  stripAnnotations: boolean;
+  flattenForms: boolean;
+  stripScripts: boolean;
+}
+
+export interface HeaderFooterOptions {
+  headerLeft: string;
+  headerCenter: string;
+  headerRight: string;
+  footerLeft: string;
+  footerCenter: string;
+  footerRight: string;
+  batesPrefix: string;
+  batesStart: number;
+  batesDigits: number;
+  fontSize: number;
+  margin: number;
+  color: string;
+  pages: number[];
+}
+
 export type EmbeddedFont = PDFFont;

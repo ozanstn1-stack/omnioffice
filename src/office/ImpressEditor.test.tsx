@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The editor module pulls in the session hook, which touches Tauri at import
@@ -821,7 +821,7 @@ describe("slide sorter", () => {
     useOfficeTabs.setState({ tabs: [], activeId: null });
   });
 
-  it("switches to a grid and reorders slides with a pointer drag", () => {
+  it("switches to a grid and reorders slides with a pointer drag", async () => {
     const deck = newDeck("Sorter");
     const slides = [newSlide(), newSlide(), newSlide()];
     slides.forEach((slide, index) => {
@@ -833,8 +833,8 @@ describe("slide sorter", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     fireEvent.click(screen.getByRole("button", { name: "Slide sorter" }));
+    await waitFor(() => expect(document.querySelectorAll<HTMLElement>(".sorter-item")).toHaveLength(3));
     const items = document.querySelectorAll<HTMLElement>(".sorter-item");
-    expect(items).toHaveLength(3);
 
     fireEvent.pointerDown(items[0], { pointerId: 1, pointerType: "mouse", button: 0, clientX: 10, clientY: 10 });
     fireEvent.pointerEnter(items[2]);

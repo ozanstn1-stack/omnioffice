@@ -10,3 +10,4 @@ export { ValidationDialog } from "./ValidationDialog";
 export { GoalSeekDialog } from "./GoalSeekDialog";
 export { SparklineDialog } from "./SparklineDialog";
 export { WhatIfDialog } from "./WhatIfDialog";
+export { SolverDialog } from "./SolverDialog";
