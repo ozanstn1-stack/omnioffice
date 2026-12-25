@@ -118,6 +118,7 @@ fn sign_options() -> SignOptions {
         contact: "signer@example.com".to_string(),
         appearance: true,
         signer_name: Some("Visible Test Signer".to_string()),
+        include_qr: false,
     }
 }
 
@@ -544,6 +545,28 @@ fn signature_appearance_writes_turkish_with_the_embedded_font() {
     assert!(font_dict.get(b"ToUnicode").is_ok(), "the appearance text stays extractable");
     let content = String::from_utf8_lossy(&stream.decompressed_content().unwrap()).to_string();
     assert!(!content.contains('?'), "no '?' replacement: {content}");
+}
+
+#[test]
+fn signature_appearance_with_qr_embeds_vector_modules_and_verifies() {
+    let identity = ecdsa_identity();
+    let options = SignOptions { include_qr: true, rect: Some([36.0, 36.0, 300.0, 110.0]), ..sign_options() };
+    let signed = sign_with(identity, &[], &options);
+    let report = sign::verify_signatures(&signed);
+    assert_eq!(report.signatures.len(), 1);
+    assert!(report.signatures[0].signature_valid);
+    assert!(report.signatures[0].digest_matches);
+
+    let doc = Document::load_mem(&signed).unwrap();
+    let stream = doc
+        .objects
+        .values()
+        .filter_map(|object| object.as_stream().ok())
+        .find(|stream| stream.dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Form".as_slice()))
+        .expect("appearance stream");
+    let content = String::from_utf8_lossy(&stream.decompressed_content().unwrap()).to_string();
+    let filled_rects = content.matches(" re f\n").count();
+    assert!(filled_rects > 100, "expected vector QR rectangles in appearance stream, got {filled_rects}");
 }
 
 #[test]

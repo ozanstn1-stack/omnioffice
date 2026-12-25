@@ -1,21 +1,44 @@
-import { useState } from "react";
-import { Plus, Save, Trash2 } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
+import { Crosshair, Plus, Save, Trash2 } from "lucide-react";
 import { Badge, Button, Card, Field, TextInput, Toggle } from "../../components/ui";
+import { PageCanvas } from "../../components/pages";
 import { pickSaveToken } from "../../lib/file-tokens";
 import { fileBaseName } from "../../lib/format";
 import { pdfCreateFormFields, type NewFormFieldSpec } from "../../lib/api";
 import { useT } from "../../lib/i18n";
 import { reportError } from "../../lib/store";
+import type { StudioPageGeometry } from "./StudioGeometry";
+
+const FormDesignOverlay = lazy(() => import("./FormDesignOverlay").then((m) => ({ default: m.FormDesignOverlay })));
+
+interface FieldPreset {
+  id: string;
+  name: string;
+  fieldType: "text" | "checkbox" | "signature";
+  w: number;
+  h: number;
+  labelKey: string;
+}
+
+const FIELD_PRESETS: FieldPreset[] = [
+  { id: "fullName", name: "ad_soyad", fieldType: "text", w: 224, h: 24, labelKey: "studio.presetFullName" },
+  { id: "idNo", name: "tc_kimlik", fieldType: "text", w: 160, h: 24, labelKey: "studio.presetIdNo" },
+  { id: "date", name: "tarih", fieldType: "text", w: 120, h: 24, labelKey: "studio.presetDate" },
+  { id: "signature", name: "imza", fieldType: "signature", w: 200, h: 56, labelKey: "studio.presetSignature" },
+  { id: "checkbox", name: "onay", fieldType: "checkbox", w: 16, h: 16, labelKey: "studio.presetCheckbox" },
+];
 
 export function FormBuilderPanel({
   input,
   password,
   shownPage,
+  geometry,
   onFieldsCreated,
 }: {
   input: string;
   password?: string;
   shownPage: number;
+  geometry?: StudioPageGeometry | null;
   onFieldsCreated: (savedPath: string) => void;
 }) {
   const t = useT();
@@ -28,9 +51,26 @@ export function FormBuilderPanel({
   const [y, setY] = useState(680);
   const [width, setWidth] = useState(200);
   const [height, setHeight] = useState(24);
+  const [visualMode, setVisualMode] = useState(false);
+  const [snapToGrid, setSnapToGrid] = useState(true);
   const [queued, setQueued] = useState<NewFormFieldSpec[]>([]);
   const [saving, setSaving] = useState(false);
   const [savedCount, setSavedCount] = useState<number | null>(null);
+
+  const applyPreset = (preset: FieldPreset) => {
+    setName(preset.name);
+    setFieldType(preset.fieldType);
+    setWidth(preset.w);
+    setHeight(preset.h);
+    setSavedCount(null);
+  };
+
+  const applyRect = (next: [number, number, number, number]) => {
+    setX(Math.round(next[0]));
+    setY(Math.round(next[1]));
+    setWidth(Math.max(12, Math.round(next[2] - next[0])));
+    setHeight(Math.max(12, Math.round(next[3] - next[1])));
+  };
 
   const addField = () => {
     const trimmed = name.trim();
@@ -91,6 +131,14 @@ export function FormBuilderPanel({
         {t("studio.formBuilderHint", { page: shownPage })}
       </p>
       <div className="stack" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+          <span className="muted small">{t("studio.formPresetsLabel")}:</span>
+          {FIELD_PRESETS.map((preset) => (
+            <Button key={preset.id} size="sm" variant="ghost" onClick={() => applyPreset(preset)}>
+              {t(preset.labelKey)}
+            </Button>
+          ))}
+        </div>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <Field label={t("studio.formFieldName")}>
             <TextInput className="input-sm" value={name} onChange={(e) => setName(e.target.value)} />
@@ -121,6 +169,43 @@ export function FormBuilderPanel({
             </select>
           </Field>
         </div>
+        {input && geometry ? (
+          <div className="stack" style={{ gap: 6 }}>
+            <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+              <Button
+                size="sm"
+                variant={visualMode ? "primary" : "default"}
+                icon={<Crosshair size={13} />}
+                onClick={() => setVisualMode((v) => !v)}
+              >
+                {visualMode ? t("studio.hideVisualPicker") : t("studio.pickOnPage")}
+              </Button>
+              {visualMode ? (
+                <Toggle checked={snapToGrid} onChange={setSnapToGrid} label={t("studio.snapGrid8pt")} />
+              ) : null}
+            </div>
+            {visualMode ? (
+              <div className="mx-auto" style={{ maxWidth: 460 }}>
+                <PageCanvas
+                  path={input}
+                  page={shownPage}
+                  maxWidth={600}
+                  overlay={
+                    <Suspense fallback={null}>
+                      <FormDesignOverlay
+                        geometry={geometry}
+                        rect={[x, y, x + Math.max(12, width), y + Math.max(12, height)]}
+                        onChange={applyRect}
+                        snapToGrid={snapToGrid}
+                        label={name.trim() || fieldType}
+                      />
+                    </Suspense>
+                  }
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <Field label={t("studio.coordX0")}>
             <TextInput

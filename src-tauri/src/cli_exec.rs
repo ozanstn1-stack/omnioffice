@@ -90,6 +90,53 @@ pub fn execute(command: &CliCommand) -> Result<String, String> {
                 Ok(rendered)
             }
         }
+        CliCommand::VerifyDir { dir, json } => {
+            if !dir.is_dir() {
+                return Err(format!("not a directory: {}", dir.display()));
+            }
+            let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
+                .map_err(|error| format!("read directory {}: {error}", dir.display()))?
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    path.is_file()
+                        && path
+                            .extension()
+                            .and_then(|ext| ext.to_str())
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf") || ext.eq_ignore_ascii_case("udf"))
+                })
+                .collect();
+            files.sort();
+            files.truncate(crate::verify_batch::MAX_BATCH_VERIFY_FILES);
+            let roots = crate::trust_store::load_combined_roots(None);
+            let entries = crate::verify_batch::verify_paths_batch(&files, &roots);
+            let has_failure =
+                entries.iter().any(|entry| matches!(entry.verdict.as_str(), "invalid" | "modified" | "unreadable"));
+            let rendered = if *json {
+                serde_json::to_string_pretty(&entries).map_err(|error| error.to_string())?
+            } else if entries.is_empty() {
+                format!("{}: 0 PDF/UDF file(s)", dir.display())
+            } else {
+                entries
+                    .iter()
+                    .map(|entry| {
+                        format!(
+                            "{}: {} ({}/{})",
+                            entry.file_name,
+                            entry.verdict.to_ascii_uppercase(),
+                            entry.valid_count,
+                            entry.signature_count
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+            if has_failure {
+                Err(rendered)
+            } else {
+                Ok(rendered)
+            }
+        }
         CliCommand::Sanitize { input, output } => {
             let report = pdfcore::sanitize::sanitize_pdf(
                 input,
@@ -320,5 +367,33 @@ mod tests {
         let msg = execute(&CliCommand::Recipe { input: txt, output: recipe_out.clone(), recipe_path }).unwrap();
         assert!(msg.contains("applied recipe"), "{msg}");
         assert!(std::fs::read(&recipe_out).unwrap().starts_with(b"%PDF-"));
+    }
+
+    #[test]
+    fn executes_verify_dir_cli_and_fails_on_tampered_udf() {
+        assert_eq!(
+            parse(&args(&["app", "--cli", "verify", "--dir", "docs", "--json"])).unwrap(),
+            Some(CliCommand::VerifyDir { dir: PathBuf::from("docs"), json: true })
+        );
+        let dir = tempfile::tempdir().unwrap();
+        make_pdf(&dir.path().join("ok.pdf"), 1);
+        let ok_json = execute(&CliCommand::VerifyDir { dir: dir.path().to_path_buf(), json: true }).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&ok_json).unwrap();
+        assert_eq!(parsed.as_array().unwrap().len(), 1);
+        assert_eq!(parsed[0]["verdict"], "unsigned");
+
+        let kp = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+        let cert = rcgen::CertificateParams::new(vec!["signer.example".into()]).unwrap().self_signed(&kp).unwrap();
+        let cms =
+            pdfcore::sign::sign_detached_cms(b"<template>orig</template>", cert.der(), &kp.serialize_der(), &[], None)
+                .unwrap();
+        let mut zw = officecore::zip::ZipWriter::new();
+        zw.add("content.xml", b"<template>tampered</template>");
+        zw.add("sign.sgn", &cms);
+        std::fs::write(dir.path().join("bad.udf"), zw.finish()).unwrap();
+
+        let err = execute(&CliCommand::VerifyDir { dir: dir.path().to_path_buf(), json: true }).unwrap_err();
+        let err_parsed: serde_json::Value = serde_json::from_str(&err).unwrap();
+        assert!(err_parsed.as_array().unwrap().iter().any(|item| item["verdict"] == "modified"));
     }
 }

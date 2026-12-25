@@ -1,18 +1,24 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { OverwriteDialog, PasswordDialog, Toasts } from "./files";
-import { DataLossDialogHost } from "./data-loss-dialog";
-import { FileConflictDialogHost } from "./file-conflict-dialog";
+import { Toasts } from "./toasts";
 import { useT } from "../lib/i18n";
+import { useDataLossPrompt, useFileConflictPrompt } from "../lib/prompt-stores";
 import { usePrivacyLock } from "../lib/privacy-lock";
+import { useOverwritePrompt, usePasswordPrompt } from "../lib/store";
 import type { RecentEntry } from "../lib/types";
 import type { ScreenId } from "../lib/nav";
 
-// The palette and global search load on first open (3.5): neither is drawn
-// while closed, so the entry chunk does not carry them or the command list.
+// The palette, global search and prompt dialogs load on first open so the
+// entry chunk does not carry `files.tsx`, `compatibility.tsx` or command lists.
 const CommandPalette = lazy(() => import("./command-palette").then((m) => ({ default: m.CommandPalette })));
 const GlobalSearch = lazy(() => import("./command-palette").then((m) => ({ default: m.GlobalSearch })));
 const PrivacyLockOverlay = lazy(() =>
   import("./privacy-lock-overlay").then((m) => ({ default: m.PrivacyLockOverlay })),
+);
+const OverwriteDialog = lazy(() => import("./prompt-dialogs").then((m) => ({ default: m.OverwriteDialog })));
+const PasswordDialog = lazy(() => import("./prompt-dialogs").then((m) => ({ default: m.PasswordDialog })));
+const DataLossDialogHost = lazy(() => import("./data-loss-dialog").then((m) => ({ default: m.DataLossDialogHost })));
+const FileConflictDialogHost = lazy(() =>
+  import("./file-conflict-dialog").then((m) => ({ default: m.FileConflictDialogHost })),
 );
 
 /**
@@ -52,6 +58,10 @@ export function GlobalOverlays({
   const locked = usePrivacyLock((s) => s.locked);
   const lockEnabled = usePrivacyLock((s) => s.status.enabled);
   const vaultOnly = usePrivacyLock((s) => s.status.vaultOnly);
+  const hasOverwrite = useOverwritePrompt((s) => s.prompt !== null);
+  const hasPassword = usePasswordPrompt((s) => s.request !== null);
+  const hasDataLoss = useDataLossPrompt((s) => s.request !== null);
+  const hasFileConflict = useFileConflictPrompt((s) => s.request !== null);
   const showLock = lockEnabled && locked && (!vaultOnly || screen === "vault");
   return (
     <>
@@ -59,11 +69,11 @@ export function GlobalOverlays({
       <div className="sr-only" role="status" aria-live="polite">
         {backgroundJobs > 0 ? t("jobs.runningCount", { count: backgroundJobs }) : ""}
       </div>
-      <OverwriteDialog />
+      <Suspense fallback={null}>{hasOverwrite ? <OverwriteDialog /> : null}</Suspense>
       {presend}
-      <PasswordDialog />
-      <DataLossDialogHost />
-      <FileConflictDialogHost />
+      <Suspense fallback={null}>{hasPassword ? <PasswordDialog /> : null}</Suspense>
+      <Suspense fallback={null}>{hasDataLoss ? <DataLossDialogHost /> : null}</Suspense>
+      <Suspense fallback={null}>{hasFileConflict ? <FileConflictDialogHost /> : null}</Suspense>
       <Suspense fallback={null}>
         {showLock ? <PrivacyLockOverlay /> : null}
         {paletteOpen ? (

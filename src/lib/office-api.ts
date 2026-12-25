@@ -217,6 +217,9 @@ export type EmlMessage = specta.EmlMessage_Serialize;
 /** Opens a KEP `.eml` message read-only and extracts its attachments. */
 export const openEml = (path: string) => call((c) => c.officeOpenEml(path));
 
+/** Exports a KEP `.eml` message and its attachment SHA-256 inventory to an archival evidence PDF. */
+export const exportEmlPdf = (path: string, output: string) => call<string>((c) => c.officeExportEmlPdf(path, output));
+
 // ---------------------------------------------------------------------------
 // Document scanner (Android camera path)
 // ---------------------------------------------------------------------------

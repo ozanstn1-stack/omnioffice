@@ -36,6 +36,7 @@ fn options() -> SignOptions {
         contact: String::new(),
         appearance: true,
         signer_name: Some("LTV Test Signer".to_string()),
+        include_qr: false,
     }
 }
 

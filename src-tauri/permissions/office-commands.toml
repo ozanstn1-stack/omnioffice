@@ -23,6 +23,7 @@ commands.allow = [
   "office_export_hybrid_invoice",
   "office_open_hybrid_invoice",
   "office_open_eml",
+  "office_export_eml_pdf",
   "office_scan_pages",
   "office_scan_preview",
   "office_scan_detect",

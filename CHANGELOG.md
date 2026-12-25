@@ -6,6 +6,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [11.1.0] - 2026-12-25
+
+### Added
+
+- **Visual Drag-and-Drop PDF Form Designer & Signature Box + Verification QR:** adds lazy `FormDesignOverlay` with drag/move, resize handle, 8 pt grid snap, live PDF point coordinate badge, 5 field presets (Full Name, TR ID No, Date, Signature Box, Approval Box), lazy `FormBuilderPanel`, visual signature box placement in `SignaturesPanel`, and optional vector QR code rendering inside visible PDF signature stamps (`includeQr`).
+- **UYAP `.udf` Online OCSP/CRL & Batch Signature Audit (UI + CLI):** enables real online OCSP/CRL revocation checking for UYAP `.udf` archives (removing the previous PDF-only warning), adds `pdf_verify_batch` IPC (up to 200 files) with lazy `BatchVerifyPanel` CSV/Markdown export, and extends CLI `verify --dir <folder> [--json]` (exit 1 on invalid/modified/unreadable signatures).
+- **PDF Booklet & Tiled Poster Imposition:** adds LTR/RTL saddle-stitch booklet imposition reusing `nup_pdf_bytes` and `1..=6` cols/rows tiled poster splitting with overlap and corner cut marks via `pdf_booklet`, `pdf_poster`, and lazy `BookletPosterPanel`.
+- **KEP `.eml` Archival Evidence PDF & PDF Accessibility 1-Click Fixer:** adds `office_export_eml_pdf` (headers, body, and SHA-256 attachment inventory) with Export button in `Eml.tsx`, plus `pdf_fix_accessibility` (`/Lang`, `/ViewerPreferences /DisplayDocTitle`, `/MarkInfo /Marked`, UTF-16BE `/Info /Title`) wired into `DocumentHealthScreen` replacing the placeholder toast.
+
+### Changed
+
+- **Entry Bundle Diet (`11.1.0`):** extracts `Toasts` and prompt Zustand stores out of the startup graph and lazy-mounts all four global prompt dialogs inside `global-overlays.tsx`, reducing the entry chunk from `62.0 -> 56.5 KB` gzip and ratcheting `ENTRY_BUDGET_KB` from `62` to `58`.
+- **Monolithic Rust Splits Tur 1:** splits `crates/pdfcore/src/forms.rs` (`2761 -> 998` lines) and `src-tauri/src/commands.rs` (`2608 -> 495` lines) into sibling `#[path]` submodules while preserving all public re-exports and IPC registrations (`TOTAL = 280`).
+- **Zero New Dependencies (`11.1.0`):** no new Rust, Gradle, or Chrome-extension npm dependencies added.
+
 ## [11.0.0] - 2026-12-25
 
 ### Added

@@ -28,6 +28,7 @@ mod compare_export;
 mod concurrency;
 mod crash_log;
 mod diagnostics;
+mod eml_export;
 mod evidence;
 mod file_dirs;
 mod files;
@@ -69,6 +70,7 @@ mod update;
 mod vault;
 mod vault_index;
 mod vault_ocr;
+mod verify_batch;
 mod window_events;
 #[cfg(test)]
 mod wire_contract;
@@ -370,6 +372,7 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             invoice_hybrid::office_export_hybrid_invoice,
             invoice_hybrid::office_open_hybrid_invoice,
             office::office_open_eml,
+            eml_export::office_export_eml_pdf,
             scanner::office_scan_pages,
             scanner::office_scan_preview,
             scanner::office_scan_detect,
@@ -501,6 +504,9 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             commands::pdf_set_outline,
             commands::stamp_pdf,
             commands::nup_pdf,
+            commands::pdf_booklet,
+            commands::pdf_poster,
+            commands::pdf_fix_accessibility,
             commands::compare_pdfs,
             compare_export::pdf_export_compare_report,
             commands::inspect_document,
@@ -522,6 +528,7 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             sign::udf_sign,
             sign::pdf_verify_signatures,
             sign::pdf_verify_signatures_online,
+            verify_batch::pdf_verify_batch,
             sign::pdf_list_signing_certificates,
             trust_store::trust_store_list,
             trust_store::trust_store_add,

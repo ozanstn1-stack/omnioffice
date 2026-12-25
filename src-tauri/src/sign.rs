@@ -100,6 +100,8 @@ pub struct SignOptionsDto {
     pub appearance: bool,
     #[serde(default)]
     pub signer_name: Option<String>,
+    #[serde(default)]
+    pub include_qr: bool,
 }
 
 fn default_page() -> u32 {
@@ -120,6 +122,7 @@ impl SignOptionsDto {
             contact: self.contact,
             appearance: self.appearance,
             signer_name: self.signer_name,
+            include_qr: self.include_qr,
         }
     }
 }
@@ -544,29 +547,29 @@ pub async fn pdf_verify_signatures_online(app: tauri::AppHandle, path: String) -
     let _permit = crate::concurrency::acquire().await;
     tauri::async_runtime::spawn_blocking(move || {
         let bytes = crate::paths::read_input_file(&path, 2u64 * 1024 * 1024 * 1024)?;
-        if crate::udf_sign::is_udf_path_or_zip(std::path::Path::new(&path), &bytes) {
-            let roots = crate::trust_store::load_combined_roots(Some(&app));
-            let mut report = crate::udf_sign::verify_udf_bytes(&bytes, &roots);
-            report.warnings.push(
-                "Online OCSP/CRL revocation check is currently PDF-only; offline cryptographic & trust verification completed for UYAP UDF."
-                    .into(),
-            );
-            return Ok(report);
-        }
         let client = revocation_client()?;
         // One budget for the whole file: at most MAX_FETCHES_PER_VERIFICATION
         // requests and VERIFICATION_DEADLINE seconds, however many signatures
-        // and certificates the PDF carries.
+        // and certificates the document carries.
         let started = Instant::now();
         let deadline = started + VERIFICATION_DEADLINE;
         let fetch = |request: RevocationFetch<'_>| fetch_revocation(&client, UrlPolicy::Public, deadline, request);
+        let roots = crate::trust_store::load_combined_roots(Some(&app));
+        if crate::udf_sign::is_udf_path_or_zip(std::path::Path::new(&path), &bytes) {
+            return Ok(crate::udf_sign::verify_udf_bytes_online(
+                &bytes,
+                &roots,
+                &fetch,
+                pdfcore::revocation::unix_now(),
+                FetchBudget::standard(started),
+            ));
+        }
         let mut report = sign::verify_signatures_online_with_budget(
             &bytes,
             &fetch,
             pdfcore::revocation::unix_now(),
             FetchBudget::standard(started),
         );
-        let roots = crate::trust_store::load_combined_roots(Some(&app));
         pdfcore::trust::apply_trust_to_report(&bytes, &mut report, &roots);
         Ok(report)
     })

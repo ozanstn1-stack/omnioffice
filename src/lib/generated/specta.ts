@@ -237,6 +237,7 @@ export const commands = {
 	 *  itself is never modified and nothing is sent anywhere.
 	 */
 	officeOpenEml: (path: string) => typedError<EmlMessage_Serialize, OfficeErrorPayload>(__TAURI_INVOKE("office_open_eml", { path })),
+	officeExportEmlPdf: (path: string, output: string) => typedError<string, PdfError>(__TAURI_INVOKE("office_export_eml_pdf", { path, output })),
 	/**
 	 *  Turns each captured page upright, corrects its perspective when it has
 	 *  corners and assembles a multi-page PDF through the existing image-to-PDF
@@ -572,6 +573,12 @@ export const commands = {
 	stampPdf: (request: StampRequest_Deserialize) => typedError<OpResult_Serialize, PdfError>(__TAURI_INVOKE("stamp_pdf", { request })),
 	/**  N-up sheets and saddle-stitch booklets. */
 	nupPdf: (request: NupRequest_Deserialize) => typedError<OpResult_Serialize, PdfError>(__TAURI_INVOKE("nup_pdf", { request })),
+	/**  Saddle-stitch booklet imposition (LTR or RTL). */
+	pdfBooklet: (request: BookletRequest_Deserialize) => typedError<OpResult_Serialize, PdfError>(__TAURI_INVOKE("pdf_booklet", { request })),
+	/**  Tiled multi-page poster imposition with optional corner cut marks. */
+	pdfPoster: (request: PosterRequest_Deserialize) => typedError<OpResult_Serialize, PdfError>(__TAURI_INVOKE("pdf_poster", { request })),
+	/**  1-click PDF accessibility metadata fixer (`/Lang`, `/DisplayDocTitle`, `/MarkInfo`, `/Info /Title`). */
+	pdfFixAccessibility: (request: AccessibilityFixRequest_Deserialize) => typedError<AccessibilityFixReport, PdfError>(__TAURI_INVOKE("pdf_fix_accessibility", { request })),
 	comparePdfs: (request: CompareRequest_Deserialize) => typedError<CompareReport, PdfError>(__TAURI_INVOKE("compare_pdfs", { request })),
 	pdfExportCompareReport: (request: CompareExportRequest) => typedError<string, PdfError>(__TAURI_INVOKE("pdf_export_compare_report", { request })),
 	inspectDocument: (path: string, password: string | null) => typedError<DocumentInspection, PdfError>(__TAURI_INVOKE("inspect_document", { path, password })),
@@ -629,6 +636,7 @@ export const commands = {
 	 *  or buggy caller cannot reach the CA while the user has the check off.
 	 */
 	pdfVerifySignaturesOnline: (path: string) => typedError<SignatureReport_Serialize, PdfError>(__TAURI_INVOKE("pdf_verify_signatures_online", { path })),
+	pdfVerifyBatch: (paths: string[]) => typedError<BatchVerifyEntry_Serialize[], PdfError>(__TAURI_INVOKE("pdf_verify_batch", { paths })),
 	/**
 	 *  Lists the personal certificates of the current Windows user ("My" store).
 	 * 
@@ -698,6 +706,47 @@ export const commands = {
 };
 
 /* Types */
+export type AccessibilityFixOptions = AccessibilityFixOptions_Serialize | AccessibilityFixOptions_Deserialize;
+
+export type AccessibilityFixOptions_Deserialize = {
+	title?: string | null,
+	language?: string | null,
+	displayDocTitle?: boolean,
+	markTaggedHint?: boolean,
+};
+
+export type AccessibilityFixOptions_Serialize = {
+	title: string | null,
+	language: string | null,
+	displayDocTitle: boolean,
+	markTaggedHint: boolean,
+};
+
+export type AccessibilityFixReport = {
+	output: string,
+	titleSet: boolean,
+	languageSet: boolean,
+	displayDocTitleSet: boolean,
+	markInfoSet: boolean,
+	warnings: string[],
+};
+
+export type AccessibilityFixRequest = AccessibilityFixRequest_Serialize | AccessibilityFixRequest_Deserialize;
+
+export type AccessibilityFixRequest_Deserialize = {
+	input: string,
+	output: OutputSpec_Deserialize,
+	options: AccessibilityFixOptions_Deserialize,
+	password?: string | null,
+};
+
+export type AccessibilityFixRequest_Serialize = {
+	input: string,
+	output: OutputSpec_Serialize,
+	options: AccessibilityFixOptions_Serialize,
+	password: string | null,
+};
+
 export type AiAskRequest = AiAskRequest_Serialize | AiAskRequest_Deserialize;
 
 export type AiAskRequest_Deserialize = {
@@ -1424,6 +1473,34 @@ export type AppInfo = {
 	name: string,
 };
 
+export type BatchVerifyEntry = BatchVerifyEntry_Serialize | BatchVerifyEntry_Deserialize;
+
+export type BatchVerifyEntry_Deserialize = {
+	path: string,
+	fileName: string,
+	format: string,
+	verdict: string,
+	signatureCount: number,
+	validCount: number,
+	trustedCount: number,
+	signerSummary: string,
+	warnings: string[],
+	error?: string | null,
+};
+
+export type BatchVerifyEntry_Serialize = {
+	path: string,
+	fileName: string,
+	format: string,
+	verdict: string,
+	signatureCount: number,
+	validCount: number,
+	trustedCount: number,
+	signerSummary: string,
+	warnings: string[],
+	error: string | null,
+};
+
 /**  Bates numbering: `{prefix}{number}{suffix}` with zero padding. */
 export type BatesOptions = BatesOptions_Serialize | BatesOptions_Deserialize;
 
@@ -1457,6 +1534,49 @@ export type BatesOptions_Serialize = {
 	marginPt: number,
 	/**  1-based pages; empty means every page. */
 	pages: number[],
+};
+
+/**  Options for saddle-stitch booklet imposition (2 pages per landscape side). */
+export type BookletOptions = BookletOptions_Serialize | BookletOptions_Deserialize;
+
+/**  Options for saddle-stitch booklet imposition (2 pages per landscape side). */
+export type BookletOptions_Deserialize = {
+	/**  Target sheet size: `source`, `a4`, or `letter`. */
+	pageSize?: string,
+	/**  Right-to-left binding order (Arabic/Hebrew/manga booklets). */
+	rtl?: boolean,
+	marginPt?: number,
+	gutterPt?: number,
+	border?: boolean,
+};
+
+/**  Options for saddle-stitch booklet imposition (2 pages per landscape side). */
+export type BookletOptions_Serialize = {
+	/**  Target sheet size: `source`, `a4`, or `letter`. */
+	pageSize: string,
+	/**  Right-to-left binding order (Arabic/Hebrew/manga booklets). */
+	rtl: boolean,
+	marginPt: number,
+	gutterPt: number,
+	border: boolean,
+};
+
+export type BookletRequest = BookletRequest_Serialize | BookletRequest_Deserialize;
+
+export type BookletRequest_Deserialize = {
+	input: string,
+	output: OutputSpec_Deserialize,
+	options: BookletOptions_Deserialize,
+	password?: string | null,
+	jobId?: string | null,
+};
+
+export type BookletRequest_Serialize = {
+	input: string,
+	output: OutputSpec_Serialize,
+	options: BookletOptions_Serialize,
+	password: string | null,
+	jobId: string | null,
 };
 
 /**
@@ -4371,6 +4491,55 @@ export type PluginPdfRead = {
 	text: string,
 };
 
+/**  Options for splitting each PDF page into a tiled multi-page poster. */
+export type PosterOptions = PosterOptions_Serialize | PosterOptions_Deserialize;
+
+/**  Options for splitting each PDF page into a tiled multi-page poster. */
+export type PosterOptions_Deserialize = {
+	/**  Horizontal tile count, clamped to `1..=6`. */
+	cols?: number,
+	/**  Vertical tile count, clamped to `1..=6`. */
+	rows?: number,
+	/**  Shared overlap margin between adjacent tiles in points (`0..=72`). */
+	overlapPt?: number,
+	/**  Draw crisp 12 pt corner cut/registration ticks on each tile. */
+	cutMarks?: boolean,
+	/**  Target tile sheet size: `a4`, `letter`, or `source`. */
+	pageSize?: string,
+};
+
+/**  Options for splitting each PDF page into a tiled multi-page poster. */
+export type PosterOptions_Serialize = {
+	/**  Horizontal tile count, clamped to `1..=6`. */
+	cols: number,
+	/**  Vertical tile count, clamped to `1..=6`. */
+	rows: number,
+	/**  Shared overlap margin between adjacent tiles in points (`0..=72`). */
+	overlapPt: number,
+	/**  Draw crisp 12 pt corner cut/registration ticks on each tile. */
+	cutMarks: boolean,
+	/**  Target tile sheet size: `a4`, `letter`, or `source`. */
+	pageSize: string,
+};
+
+export type PosterRequest = PosterRequest_Serialize | PosterRequest_Deserialize;
+
+export type PosterRequest_Deserialize = {
+	input: string,
+	output: OutputSpec_Deserialize,
+	options: PosterOptions_Deserialize,
+	password?: string | null,
+	jobId?: string | null,
+};
+
+export type PosterRequest_Serialize = {
+	input: string,
+	output: OutputSpec_Serialize,
+	options: PosterOptions_Serialize,
+	password: string | null,
+	jobId: string | null,
+};
+
 export type PrivacyLockConfigInput = PrivacyLockConfigInput_Serialize | PrivacyLockConfigInput_Deserialize;
 
 export type PrivacyLockConfigInput_Deserialize = {
@@ -5366,6 +5535,7 @@ export type SignOptionsDto_Deserialize = {
 	contact?: string,
 	appearance?: boolean,
 	signerName?: string | null,
+	includeQr?: boolean,
 };
 
 /**  UI facing signing options (camelCase on the wire, matching the frontend). */
@@ -5377,6 +5547,7 @@ export type SignOptionsDto_Serialize = {
 	contact: string,
 	appearance: boolean,
 	signerName: string | null,
+	includeQr: boolean,
 };
 
 /**

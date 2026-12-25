@@ -142,6 +142,9 @@ pub struct SignOptions {
     /// certificate common name when absent.
     #[serde(default)]
     pub signer_name: Option<String>,
+    /// Draw a compact verification QR code inside the visible stamp when space allows.
+    #[serde(default)]
+    pub include_qr: bool,
 }
 
 fn default_page() -> u32 {
@@ -162,6 +165,7 @@ impl Default for SignOptions {
             contact: String::new(),
             appearance: true,
             signer_name: None,
+            include_qr: false,
         }
     }
 }
@@ -1194,11 +1198,40 @@ fn appearance_lines(name: &str, moment: &SigningMoment, options: &SignOptions) -
     lines
 }
 
-fn appearance_content(lines: &[String], font: &crate::textfont::TextFont, width: f32, height: f32) -> Vec<u8> {
+fn appearance_content(
+    lines: &[String],
+    font: &crate::textfont::TextFont,
+    width: f32,
+    height: f32,
+    qr_payload: Option<&str>,
+) -> Vec<u8> {
     let mut out = String::new();
     out.push_str("q\n");
     out.push_str("0.6 0.6 0.6 RG\n0.5 w\n");
     out.push_str(&format!("0.25 0.25 {:.2} {:.2} re S\n", (width - 0.5).max(0.0), (height - 0.5).max(0.0)));
+    if let Some(payload) = qr_payload.filter(|_| width >= 96.0 && height >= 42.0) {
+        if let Ok((cols, rows, modules)) = crate::qr::encode_qr_bool_matrix(payload) {
+            if cols > 0 && rows > 0 {
+                let side = (height - 8.0).min(width * 0.34).clamp(28.0, 64.0);
+                let qr_x = (width - side - 4.0).max(4.0);
+                let qr_y = ((height - side) * 0.5).max(4.0);
+                let cell_w = side / cols as f32;
+                let cell_h = side / rows as f32;
+                out.push_str("1 1 1 rg\n");
+                out.push_str(&format!("{qr_x:.2} {qr_y:.2} {side:.2} {side:.2} re f\n"));
+                out.push_str("0 0 0 rg\n");
+                for row in 0..rows {
+                    for col in 0..cols {
+                        if modules[row * cols + col] {
+                            let rx = qr_x + col as f32 * cell_w;
+                            let ry = qr_y + (rows - 1 - row) as f32 * cell_h;
+                            out.push_str(&format!("{rx:.2} {ry:.2} {:.2} {:.2} re f\n", cell_w + 0.05, cell_h + 0.05));
+                        }
+                    }
+                }
+            }
+        }
+    }
     out.push_str("0 0 0 rg\nBT\n");
     out.push_str(&format!("/{} 8 Tf\n", crate::textfont::RESOURCE_NAME));
     let mut y = height - 12.0;
@@ -1492,7 +1525,14 @@ fn sign_pdf_inner(
         let lines = appearance_lines(&signer_name, &moment, options);
         let chars: BTreeSet<char> = lines.join("").chars().collect();
         let font = crate::textfont::TextFont::create(&mut inc.new_document, &chars)?;
-        let content = appearance_content(&lines, &font, width, height);
+        let qr_payload = if options.include_qr {
+            let digest = Sha256::digest(cert_der);
+            let fp: String = digest.iter().take(8).map(|b| format!("{b:02X}")).collect();
+            Some(format!("OmniOffice|SIG|{}|{}|{}", signer_name.trim(), moment.display, fp))
+        } else {
+            None
+        };
+        let content = appearance_content(&lines, &font, width, height, qr_payload.as_deref());
         let mut stream_dict = Dictionary::new();
         stream_dict.set("Type", "XObject");
         stream_dict.set("Subtype", "Form");

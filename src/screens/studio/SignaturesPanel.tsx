@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { appCacheDir, join } from "@tauri-apps/api/path";
-import { BadgeCheck, FileSignature, PenLine, RefreshCw, ShieldCheck } from "lucide-react";
+import { BadgeCheck, Crosshair, FileSignature, PenLine, RefreshCw, ShieldCheck } from "lucide-react";
 import { fileBaseName, uid } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import {
@@ -16,7 +16,11 @@ import { isAndroid, pickAndroidFilesWithMime, pickAndroidSaveTarget, publishOutp
 import { reportError, useToasts } from "../../lib/store";
 import { call } from "../../lib/typed-call";
 import { Badge, Card, Field, Toggle } from "../../components/ui";
+import { PageCanvas } from "../../components/pages";
 import { RevocationStatus } from "../../components/revocation-status";
+import type { StudioPageGeometry } from "./StudioGeometry";
+
+const FormDesignOverlay = lazy(() => import("./FormDesignOverlay").then((m) => ({ default: m.FormDesignOverlay })));
 
 function signatureTone(info: SignatureInfo): "ok" | "warn" | "danger" {
   if (!info.signatureValid || !info.digestMatches) return "danger";
@@ -42,6 +46,11 @@ export interface SignaturesPanelProps {
   setPfxPassword: (value: string) => void;
   shownPage: number;
   setPage: (value: number) => void;
+  geometry?: StudioPageGeometry | null;
+  signRect?: [number, number, number, number] | null;
+  setSignRect?: (value: [number, number, number, number] | null) => void;
+  includeQr?: boolean;
+  setIncludeQr?: (value: boolean) => void;
   reason: string;
   setReason: (value: string) => void;
   location: string;
@@ -80,6 +89,11 @@ export function SignaturesPanel(props: SignaturesPanelProps) {
     setPfxPassword,
     shownPage,
     setPage,
+    geometry,
+    signRect,
+    setSignRect,
+    includeQr = false,
+    setIncludeQr,
     reason,
     setReason,
     location,
@@ -100,6 +114,8 @@ export function SignaturesPanel(props: SignaturesPanelProps) {
   const pushToast = useToasts((state) => state.push);
   const [udfSigning, setUdfSigning] = useState(false);
   const [udfResult, setUdfResult] = useState<SignResult | null>(null);
+  const [placingBox, setPlacingBox] = useState(false);
+  const [snapToGrid, setSnapToGrid] = useState(true);
 
   const signUdfDocument = async () => {
     if (!pfxPath && certIndex === null) return;
@@ -366,6 +382,61 @@ export function SignaturesPanel(props: SignaturesPanelProps) {
             </Field>
           </div>
           <Toggle checked={appearance} onChange={setAppearance} label={t("studio.visibleAppearance")} />
+          {appearance && setIncludeQr ? (
+            <Toggle checked={includeQr} onChange={setIncludeQr} label={t("studio.signatureIncludeQr")} />
+          ) : null}
+          {appearance && input && geometry && setSignRect ? (
+            <div className="stack" style={{ gap: 6 }}>
+              <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className={placingBox ? "btn btn-primary btn-sm" : "btn btn-soft btn-sm"}
+                  onClick={() => {
+                    if (!signRect) setSignRect([36, 36, 300, 110]);
+                    setPlacingBox((v) => !v);
+                  }}
+                >
+                  <Crosshair size={13} /> {placingBox ? t("studio.hideVisualPicker") : t("studio.placeSignatureBox")}
+                </button>
+                {placingBox ? (
+                  <Toggle checked={snapToGrid} onChange={setSnapToGrid} label={t("studio.snapGrid8pt")} />
+                ) : null}
+                {signRect ? (
+                  <span className="muted small">
+                    {t("studio.boxCoords", {
+                      x: Math.round(signRect[0]),
+                      y: Math.round(signRect[1]),
+                      w: Math.round(signRect[2] - signRect[0]),
+                      h: Math.round(signRect[3] - signRect[1]),
+                    })}
+                  </span>
+                ) : null}
+              </div>
+              {placingBox ? (
+                <div className="mx-auto" style={{ maxWidth: 460 }}>
+                  <PageCanvas
+                    path={input}
+                    page={shownPage}
+                    maxWidth={600}
+                    overlay={
+                      <Suspense fallback={null}>
+                        <FormDesignOverlay
+                          geometry={geometry}
+                          rect={signRect ?? [36, 36, 300, 110]}
+                          onChange={setSignRect}
+                          snapToGrid={snapToGrid}
+                          label={t("studio.signatureBoxLabel")}
+                          tone="ok"
+                          minWidthPt={96}
+                          minHeightPt={40}
+                        />
+                      </Suspense>
+                    }
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           <Field label={t("studio.tsaUrl")} hint={t("studio.tsaUrlHint")}>
             <input
               className="input"
