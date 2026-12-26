@@ -7,6 +7,8 @@ export type ScreenId =
   | "compress"
   | "convert"
   | "pageops"
+  | "booklet"
+  | "bookmarks"
   | "watermark"
   | "numbering"
   | "headerfooter"
@@ -27,6 +29,8 @@ export const NAV: NavEntry[] = [
   { id: "organize", label: "Organize Pages", icon: "layers", group: "PDF tools" },
   { id: "split", label: "Split", icon: "scissors", group: "PDF tools" },
   { id: "pageops", label: "Page Tools", icon: "wand", group: "PDF tools" },
+  { id: "booklet", label: "Booklet & N-up", icon: "book", group: "PDF tools" },
+  { id: "bookmarks", label: "Bookmarks", icon: "bookmark", group: "PDF tools" },
   { id: "compress", label: "Compress", icon: "minimize", group: "PDF tools" },
   { id: "watermark", label: "Watermark", icon: "stamp", group: "PDF tools" },
   { id: "numbering", label: "Page Numbers", icon: "hash", group: "PDF tools" },

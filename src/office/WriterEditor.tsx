@@ -168,6 +168,19 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
   const pageCount = view === "paginated" ? pages.length : measuredPageCount;
   const [navOpen, setNavOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
+  const [readAloudActive, setReadAloudActive] = useState(false);
+  const readAloudActiveRef = useRef(false);
+  useEffect(() => {
+    readAloudActiveRef.current = readAloudActive;
+  }, [readAloudActive]);
+  useEffect(
+    () => () => {
+      if (readAloudActiveRef.current) {
+        void import("../lib/tts").then((m) => m.stopTts()).catch(() => undefined);
+      }
+    },
+    [],
+  );
   const [reviewOpen, setReviewOpen] = useState(false);
 
   useEffect(() => {
@@ -1942,6 +1955,7 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
             view,
             navOpen,
             focusMode,
+            readAloudActive,
             zoom,
           }}
           actions={{
@@ -2025,6 +2039,27 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
             setView,
             toggleNav: () => setNavOpen((open) => !open),
             toggleFocusMode: () => setFocusMode((v) => !v),
+            toggleReadAloud: () => {
+              void import("../lib/tts").then((tts) => {
+                if (readAloudActiveRef.current) {
+                  tts.stopTts();
+                  setReadAloudActive(false);
+                  return;
+                }
+                const text = documentTexts(document).join("\n").trim();
+                if (!text) {
+                  useToasts.getState().push({ kind: "info", title: t("reader.noTextLayerShort") });
+                  return;
+                }
+                void tts.speakTts(text, {
+                  lang: "tr-TR",
+                  rate: 1,
+                  onStart: () => setReadAloudActive(true),
+                  onEnd: () => setReadAloudActive(false),
+                  onError: () => setReadAloudActive(false),
+                });
+              });
+            },
             setZoom,
             print: handlePrint,
             exportPdf: handleExportPdf,

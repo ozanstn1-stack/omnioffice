@@ -14,7 +14,9 @@ import {
   Scale,
   Search,
   SpellCheck,
+  Square,
   Stamp,
+  Volume2,
 } from "lucide-react";
 import { useT } from "../../../lib/i18n";
 import { Ribbon, RibbonGroup, ToolButton, ToolNumber, ToolSelect } from "../../office-ui";
@@ -227,6 +229,14 @@ function WriterViewTab({ state, actions }: { state: WriterRibbonState; actions: 
             label={t("writer.focusMode")}
             onClick={actions.toggleFocusMode}
             active={Boolean(state.focusMode)}
+          />
+        ) : null}
+        {actions.toggleReadAloud ? (
+          <ToolButton
+            icon={state.readAloudActive ? <Square size={16} /> : <Volume2 size={16} />}
+            label={state.readAloudActive ? t("reader.stopReading") : t("reader.readAloud")}
+            onClick={actions.toggleReadAloud}
+            active={Boolean(state.readAloudActive)}
           />
         ) : null}
       </RibbonGroup>

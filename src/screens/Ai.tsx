@@ -1548,7 +1548,9 @@ export function Ai({
                     <strong className="text-[var(--text)]">{aiSettings.providerLabel}</strong>
                   </p>
                 ) : null}
-                <p>Key: {aiSettings.maskedKey || "—"}</p>
+                <p>
+                  {t("ai.keyLabel")}: {aiSettings.maskedKey || "—"}
+                </p>
                 <p>
                   {aiSettings.keyStorage === "dpapi"
                     ? t("ai.keySecure")

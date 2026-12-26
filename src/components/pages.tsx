@@ -360,7 +360,7 @@ export function PageCanvas({
           {overlayContent}
         </>
       ) : error ? (
-        <div className="flex items-center justify-center py-20 muted text-sm">Preview unavailable</div>
+        <div className="flex items-center justify-center py-20 muted text-sm">{t("common.previewUnavailable")}</div>
       ) : (
         <div className="flex items-center justify-center py-20">
           <Spinner size={22} />

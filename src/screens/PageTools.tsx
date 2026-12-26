@@ -348,8 +348,8 @@ function Resize({ initialFiles, dragging }: { initialFiles?: string[]; dragging:
                 onChange={(event) => patch({ page_size: event.target.value })}
               >
                 <option value="a4">A4</option>
-                <option value="letter">Letter</option>
-                <option value="legal">Legal</option>
+                <option value="letter">{t("paper.letter")}</option>
+                <option value="legal">{t("paper.legal")}</option>
                 <option value="a3">A3</option>
                 <option value="a5">A5</option>
                 <option value="custom">{t("convert.custom")}</option>
@@ -839,7 +839,7 @@ function NupTool({ initialFiles, dragging }: { initialFiles?: string[]; dragging
                   >
                     <option value="source">{t("pageTools.nupSource")}</option>
                     <option value="a4">A4</option>
-                    <option value="letter">Letter</option>
+                    <option value="letter">{t("paper.letter")}</option>
                   </select>
                 </Field>
                 <Field label={t("pageTools.nupMargin")}>

@@ -327,9 +327,7 @@ export function useTablePicker(): {
   const cols = 10;
   const grid = (
     <div className="table-picker">
-      <p className="muted">
-        {hover.rows} × {hover.cols} table
-      </p>
+      <p className="muted">{t("table.gridSize", { rows: hover.rows, cols: hover.cols })}</p>
       <div className="table-picker-grid" onMouseLeave={() => setHover({ rows: 1, cols: 1 })}>
         {Array.from({ length: rows }, (_, rowIndex) => (
           <div key={rowIndex} className="table-picker-row">

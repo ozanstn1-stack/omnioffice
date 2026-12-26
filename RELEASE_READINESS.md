@@ -1,4 +1,4 @@
-# Release Readiness — OmniOffice 11.2.0
+# Release Readiness — OmniOffice 12.0.0
 
 This file states what is actually implemented, tested and benchmarked, and
 what is not. It is deliberately conservative: nothing is claimed as released,
@@ -11,6 +11,25 @@ the test that proves it (or an explicit `(no test: …)` reason);
 test cannot leave an unsupported claim behind. Since v6.0.1 the CI jobs that
 run the suites also verify the markers against the test output
 (`--rust-log` / `--junit`), so a claim cannot outlive its passing test.
+
+## Implemented (this cycle, 12.0.0) - Presenter Remote, Offline TTS, Plugin Studio 3.0, Chrome Ext 2.1.0, `ai.rs` Split & i18n Cleanup
+
+- **LAN QR Wireless Presenter Remote (`src-tauri/src/{presenter_remote,presenter_remote_html,lan_sync,ipc,lib}.rs`, `src/lib/presenter-remote.ts`, `src/office/impress/{PresenterRemoteDialog,ImpressRibbonTabs,SlideshowChrome}.tsx`, `src/office/ImpressEditor.tsx`):** hardened local HTTP/1.1 server with 128-bit session token (`X-Presenter-Token`), `history.replaceState` URL stripping, strict CSP, zero external URLs, `textContent`-only DOM, action allowlist, SVG QR rendered as `<img>` data URI, and lazy Impress dialog/event wiring (`test:src-tauri/src/presenter_remote.rs#constant_time_token_check_and_html_has_no_external_urls`, `test:src-tauri/src/presenter_remote.rs#presenter_remote_enforces_token_serves_html_and_validates_actions`, `test:src/office/impress/presenter-remote.test.tsx#encodes SVG as an image data URI without injecting markup`, `test:src/office/impress/presenter-remote.test.tsx#starts, displays QR img (never raw SVG), and stops the remote server`, `test:src/office/impress/presenter-remote.test.tsx#renders remote trigger in ViewTab and PresenterPanel`).
+- **Offline Text-to-Speech (`TtsPlugin.kt`, `AndroidV1200PluginsTest.kt`, `AndroidManifest.xml`, `src-tauri/src/{android_tts,ipc,lib}.rs`, `src/lib/tts.ts`, `src/screens/reader/ReaderViewControls.tsx`, `src/office/{WriterEditor.tsx,writer/panels/WriterRibbon.tsx,writer/panels/writer-ribbon-types.ts}`):** native Android `TextToSpeech` plugin (`JSONArray`, `TTS_SERVICE` manifest query, queued init error handling), desktop Web Speech engine preferring offline/local voices with sentence-safe chunking, upgraded Reader controls, and dynamic-imported Writer `Read Aloud` toggle (`test:src-tauri/src/android_tts.rs#sanitize_tts_text_rejects_empty_and_caps_length`, `test:src-tauri/src/android_tts.rs#clamp_tts_rate_and_normalize_lang`, `test:src/lib/tts.test.ts#chunks long text along sentence boundaries without dropping content`, `test:src/lib/tts.test.ts#strongly prefers offline/local voices over remote voices for the same locale`, `test:src/lib/tts.test.ts#plays chunks sequentially via Web Speech API and stops cleanly`, `test:src/lib/tts.test.ts#delegates to Android IPC without firing premature onEnd`).
+- **Plugin Studio 3.0 (`src/lib/{plugins,plugin-examples}.ts`, `src/screens/{Plugins.tsx,plugins/PluginPlayground.tsx}`):** API v3 with `"storage"` permission, `"storage"` / `"doc-meta"` capabilities, scoped KV store (64 keys / 64 KB limits), 3 validated built-in examples, and lazy interactive Dry-Run Sandbox playground (`test:src/lib/plugin-studio-v3.test.ts#exposes apiVersion 3, doc.getMeta, and storage in the worker bootstrap`, `test:src/lib/plugin-studio-v3.test.ts#enforces apiVersion >= 3 and permission coupling for storage and doc-meta`, `test:src/lib/plugin-studio-v3.test.ts#validates all 3 built-in Plugin Studio examples against API v3`, `test:src/lib/plugin-studio-v3.test.ts#serves doc.getMeta and isolates scoped KV storage with key and size caps`, `test:src/screens/plugins/PluginPlayground.test.tsx#loads the gallery, validates manifest edits live, and disables actions on invalid JSON`).
+- **Chrome Extension 2.1.0 (`chrome-extension/`, `v2.1.0`):** adds offline 2-up/4-up/LTR+RTL saddle-stitch Booklet imposition and UTF-16BE `/Outlines` PDF Bookmarks editor with unchanged MV3 local-first permissions (`6.44 MB`, `0` remote references).
+  (no test: Chrome extension subproject runs its own Node test runner `chrome-extension/test/v21-ops.test.ts` and `verify-package.mjs` in CI.)
+- **Monolithic Rust Splits Tur 3 (`src-tauri/src/ai.rs`, `src-tauri/src/ai/{settings,extract,chat,batch,tests}.rs`):** splits `ai.rs` (`2573 -> 233` lines) into cohesive submodules with zero warnings and zero new dependencies.
+  (no test: structural refactor covered by existing `ai` tests and full workspace suite.)
+- **i18n Hardcoded JSX Cleanup (`src/lib/i18n/{en,tr}.json`, `scripts/i18n-baseline.json`):** adds localized keys (`en=4044`, `tr=4044`, `used-but-missing=0`) and lowers `hardcoded-jsx` from `52` to `16` while keeping `literal=3`.
+  (no test: enforced directly by `npm run i18n:audit -- --check`.)
+
+### Not done / Known limitations (12.0.0)
+
+- Android `TextToSpeech` voice availability and playback depend on device-installed offline speech packs; plugin helpers and `TTS_SERVICE` manifest query are verified via Kotlin compile, lint, and JVM unit tests (`AndroidV1200PluginsTest.kt`) in CI.
+  (no test: requires physical Android device audio/TTS pack.)
+- Windows installer Authenticode signing & IzzyOnDroid catalogue listing remain owner-gated (`release.yml`, `android.yml`, `fastlane`).
+  (no test: requires external accounts/secrets.)
 
 ## Implemented (this cycle, 11.2.0) - Pure-Rust EPUB 3, Calc 11.2, Impress 11.2, Writer 11.2 & Monolithic Rust Splits Tur 2
 

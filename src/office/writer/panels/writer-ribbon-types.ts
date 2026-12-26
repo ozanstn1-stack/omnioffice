@@ -22,6 +22,7 @@ export interface WriterRibbonState {
   view: "paginated" | "continuous";
   navOpen: boolean;
   focusMode?: boolean;
+  readAloudActive?: boolean;
   zoom: number;
 }
 
@@ -82,6 +83,7 @@ export interface WriterRibbonActions {
   setView: (view: "paginated" | "continuous") => void;
   toggleNav: () => void;
   toggleFocusMode?: () => void;
+  toggleReadAloud?: () => void;
   setZoom: (zoom: number) => void;
   print: () => void;
   exportPdf: () => void;

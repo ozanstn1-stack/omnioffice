@@ -402,10 +402,10 @@ export function Batch({ initialFiles, dragging }: { initialFiles?: string[]; dra
                   <Field label={t("convert.format")}>
                     <div className="seg">
                       <button data-active={imageFormat === "jpeg"} onClick={() => setImageFormat("jpeg")}>
-                        JPG
+                        {t("format.jpg")}
                       </button>
                       <button data-active={imageFormat === "png"} onClick={() => setImageFormat("png")}>
-                        PNG
+                        {t("format.png")}
                       </button>
                     </div>
                   </Field>

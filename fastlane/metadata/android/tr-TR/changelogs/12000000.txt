@@ -1,0 +1,5 @@
+- Sunumlar için LAN QR kablosuz uzaktan kumanda eklendi (kurulumsuz mobil web arayüzü, 128-bit oturum anahtarı, konuşmacı notları ve karartma/beyazlatma).
+- Çevrimdışı sesli okuma (Android TextToSpeech eklentisi, masaüstü Web Speech ve Writer sesli okuma düğmesi) eklendi.
+- Eklenti Stüdyosu 3.0 (API v3, yalıtılmış depolama, 3 örnek ve etkileşimli deneme alanı) eklendi.
+- Chrome eklentisi v2.1.0: Kitapçık/N-up ve Türkçe Unicode destekli PDF yer imi düzenleyici.
+- ai.rs modüllere bölündü ve arayüz çeviri temizliği yapıldı.

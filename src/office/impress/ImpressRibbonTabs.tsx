@@ -1,4 +1,4 @@
-import { FileDown, Grid2X2, Image, MonitorPlay, Play, Rows3, Sparkles } from "lucide-react";
+import { FileDown, Grid2X2, Image, MonitorPlay, Play, Rows3, Smartphone, Sparkles } from "lucide-react";
 import { RibbonGroup, ToolButton, ToolNumber, ToolSelect } from "../office-ui";
 import { useT } from "../../lib/i18n";
 import type { Deck, Slide } from "../../lib/office-types";
@@ -79,6 +79,7 @@ export function ViewTab({
   onExportSvg,
   onExportPng,
   onExportHtml,
+  onOpenRemote,
 }: {
   view: "normal" | "sorter";
   onView: (view: "normal" | "sorter") => void;
@@ -88,6 +89,7 @@ export function ViewTab({
   onExportSvg?: () => void;
   onExportPng?: () => void;
   onExportHtml?: () => void;
+  onOpenRemote?: () => void;
 }) {
   const t = useT();
   return (
@@ -109,6 +111,9 @@ export function ViewTab({
       <RibbonGroup label={t("impress.present")}>
         <ToolButton icon={<Play size={16} />} label={t("impress.startShow")} onClick={() => onStart(false)} />
         <ToolButton icon={<MonitorPlay size={16} />} label={t("impress.presenter")} onClick={() => onStart(true)} />
+        {onOpenRemote ? (
+          <ToolButton icon={<Smartphone size={16} />} label={t("impress.remoteButton")} onClick={onOpenRemote} />
+        ) : null}
         {onExportNotes ? (
           <ToolButton icon={<FileDown size={16} />} label={t("impress.exportNotesPdf")} onClick={onExportNotes} />
         ) : null}

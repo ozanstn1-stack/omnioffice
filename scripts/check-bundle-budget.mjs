@@ -216,7 +216,12 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // HTML5 Deck 2.0, and MailMerge ZIP/AES-256 controls bring total JS to
 // 690.7 / 694 KB gzip while `entry` (55.4 / 58 KB), `CalcEditor` (45.7 / 52 KB),
 // `WriterEditor` (34.6 / 35 KB), and `ImpressEditor` (27.6 / 30 KB) all hold.
-const TOTAL_BUDGET_KB = 694;
+// Raised to 706 in 12.0.0 (Paket C): Presenter Remote dialog, unified TTS,
+// Plugin Studio 3.0 API v3 runtime + lazy playground, and lazy-loaded Writer
+// Spell/Regulation/CrossReference panels bring total JS to 702.7 / 706 KB gzip
+// while every per-route cap holds (`entry` 55.4 / 58, `WriterEditor` 34.3 / 35,
+// `ImpressEditor` 28.4 / 30, `CalcEditor` 45.7 / 52, `Reader` 11.0 / 12).
+const TOTAL_BUDGET_KB = 706;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);

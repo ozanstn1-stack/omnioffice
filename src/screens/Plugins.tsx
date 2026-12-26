@@ -3,14 +3,18 @@
  * status, command runner and the host-side log. Every plugin runs in a Web
  * Worker; this screen only talks to the plugin manager in `src/lib/plugins.ts`.
  */
-import { useEffect, useState } from "react";
-import { FolderPlus, Play, Power, RefreshCw, RotateCw, Trash2 } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Code2, FolderPlus, Play, Power, RefreshCw, RotateCw, Trash2 } from "lucide-react";
 import { Badge, Card, EmptyState } from "../components/ui";
 import { Screen } from "../components/layout";
 import { useT } from "../lib/i18n";
 import { isAndroid } from "../lib/mobile";
 import { useOfficeTabs } from "../lib/office-store";
 import { manifestNeedsDocument, usePluginStore, type PluginInfo, type PluginStatus } from "../lib/plugins";
+
+const LazyPluginPlayground = lazy(() =>
+  import("./plugins/PluginPlayground").then((m) => ({ default: m.PluginPlayground })),
+);
 
 const STATUS_TONE: Record<PluginStatus, "default" | "ok" | "warn" | "danger" | "accent"> = {
   disabled: "default",
@@ -32,7 +36,8 @@ export function Plugins() {
   const remove = usePluginStore((state) => state.remove);
   const run = usePluginStore((state) => state.run);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
-  const documentOpen = useOfficeTabs((state) => state.tabs.some((tab) => tab.id === state.activeId));
+  const [tab, setTab] = useState<"installed" | "studio">("installed");
+  const documentOpen = useOfficeTabs((state) => state.tabs.some((candidate) => candidate.id === state.activeId));
 
   useEffect(() => {
     void load();
@@ -50,6 +55,20 @@ export function Plugins() {
       subtitle={t("plugins.subtitle")}
       actions={
         <>
+          <button
+            type="button"
+            className={`btn ${tab === "installed" ? "btn-primary" : "btn-soft"}`}
+            onClick={() => setTab("installed")}
+          >
+            {t("plugins.tabInstalled")}
+          </button>
+          <button
+            type="button"
+            className={`btn ${tab === "studio" ? "btn-primary" : "btn-soft"}`}
+            onClick={() => setTab("studio")}
+          >
+            <Code2 size={13} /> {t("plugins.tabStudio")}
+          </button>
           <button type="button" className="btn btn-soft" onClick={() => void load()} disabled={busy}>
             <RefreshCw size={13} /> {t("plugins.refresh")}
           </button>
@@ -68,28 +87,36 @@ export function Plugins() {
         <p className="muted small">{t("plugins.sandboxNote")}</p>
       </Card>
 
-      {plugins.length === 0 ? <EmptyState title={t("plugins.empty")} hint={t("plugins.emptyHint")} /> : null}
+      {tab === "studio" ? (
+        <Suspense fallback={null}>
+          <LazyPluginPlayground onInstalled={load} />
+        </Suspense>
+      ) : (
+        <>
+          {plugins.length === 0 ? <EmptyState title={t("plugins.empty")} hint={t("plugins.emptyHint")} /> : null}
 
-      <div className="stack">
-        {plugins.map((plugin) => (
-          <PluginCard
-            key={plugin.manifest.id}
-            plugin={plugin}
-            documentOpen={documentOpen}
-            confirmRemove={confirmRemove === plugin.manifest.id}
-            onAskRemove={() => setConfirmRemove(plugin.manifest.id)}
-            onCancelRemove={() => setConfirmRemove(null)}
-            onEnable={() => void enable(plugin.manifest.id)}
-            onDisable={() => disable(plugin.manifest.id)}
-            onRestart={() => void restart(plugin.manifest.id)}
-            onRemove={() => {
-              setConfirmRemove(null);
-              void remove(plugin.manifest.id);
-            }}
-            onRun={(commandId) => void run(plugin.manifest.id, commandId)}
-          />
-        ))}
-      </div>
+          <div className="stack">
+            {plugins.map((plugin) => (
+              <PluginCard
+                key={plugin.manifest.id}
+                plugin={plugin}
+                documentOpen={documentOpen}
+                confirmRemove={confirmRemove === plugin.manifest.id}
+                onAskRemove={() => setConfirmRemove(plugin.manifest.id)}
+                onCancelRemove={() => setConfirmRemove(null)}
+                onEnable={() => void enable(plugin.manifest.id)}
+                onDisable={() => disable(plugin.manifest.id)}
+                onRestart={() => void restart(plugin.manifest.id)}
+                onRemove={() => {
+                  setConfirmRemove(null);
+                  void remove(plugin.manifest.id);
+                }}
+                onRun={(commandId) => void run(plugin.manifest.id, commandId)}
+              />
+            ))}
+          </div>
+        </>
+      )}
     </Screen>
   );
 }

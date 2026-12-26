@@ -98,7 +98,7 @@ export function VersionHistoryDialog({
               <strong>v{entry.version}</strong>
               <span className="muted"> · {formatStamp(entry.savedAt)}</span>
               <div className="muted small">
-                {entry.title} · {(entry.size / 1024).toFixed(1)} KB
+                {entry.title} · {(entry.size / 1024).toFixed(1)} {t("unit.kb")}
               </div>
             </div>
             <div className="row">

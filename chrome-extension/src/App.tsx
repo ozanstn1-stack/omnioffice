@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlignJustify,
+  BookCopy,
+  Bookmark,
   BookOpen,
   Combine,
   Download,
@@ -27,6 +29,8 @@ import { MergeScreen } from "./screens/Merge";
 import { OrganizeScreen } from "./screens/Organize";
 import { SplitScreen } from "./screens/Split";
 import { PageOpsScreen } from "./screens/PageOps";
+import { BookletNupScreen } from "./screens/BookletNup";
+import { BookmarksScreen } from "./screens/Bookmarks";
 import { CompressScreen } from "./screens/Compress";
 import { WatermarkScreen } from "./screens/Watermark";
 import { NumberingScreen } from "./screens/Numbering";
@@ -187,6 +191,8 @@ export default function App() {
       compress: <CompressScreen />,
       convert: <ConvertScreen />,
       pageops: <PageOpsScreen />,
+      booklet: <BookletNupScreen />,
+      bookmarks: <BookmarksScreen />,
       watermark: <WatermarkScreen />,
       numbering: <NumberingScreen />,
       headerfooter: <HeaderFooterScreen />,
@@ -211,6 +217,8 @@ export default function App() {
         { id: "organize", label: "Organize Pages", icon: <Layers size={16} /> },
         { id: "split", label: "Split", icon: <Scissors size={16} /> },
         { id: "pageops", label: "Page Tools", icon: <Wand2 size={16} /> },
+        { id: "booklet", label: "Booklet & N-up", icon: <BookCopy size={16} /> },
+        { id: "bookmarks", label: "Bookmarks", icon: <Bookmark size={16} /> },
         { id: "compress", label: "Compress", icon: <Minimize2 size={16} /> },
         { id: "watermark", label: "Watermark", icon: <Stamp size={16} /> },
         { id: "numbering", label: "Page Numbers", icon: <Hash size={16} /> },

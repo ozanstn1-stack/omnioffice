@@ -6,6 +6,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [12.0.0] - 2026-12-26
+
+### Added
+
+- **LAN QR Wireless Presenter Remote:** adds hardened in-process HTTP/1.1 LAN remote server (`src-tauri/src/{presenter_remote,presenter_remote_html}.rs`, zero new dependencies) serving a zero-install mobile HTML5 control page protected by a fresh 128-bit session token (`X-Presenter-Token`, stripped from the URL bar with `history.replaceState`), strict CSP headers, and `textContent`-only DOM updates. Supports Prev/Next, Jump, Blackout/Whiteout, Exit, speaker notes with `A-`/`A+` zoom, elapsed clock, and touch swipe. Wired lazily into `ImpressEditor` (`PresenterRemoteDialog`, `ViewTab`, `PresenterPanel`) with SVG QR rendered safely as an `<img>` data URI.
+- **Offline Text-to-Speech (Android Native + Desktop/Writer):** adds native Android `TextToSpeech` plugin (`TtsPlugin.kt`, `AndroidV1200PluginsTest.kt`, `android.intent.action.TTS_SERVICE` manifest query, zero extra Gradle deps) bridged via `src-tauri/src/android_tts.rs` (`tts_speak`, `tts_stop`, `tts_voices`), unified `src/lib/tts.ts` preferring offline/local voices with sentence-safe chunking, upgraded `ReaderViewControls`, and dynamic-imported `Read Aloud` toggle in `WriterEditor` / `WriterRibbon`.
+- **Plugin Studio 3.0 (API v3):** bumps `PLUGIN_API_VERSION` to `3`, adds `"storage"` permission and `"storage"` / `"doc-meta"` capabilities (`doc.getMeta`, scoped `localStorage` KV `storage.{get,set,remove,keys}` with 64-key / 64 KB limits), ships 3 validated API v3 examples (`src/lib/plugin-examples.ts`), and mounts a lazy interactive `PluginPlayground` (gallery, live manifest validation, 5s timeout Dry-Run Sandbox, JSON bundle export, and install) inside `Plugins.tsx`.
+- **Chrome Extension v2.1.0 (`Booklet/N-up` & `PDF Bookmarks`):** bumps `chrome-extension` to `2.1.0` with unchanged MV3 local-first permissions (`0` remote refs, `6.44 MB`), adding 2-up / 4-up / LTR & RTL saddle-stitch Booklet imposition and UTF-16BE `/Outlines` bookmark editing (`PDFHexString.fromText`) with full Turkish Unicode round-trip (`pdf-v21.ts`, `BookletNup.tsx`, `Bookmarks.tsx`).
+
+### Changed
+
+- **Monolithic Rust Splits Tur 3 (`ai.rs`):** splits `src-tauri/src/ai.rs` (`2573 -> 233` lines) into `src-tauri/src/ai/{settings,extract,chat,batch,tests}.rs` with clean `pub(super)` / `pub(crate)` boundaries and zero compiler warnings.
+- **i18n Hardcoded JSX Cleanup:** adds `56` localized keys (`en=4044`, `tr=4044`, `used-but-missing=0`) and lowers `hardcoded-jsx` from `52` to `16` across forms, OCR, paper sizes, units, format labels, keyboard hints, PDF/A badges, security, and verification screens without adding `i18n-literal` pragmas (`literal=3`).
+- **Command Surface:** expands typed Specta IPC & command ACL cleanly from `280` to `287` commands across `8` domain permissions.
+- **Zero New Dependencies (`12.0.0`):** no new Rust, Gradle, or Chrome-extension npm dependencies added.
+
 ## [11.2.0] - 2026-12-25
 
 ### Added

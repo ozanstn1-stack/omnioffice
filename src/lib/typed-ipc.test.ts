@@ -159,8 +159,8 @@ describe("typed bindings: the app group", () => {
   const generated = read("src/lib/generated/specta.ts");
 
   it("generates a typed wrapper for every app command but the Android-only two", () => {
-    expect(appCommands.length).toBe(53);
-    expect(typed.length).toBe(51);
+    expect(appCommands.length).toBe(56);
+    expect(typed.length).toBe(54);
     for (const name of typed) {
       expect(generated, name).toMatch(new RegExp(`__TAURI_INVOKE(?:<[^>]*>)?\\("${name}"`));
     }

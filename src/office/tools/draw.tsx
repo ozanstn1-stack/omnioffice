@@ -183,13 +183,13 @@ export function DrawScreen() {
       actions={
         <div className="row">
           <button type="button" className="btn btn-soft" onClick={exportSvg} disabled={!active}>
-            SVG
+            {t("format.svg")}
           </button>
           <button type="button" className="btn btn-soft" onClick={exportPng} disabled={!active}>
-            <FileImage size={15} /> PNG
+            <FileImage size={15} /> {t("format.png")}
           </button>
           <button type="button" className="btn btn-soft" onClick={exportPdf} disabled={!active}>
-            <FileDown size={15} /> PDF
+            <FileDown size={15} /> {t("format.pdf")}
           </button>
           <button type="button" className="btn btn-primary" onClick={createDocument}>
             <Plus size={15} /> {t("draw.newDrawing")}

@@ -31,14 +31,16 @@ import {
 } from "./office-types";
 import { useSettings, useToasts } from "./store";
 
-export const PLUGIN_API_VERSION = 2;
-/** API v1 plugins keep loading; new capabilities need a v2 manifest. */
+export const PLUGIN_API_VERSION = 3;
+/** API v1/v2 plugins keep loading; storage/doc-meta need a v3 manifest. */
 export const MIN_PLUGIN_API_VERSION = 1;
 export const PLUGIN_APP_VERSION = packageJson.version;
 export const SAMPLE_PLUGIN_ID = "sample.word-counter";
 export const MAX_PLUGIN_SOURCE_BYTES = 512 * 1024;
 export const MAX_PLUGIN_FILE_BYTES = 512 * 1024;
 export const MAX_PLUGIN_RESPONSE_BYTES = 1024 * 1024;
+export const MAX_PLUGIN_STORAGE_KEYS = 64;
+export const MAX_PLUGIN_STORAGE_BYTES = 64 * 1024;
 export const PLUGIN_COMMAND_TIMEOUT_MS = 30_000;
 export const PLUGIN_RPC_TIMEOUT_MS = 15_000;
 
@@ -55,6 +57,7 @@ export const PLUGIN_PERMISSIONS = [
   "network",
   "read_pdf",
   "batch_steps",
+  "storage",
 ] as const;
 export type PluginPermission = (typeof PLUGIN_PERMISSIONS)[number];
 
@@ -62,9 +65,11 @@ export const PLUGIN_CAPABILITIES = [
   "command",
   "document-read",
   "document-write",
+  "doc-meta",
   "files",
   "clipboard",
   "network",
+  "storage",
   "ui",
   "log",
   "pdf",
@@ -272,6 +277,18 @@ export function validateManifest(value: unknown): ManifestResult {
   }
   if (declared.includes("batch-step") && !granted.includes("batch_steps")) {
     return { ok: false, error: "The batch-step capability requires the batch_steps permission." };
+  }
+  if (
+    (granted.includes("storage") || declared.includes("storage") || declared.includes("doc-meta")) &&
+    apiVersion < 3
+  ) {
+    return { ok: false, error: "The storage and doc-meta capabilities require plugin apiVersion 3 or newer." };
+  }
+  if (declared.includes("storage") && !granted.includes("storage")) {
+    return { ok: false, error: "The storage capability requires the storage permission." };
+  }
+  if (declared.includes("doc-meta") && !granted.includes("read_document")) {
+    return { ok: false, error: "The doc-meta capability requires the read_document permission." };
   }
   return {
     ok: true,
@@ -577,6 +594,7 @@ function applyDeckEdits(deck: Deck, edits: PluginTextEdit[]): number {
 export const PLUGIN_HOST_METHODS: Readonly<Record<string, PluginPermission | null>> = Object.freeze({
   "doc.getText": "read_document",
   "doc.getModel": "read_document",
+  "doc.getMeta": "read_document",
   "doc.applyEdits": "modify_document",
   "files.read": "read_files",
   "files.write": "write_files",
@@ -584,6 +602,10 @@ export const PLUGIN_HOST_METHODS: Readonly<Record<string, PluginPermission | nul
   "clipboard.write": "clipboard",
   "net.request": "network",
   "pdf.read": "read_pdf",
+  "storage.get": "storage",
+  "storage.set": "storage",
+  "storage.remove": "storage",
+  "storage.keys": "storage",
   "ui.notify": null,
   log: null,
 });
@@ -593,11 +615,105 @@ export interface PluginClipboard {
   write: (text: string) => Promise<void>;
 }
 
+/** Optional pluggable key-value backing store for plugin API v3. */
+export interface PluginKvStore {
+  get: (pluginId: string, key: string) => unknown;
+  set: (pluginId: string, key: string, value: unknown) => void;
+  remove: (pluginId: string, key: string) => void;
+  keys: (pluginId: string) => string[];
+}
+
+const STORAGE_KEY_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+
+function kvStorageKey(pluginId: string): string {
+  return `omnioffice.plugin.kv.${pluginId}`;
+}
+
+function readLocalKvMap(pluginId: string): Record<string, unknown> {
+  if (typeof localStorage === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(kvStorageKey(pluginId));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return isRecord(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalKvMap(pluginId: string, map: Record<string, unknown>): void {
+  const encoded = JSON.stringify(map);
+  if (Object.keys(map).length > MAX_PLUGIN_STORAGE_KEYS) {
+    throw new Error(`Plugin storage key limit exceeded (${MAX_PLUGIN_STORAGE_KEYS} keys max).`);
+  }
+  if (encoded.length > MAX_PLUGIN_STORAGE_BYTES) {
+    throw new Error(`Plugin storage size limit exceeded (${MAX_PLUGIN_STORAGE_BYTES} bytes max).`);
+  }
+  if (typeof localStorage === "undefined") return;
+  localStorage.setItem(kvStorageKey(pluginId), encoded);
+}
+
+/** Default localStorage-backed scoped KV store (`omnioffice.plugin.kv.<pluginId>`). */
+export const localPluginKvStore: PluginKvStore = {
+  get: (pluginId, key) => {
+    const map = readLocalKvMap(pluginId);
+    return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
+  },
+  set: (pluginId, key, value) => {
+    const map = readLocalKvMap(pluginId);
+    map[key] = value;
+    writeLocalKvMap(pluginId, map);
+  },
+  remove: (pluginId, key) => {
+    const map = readLocalKvMap(pluginId);
+    if (!Object.prototype.hasOwnProperty.call(map, key)) return;
+    delete map[key];
+    writeLocalKvMap(pluginId, map);
+  },
+  keys: (pluginId) => Object.keys(readLocalKvMap(pluginId)).sort(),
+};
+
+/** Creates an isolated in-memory KV store (tests and dry-run playground). */
+export function createMemoryPluginKvStore(): PluginKvStore {
+  const buckets = new Map<string, Record<string, unknown>>();
+  const bucket = (pluginId: string) => {
+    let map = buckets.get(pluginId);
+    if (!map) {
+      map = {};
+      buckets.set(pluginId, map);
+    }
+    return map;
+  };
+  return {
+    get: (pluginId, key) => {
+      const map = bucket(pluginId);
+      return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
+    },
+    set: (pluginId, key, value) => {
+      const map = { ...bucket(pluginId), [key]: value };
+      const encoded = JSON.stringify(map);
+      if (Object.keys(map).length > MAX_PLUGIN_STORAGE_KEYS) {
+        throw new Error(`Plugin storage key limit exceeded (${MAX_PLUGIN_STORAGE_KEYS} keys max).`);
+      }
+      if (encoded.length > MAX_PLUGIN_STORAGE_BYTES) {
+        throw new Error(`Plugin storage size limit exceeded (${MAX_PLUGIN_STORAGE_BYTES} bytes max).`);
+      }
+      buckets.set(pluginId, map);
+    },
+    remove: (pluginId, key) => {
+      const map = bucket(pluginId);
+      delete map[key];
+    },
+    keys: (pluginId) => Object.keys(bucket(pluginId)).sort(),
+  };
+}
+
 export interface PluginHostOptions {
   transport: PluginTransport;
   readDocument?: () => PluginDocumentSnapshot | null;
   applyTextEdits?: (edits: PluginTextEdit[]) => number;
   clipboard?: PluginClipboard;
+  storage?: PluginKvStore;
   notify?: (message: string) => void;
   log?: (message: string) => void;
 }
@@ -639,10 +755,18 @@ export class PluginHost {
     return snapshot;
   }
 
+  private requireStorageKey(value: unknown): string {
+    if (typeof value !== "string" || !STORAGE_KEY_PATTERN.test(value)) {
+      throw new Error("Invalid storage key (1-64 chars, A-Z a-z 0-9 . _ -).");
+    }
+    return value;
+  }
+
   async handle(method: string, params: Record<string, unknown>): Promise<unknown> {
     const permission = PLUGIN_HOST_METHODS[method];
     if (permission === undefined) throw new Error(`Unknown host method: ${method}.`);
     if (permission) this.requirePermission(permission);
+    const kv = this.options.storage ?? localPluginKvStore;
     switch (method) {
       case "doc.getText": {
         const scope = params.scope;
@@ -653,6 +777,16 @@ export class PluginHost {
         const scope = params.scope;
         if (scope !== "document") throw new Error(`Unsupported scope: ${String(scope)}.`);
         return this.requireDocument().model;
+      }
+      case "doc.getMeta": {
+        const snap = this.requireDocument();
+        const trimmed = snap.text.trim();
+        return {
+          kind: snap.kind,
+          title: snap.title,
+          charCount: snap.text.length,
+          wordCount: trimmed ? trimmed.split(/\s+/).length : 0,
+        };
       }
       case "doc.applyEdits": {
         const edits = this.parseEdits(params.edits);
@@ -695,6 +829,25 @@ export class PluginHost {
         const readPdf = this.options.transport.readPdf;
         if (!readPdf) throw new Error("The PDF capability is not available.");
         return readPdf(this.manifest.id, name);
+      }
+      case "storage.get": {
+        const key = this.requireStorageKey(params.key);
+        return kv.get(this.manifest.id, key);
+      }
+      case "storage.set": {
+        const key = this.requireStorageKey(params.key);
+        const serialized = JSON.stringify(params.value === undefined ? null : params.value);
+        if (serialized === undefined) throw new Error("Storage value must be JSON-serializable.");
+        kv.set(this.manifest.id, key, JSON.parse(serialized) as unknown);
+        return null;
+      }
+      case "storage.remove": {
+        const key = this.requireStorageKey(params.key);
+        kv.remove(this.manifest.id, key);
+        return null;
+      }
+      case "storage.keys": {
+        return kv.keys(this.manifest.id);
       }
       case "net.request": {
         const request = this.parseHttpRequest(params.request);
@@ -824,9 +977,11 @@ export const PLUGIN_WORKER_BOOTSTRAP = `"use strict";
     });
   }
   self.host = {
+    apiVersion: 3,
     doc: {
       getText: (scope) => callHost("doc.getText", { scope: scope }),
       getModel: (scope) => callHost("doc.getModel", { scope: scope }),
+      getMeta: () => callHost("doc.getMeta", {}),
       applyEdits: (edits) => callHost("doc.applyEdits", { edits: edits })
     },
     files: {
@@ -836,6 +991,12 @@ export const PLUGIN_WORKER_BOOTSTRAP = `"use strict";
     clipboard: {
       read: () => callHost("clipboard.read", {}),
       write: (text) => callHost("clipboard.write", { text: text })
+    },
+    storage: {
+      get: (key) => callHost("storage.get", { key: key }),
+      set: (key, value) => callHost("storage.set", { key: key, value: value }),
+      remove: (key) => callHost("storage.remove", { key: key }),
+      keys: () => callHost("storage.keys", {})
     },
     net: { request: (request) => callHost("net.request", { request: request }) },
     pdf: { read: (name) => callHost("pdf.read", { name: name }) },
