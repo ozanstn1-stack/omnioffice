@@ -74,11 +74,13 @@ pub struct PresenterActionEvent {
     pub slide_index: Option<u32>,
 }
 
+type ActionCallback = Arc<dyn Fn(&PresenterActionEvent) + Send + Sync>;
+
 struct SharedRemote {
     token: String,
     state: Mutex<PresenterStateInput>,
     actions: Mutex<VecDeque<PresenterActionEvent>>,
-    app: Option<AppHandle>,
+    on_action: Option<ActionCallback>,
 }
 
 struct ServerHandle {
@@ -271,8 +273,8 @@ fn handle_client(mut stream: TcpStream, shared: &Arc<SharedRemote>) {
                 }
                 queue.push_back(event.clone());
             }
-            if let Some(app) = &shared.app {
-                let _ = app.emit("presenter:remote-action", &event);
+            if let Some(on_action) = &shared.on_action {
+                on_action(&event);
             }
             write_response(&mut stream, "200 OK", "application/json", br#"{"ok":true}"#);
         }
@@ -285,7 +287,7 @@ fn handle_client(mut stream: TcpStream, shared: &Arc<SharedRemote>) {
 fn spawn_server(
     bind_addr: &str,
     host_ip: &str,
-    app: Option<AppHandle>,
+    on_action: Option<ActionCallback>,
     initial_state: PresenterStateInput,
 ) -> Result<ServerHandle, PdfError> {
     let listener = TcpListener::bind(bind_addr)
@@ -306,7 +308,7 @@ fn spawn_server(
         token: token.clone(),
         state: Mutex::new(initial_state),
         actions: Mutex::new(VecDeque::new()),
-        app,
+        on_action,
     });
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = Arc::clone(&stop);
@@ -348,7 +350,10 @@ pub fn presenter_remote_start(app: AppHandle, state: PresenterStateInput) -> Res
         existing.shutdown();
     }
     let ip = crate::lan_sync::local_lan_ipv4().unwrap_or_else(|| "127.0.0.1".to_string());
-    let handle = spawn_server("0.0.0.0:0", &ip, Some(app), state)?;
+    let on_action: ActionCallback = Arc::new(move |event| {
+        let _ = app.emit("presenter:remote-action", event);
+    });
+    let handle = spawn_server("0.0.0.0:0", &ip, Some(on_action), state)?;
     let info = handle.info.clone();
     *slot = Some(handle);
     Ok(info)
@@ -426,55 +431,32 @@ mod tests {
         let token = handle.info.token.clone().expect("token");
         assert_eq!(token.len(), 32);
         assert!(handle.info.qr_svg.as_deref().unwrap_or("").contains("<svg"));
-
-        // Missing or wrong token rejected.
-        let unauth_root = raw_http(port, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
-        assert!(unauth_root.starts_with("HTTP/1.1 401"));
-        let bad_root = raw_http(port, "GET /?t=deadbeef HTTP/1.1\r\nHost: localhost\r\n\r\n");
-        assert!(bad_root.starts_with("HTTP/1.1 401"));
-        let unauth_state = raw_http(port, "GET /api/state HTTP/1.1\r\nHost: localhost\r\n\r\n");
-        assert!(unauth_state.starts_with("HTTP/1.1 401"));
-
-        // Valid token serves HTML with CSP and zero external URLs.
+        assert!(raw_http(port, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n").starts_with("HTTP/1.1 401"));
+        assert!(raw_http(port, "GET /?t=deadbeef HTTP/1.1\r\nHost: localhost\r\n\r\n").starts_with("HTTP/1.1 401"));
+        assert!(raw_http(port, "GET /api/state HTTP/1.1\r\nHost: localhost\r\n\r\n").starts_with("HTTP/1.1 401"));
         let ok_html = raw_http(port, &format!("GET /?t={token} HTTP/1.1\r\nHost: localhost\r\n\r\n"));
         assert!(ok_html.starts_with("HTTP/1.1 200"));
-        assert!(ok_html.contains("Content-Security-Policy:"));
-        assert!(ok_html.contains("history.replaceState"));
-
-        // State JSON returns live presenter state.
-        let ok_state = raw_http(
-            port,
-            &format!("GET /api/state HTTP/1.1\r\nHost: localhost\r\nX-Presenter-Token: {token}\r\n\r\n"),
+        assert!(ok_html.contains("Content-Security-Policy:") && ok_html.contains("history.replaceState"));
+        let state_req = format!("GET /api/state HTTP/1.1\r\nHost: localhost\r\nX-Presenter-Token: {token}\r\n\r\n");
+        let ok_state = raw_http(port, &state_req);
+        assert!(
+            ok_state.starts_with("HTTP/1.1 200") && ok_state.contains("Demo Deck") && ok_state.contains("Talk slowly")
         );
-        assert!(ok_state.starts_with("HTTP/1.1 200"));
-        assert!(ok_state.contains("Demo Deck"));
-        assert!(ok_state.contains("Talk slowly"));
-
-        // Invalid action rejected with 400.
         let bad_body = r#"{"action":"deleteAll"}"#;
-        let bad_action = raw_http(
-            port,
-            &format!(
-                "POST /api/action HTTP/1.1\r\nHost: localhost\r\nX-Presenter-Token: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{bad_body}",
-                bad_body.len()
-            ),
+        let bad_req = format!(
+            "POST /api/action HTTP/1.1\r\nHost: localhost\r\nX-Presenter-Token: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{bad_body}",
+            bad_body.len()
         );
-        assert!(bad_action.starts_with("HTTP/1.1 400"));
-
-        // Valid action accepted and queued.
+        assert!(raw_http(port, &bad_req).starts_with("HTTP/1.1 400"));
         let good_body = r#"{"action":"goto","slideIndex":3}"#;
-        let good_action = raw_http(
-            port,
-            &format!(
-                "POST /api/action HTTP/1.1\r\nHost: localhost\r\nX-Presenter-Token: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{good_body}",
-                good_body.len()
-            ),
+        let good_req = format!(
+            "POST /api/action HTTP/1.1\r\nHost: localhost\r\nX-Presenter-Token: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{good_body}",
+            good_body.len()
         );
-        assert!(good_action.starts_with("HTTP/1.1 200"));
+        assert!(raw_http(port, &good_req).starts_with("HTTP/1.1 200"));
         let queued = handle.shared.actions.lock().expect("queue").pop_front().expect("event");
         assert_eq!(queued.action, "goto");
         assert_eq!(queued.slide_index, Some(3));
-
         handle.shutdown();
     }
 }
