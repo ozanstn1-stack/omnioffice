@@ -87,6 +87,7 @@ export interface CalcRibbonActions {
   autoSum: () => void;
   filter: () => void;
   textToColumns: () => void;
+  openConsolidate?: () => void;
   removeDuplicates: () => void;
   aiSummarize: () => void;
   aiFormula: () => void;
@@ -368,6 +369,13 @@ export function CalcRibbon({
             ) : null}
             {actions.openSolver ? (
               <ToolButton icon={<Sigma size={16} />} label={t("calc.solver.button")} onClick={actions.openSolver} />
+            ) : null}
+            {actions.openConsolidate ? (
+              <ToolButton
+                icon={<Columns3 size={16} />}
+                label={t("calc.consolidate.button")}
+                onClick={actions.openConsolidate}
+              />
             ) : null}
             <ToolButton
               icon={<CopyX size={16} />}

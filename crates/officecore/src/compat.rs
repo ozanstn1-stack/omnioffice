@@ -109,7 +109,7 @@ pub(crate) fn feature(feature: &str, level: SupportLevel, note: &str) -> Feature
 pub fn format_capabilities(extension: &str) -> FormatCapabilities {
     let extension = extension.trim_start_matches('.').to_ascii_lowercase();
     let (open, edit, save, pdf_export, features): (bool, bool, bool, bool, Vec<FeatureSupport>) = match extension.as_str() {
-        "docx" | "docm" | "dotx" | "odt" | "udf" | "rtf" | "txt" | "md" | "markdown" | "html" | "htm" => {
+        "docx" | "docm" | "dotx" | "odt" | "epub" | "udf" | "rtf" | "txt" | "md" | "markdown" | "html" | "htm" => {
             (true, true, true, true, crate::compat_writer::writer_format_capabilities(&extension))
         }
         "xlsx" | "xlsm" => (
@@ -662,8 +662,8 @@ pub fn deck_feature_report(deck: &Deck, format: &str) -> CompatibilityReport {
 /// frontend re-enables them behind the `experimentalUdf` flag.
 pub fn supported_open_extensions() -> Vec<&'static str> {
     vec![
-        "docx", "docm", "dotx", "odt", "rtf", "txt", "md", "markdown", "html", "htm", "xlsx", "xlsm", "xls", "ods",
-        "csv", "tsv", "pptx", "pptm", "odp", "oswk",
+        "docx", "docm", "dotx", "odt", "epub", "rtf", "txt", "md", "markdown", "html", "htm", "xlsx", "xlsm", "xls",
+        "ods", "csv", "tsv", "pptx", "pptm", "odp", "oswk",
     ]
 }
 

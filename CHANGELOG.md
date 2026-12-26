@@ -6,6 +6,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [11.2.0] - 2026-12-25
+
+### Added
+
+- **Pure-Rust EPUB 3 Export & Import:** adds pure-Rust EPUB 3 writer (`crates/officecore/src/epub.rs`) with uncompressed stored `mimetype` entry 0, chapter splitting at `Heading1`, embedded images, and XML escaping, plus `quick-xml 0.42` EPUB reader (`epub_read.rs`) stripping `<head>`/`<script>`/`<style>` and rejecting path traversal. Wired into Writer ribbon, Office Launcher, and Format Converter.
+- **Calc 11.2 (+16 Functions, Named LAMBDA Manager, Consolidate & Solver Report):** adds 16 Excel/ODF functions (`BITLSHIFT`, `BITRSHIFT`, `ARABIC`, `ROMAN`, `ACOT`, `COT`, `CSC`, `SEC`, `GAMMA`, `SKEW.P`, `ERF.PRECISE`, `ERFC.PRECISE`, `WEIBULL.DIST`, `MUNIT`, `NETWORKDAYS.INTL`, `WORKDAY.INTL`; `301 -> 317`), workbook-named `LAMBDA` evaluation with recursion and inline tester in `NameManagerDialog` (plus `KDV_EKLE`/`YUZDE_DEGISIM`/`MARJ_ORAN` presets), positional & label-aligned Data Consolidate (`consolidate.ts`, lazy `ConsolidateDialog`), and Solver Answer & Sensitivity Report sheet generation (`solver-report.ts`).
+- **Impress 11.2 (Slide Master Editor, Smart Diagrams & HTML5 Deck 2.0):** adds lazy `SlideMasterEditor` with branding object presets and apply-to-current/all, 6 Smart Diagram layouts (`process`, `cycle`, `hierarchy`, `matrix`, `pyramid`, `timeline`), active master background inheritance across edit/slideshow/HTML export, and HTML5 Deck 2.0 (overview thumbnail grid `O`/`G`, elapsed presenter timer, laser pointer `L`, CSS transitions, blackout/whiteout `B`/`W`, URL hash `#slide-N`, zero external URLs, XSS-escaped).
+- **Writer 11.2 (Draggable Outline, Focus/Zen Mode & MailMerge ZIP + AES-256 Passwords):** adds `WriterOutlinePane` with search, section word counts, drag-and-drop section reordering, and heading promote/demote, distraction-free Focus/Zen mode (`Ctrl+Shift+F` / `Esc`), and MailMerge ZIP archiving with optional global or per-row CSV AES-256 PDF open passwords (`protect_pdf_bytes`).
+
+### Changed
+
+- **Monolithic Rust Splits Tur 2:** splits `crates/officecore/src/model.rs` (`2174 -> 233` lines) into `model_writer.rs`, `model_calc.rs`, `model_impress.rs`, and `src-tauri/src/office.rs` (`2626 -> 738` lines) into `office_convert.rs`, `office_extras.rs`, `office_storage.rs`, and `office_tests.rs` with full public re-exports.
+- **Zero New Dependencies (`11.2.0`):** no new Rust, Gradle, or Chrome-extension npm dependencies added.
+
 ## [11.1.0] - 2026-12-25
 
 ### Added

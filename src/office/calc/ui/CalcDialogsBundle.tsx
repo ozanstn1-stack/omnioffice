@@ -11,3 +11,4 @@ export { GoalSeekDialog } from "./GoalSeekDialog";
 export { SparklineDialog } from "./SparklineDialog";
 export { WhatIfDialog } from "./WhatIfDialog";
 export { SolverDialog } from "./SolverDialog";
+export { ConsolidateDialog } from "./ConsolidateDialog";

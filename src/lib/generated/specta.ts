@@ -268,7 +268,7 @@ export const commands = {
 	 *  one document per row. A row that misses a placeholder is reported, not
 	 *  written.
 	 */
-	officeMailMerge: (request: MailMergeRequest_Deserialize) => typedError<MailMergeReport, OfficeErrorPayload>(__TAURI_INVOKE("office_mail_merge", { request })),
+	officeMailMerge: (request: MailMergeRequest_Deserialize) => typedError<MailMergeReport_Serialize, OfficeErrorPayload>(__TAURI_INVOKE("office_mail_merge", { request })),
 	/**  Previews a single merged row from a Writer template and CSV without writing output files. */
 	officeMailMergePreview: (request: MailMergePreviewRequest_Deserialize) => typedError<MailMergePreviewResult, OfficeErrorPayload>(__TAURI_INVOKE("office_mail_merge_preview", { request })),
 	/**
@@ -3331,9 +3331,18 @@ export type MailMergePreviewResult = {
 	rowValues: ([string, string])[],
 };
 
-export type MailMergeReport = {
+export type MailMergeReport = MailMergeReport_Serialize | MailMergeReport_Deserialize;
+
+export type MailMergeReport_Deserialize = {
 	produced: string[],
 	errors: MailMergeError[],
+	archivePath?: string | null,
+};
+
+export type MailMergeReport_Serialize = {
+	produced: string[],
+	errors: MailMergeError[],
+	archivePath?: string,
 };
 
 export type MailMergeRequest = MailMergeRequest_Serialize | MailMergeRequest_Deserialize;
@@ -3346,6 +3355,12 @@ export type MailMergeRequest_Deserialize = {
 	format: string,
 	/**  A data field used as the output file name; otherwise `<template>-<n>`. */
 	nameField?: string | null,
+	/**  Pack all produced row files into `<output_dir>/<stem>-merged.zip`. */
+	zipArchive?: boolean,
+	/**  Optional global AES-256 open password for PDF outputs (never logged/persisted). */
+	pdfPassword?: string | null,
+	/**  Optional CSV column supplying a per-row PDF open password (overrides `pdf_password`). */
+	passwordField?: string | null,
 };
 
 export type MailMergeRequest_Serialize = {
@@ -3356,6 +3371,12 @@ export type MailMergeRequest_Serialize = {
 	format: string,
 	/**  A data field used as the output file name; otherwise `<template>-<n>`. */
 	nameField: string | null,
+	/**  Pack all produced row files into `<output_dir>/<stem>-merged.zip`. */
+	zipArchive: boolean,
+	/**  Optional global AES-256 open password for PDF outputs (never logged/persisted). */
+	pdfPassword: string | null,
+	/**  Optional CSV column supplying a per-row PDF open password (overrides `pdf_password`). */
+	passwordField: string | null,
 };
 
 export type MergeRequest = MergeRequest_Serialize | MergeRequest_Deserialize;

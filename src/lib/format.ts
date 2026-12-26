@@ -84,6 +84,7 @@ const OFFICE_DOCUMENT_EXTENSIONS_BASE: readonly string[] = [
   "doc",
   "dot",
   "odt",
+  "epub",
   "rtf",
   "txt",
   "md",

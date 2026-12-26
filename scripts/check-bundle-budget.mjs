@@ -60,7 +60,7 @@ const ROUTE_BUDGETS = {
   CalcEditor: 52,
   WriterEditor: 35,
   ImpressEditor: 30,
-  "calc-functions": 27,
+  "calc-functions": 30,
   templates: 14,
   Ai: 14,
   Reader: 12,
@@ -209,7 +209,14 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // signature box / QR controls, KEP PDF export, accessibility fixer, and extra
 // chunk-header overhead bring total JS to 676.5 / 680 KB gzip while every
 // per-route cap holds unchanged.
-const TOTAL_BUDGET_KB = 680;
+// Raised to 694 in 11.2.0 (Paket B): lazy `WriterOutlinePane` (2.0 KB, keeping
+// `WriterEditor` at 34.6 / 35 KB), lazy `SlideMasterEditor` (2.8 KB), lazy
+// `SmartDiagramDialog` (2.7 KB), `ConsolidateDialog`, `NameManagerDialog`
+// LAMBDA tester, `solver-report.ts`, `calc-functions` (+16 functions: 28.3 / 30 KB),
+// HTML5 Deck 2.0, and MailMerge ZIP/AES-256 controls bring total JS to
+// 690.7 / 694 KB gzip while `entry` (55.4 / 58 KB), `CalcEditor` (45.7 / 52 KB),
+// `WriterEditor` (34.6 / 35 KB), and `ImpressEditor` (27.6 / 30 KB) all hold.
+const TOTAL_BUDGET_KB = 694;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);

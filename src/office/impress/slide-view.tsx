@@ -356,6 +356,8 @@ export function SlidePreview({
   const inherited = inheritedObjects(deck, slide);
   // Imported decks may carry connectors whose box was never recomputed.
   const objects = recomputeConnectors(slide.objects);
+  const activeMaster =
+    (deck.masters ?? []).find((candidate) => candidate.id === slide.masterId) ?? deck.masters?.[0] ?? null;
   const slideNumber = deck.slides.indexOf(slide) + 1;
   return (
     <div
@@ -363,7 +365,7 @@ export function SlidePreview({
       style={{
         width: full ? "100%" : width,
         height: full ? "100%" : height,
-        background: slide.background ?? theme.background,
+        background: slide.background ?? activeMaster?.background ?? theme.background,
         position: "relative",
         overflow: "hidden",
       }}

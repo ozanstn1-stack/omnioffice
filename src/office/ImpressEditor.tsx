@@ -14,6 +14,7 @@ import {
   FolderOpen,
   Group,
   Image as ImageIcon,
+  LayoutGrid,
   LayoutTemplate,
   LineChart,
   Link2,
@@ -97,7 +98,7 @@ import { useAiStatus } from "./ai/editor-ai";
 import { alignBox, distributePositions } from "./impress/arrange";
 import { connectorPatch, nearestSite, recomputeConnectors, remapConnectorTargets } from "./impress/connectors";
 import { clampCrop, isFullCrop } from "./impress/crop-preview";
-import { AnimationDialog, ChartDialog, FooterDialog, MasterDialog } from "./impress/dialogs";
+import { AnimationDialog, ChartDialog, FooterDialog } from "./impress/dialogs";
 import { ImpressAiDialog } from "./impress/ImpressAiDialog";
 import { LAYOUTS, outlineSlides, TEXT_COLORS, textObject, THEMES } from "./impress/presets";
 import type { ImpressMatch } from "./impress/find-replace";
@@ -125,6 +126,12 @@ import { openIntoWorkspace, useEditorShortcuts, useOfficeSession } from "./useOf
 
 const LazyThemePaletteDialog = lazy(() =>
   import("./impress/ThemePaletteDialog").then((m) => ({ default: m.ThemePaletteDialog })),
+);
+const LazySlideMasterEditor = lazy(() =>
+  import("./impress/SlideMasterEditor").then((m) => ({ default: m.SlideMasterEditor })),
+);
+const LazySmartDiagramDialog = lazy(() =>
+  import("./impress/SmartDiagramDialog").then((m) => ({ default: m.SmartDiagramDialog })),
 );
 import { documentLocationLabel } from "./location-label";
 
@@ -204,6 +211,7 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
   const [animRunning, setAnimRunning] = useState<AnimationRunState>({});
   const [animDone, setAnimDone] = useState<AnimationDoneState>({});
   const [masterDialog, setMasterDialog] = useState(false);
+  const [smartDiagramOpen, setSmartDiagramOpen] = useState(false);
   const [chartPath, setChartPath] = useState<SelectionPath | null>(null);
   const [animationEditing, setAnimationEditing] = useState<Animation | null>(null);
   const aiStatus = useAiStatus();
@@ -1340,7 +1348,10 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
       style={{
         width: presenterView ? "100%" : "90vw",
         height: presenterView ? "100%" : `${(90 * deck.size.heightPt) / deck.size.widthPt}vh`,
-        background: showSlide.background ?? theme.background,
+        background:
+          showSlide.background ??
+          (masters.find((candidate) => candidate.id === showSlide.masterId) ?? masters[0])?.background ??
+          theme.background,
         touchAction: showTool === "pointer" ? undefined : "none",
       }}
       onPointerDown={(event) => {
@@ -1628,6 +1639,11 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
                 label={t("impress.rect")}
                 onClick={() => addObject("roundRect")}
               />
+              <ToolButton
+                icon={<LayoutGrid size={16} />}
+                label={t("impress.smartDiagram.button")}
+                onClick={() => setSmartDiagramOpen(true)}
+              />
             </RibbonGroup>
           </>
         ) : null}
@@ -1656,7 +1672,7 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
             </RibbonGroup>
             <RibbonGroup label={t("impress.background")}>
               <ToolColor
-                value={slide.background ?? theme.background}
+                value={slide.background ?? selectedMaster?.background ?? theme.background}
                 onChange={(background) => updateSlide((current) => ({ ...current, background }))}
                 title={t("impress.background")}
               />
@@ -1861,7 +1877,7 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
                 style={{
                   width: deck.size.widthPt * scale,
                   height: deck.size.heightPt * scale,
-                  background: slide.background ?? theme.background,
+                  background: slide.background ?? selectedMaster?.background ?? theme.background,
                 }}
                 onClick={(event) => event.stopPropagation()}
                 onPointerDown={beginMarquee}
@@ -2212,15 +2228,36 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
       ) : null}
 
       {masterDialog ? (
-        <MasterDialog
-          deck={deck}
-          slide={slide}
-          update={update}
-          onClose={() => setMasterDialog(false)}
-          onUseLayout={(masterId, layout) => {
-            updateSlide((current) => ({ ...current, masterId, layoutId: layout.id, layout: layout.kind }));
-          }}
-        />
+        <Suspense fallback={null}>
+          <LazySlideMasterEditor
+            deck={deck}
+            slide={slide}
+            update={update}
+            onClose={() => setMasterDialog(false)}
+            onUseLayout={(masterId, layout) => {
+              updateSlide((current) => ({ ...current, masterId, layoutId: layout.id, layout: layout.kind }));
+            }}
+          />
+        </Suspense>
+      ) : null}
+
+      {smartDiagramOpen ? (
+        <Suspense fallback={null}>
+          <LazySmartDiagramDialog
+            defaultAccent={theme.accent}
+            widthPt={deck.size.widthPt}
+            heightPt={deck.size.heightPt}
+            onClose={() => setSmartDiagramOpen(false)}
+            onInsert={(objects) => {
+              updateSlide((current) => {
+                const startZ = current.objects.reduce((max, obj) => Math.max(max, obj.z), 0) + 1;
+                const placed = objects.map((obj, idx) => ({ ...obj, z: startZ + idx }));
+                return { ...current, objects: [...current.objects, ...placed] };
+              });
+              setSmartDiagramOpen(false);
+            }}
+          />
+        </Suspense>
       ) : null}
 
       {footerDialog ? (

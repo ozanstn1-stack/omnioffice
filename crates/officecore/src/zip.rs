@@ -333,6 +333,16 @@ impl ZipWriter {
         });
     }
 
+    pub fn add_stored(&mut self, name: &str, data: &[u8]) {
+        self.entries.push(WriteEntry {
+            name: name.to_string(),
+            crc: crc32(data),
+            uncompressed_size: data.len() as u32,
+            method: 0,
+            data: data.to_vec(),
+        });
+    }
+
     pub fn add_text(&mut self, name: &str, text: &str) {
         self.add(name, text.as_bytes());
     }

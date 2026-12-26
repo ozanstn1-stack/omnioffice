@@ -10,8 +10,10 @@ import { registerFunction } from "../registry";
 import { ERR, FormulaError, flatten, isError, toNumber, type Scalar } from "../scalars";
 import { turkishHolidaySerialsBetween } from "../tr-holidays";
 
+export { dateToSerial, serialDay };
+
 /** A date argument that may be a serial number or an ISO-8601 string. */
-function dateArg(args: Scalar[][][], index: number): Date | FormulaError {
+export function dateArg(args: Scalar[][][], index: number): Date | FormulaError {
   if (args[index] === undefined) return ERR.value();
   const raw = args[index]?.[0]?.[0];
   if (typeof raw === "string" && raw.trim() !== "" && !Number.isFinite(Number(raw))) {
@@ -30,7 +32,7 @@ function numberArg(args: Scalar[][][], index: number, fallback: number): number 
   return isError(value) ? value : value;
 }
 
-function utc(date: Date): Date {
+export function utc(date: Date): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
@@ -43,12 +45,12 @@ function addMonths(date: Date, months: number): Date {
   return shifted;
 }
 
-function addDays(date: Date, days: number): Date {
+export function addDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * 86_400_000);
 }
 
 /** Monday = 0 ... Sunday = 6, the basis for both weekday functions. */
-function weekdayIndex(date: Date): number {
+export function weekdayIndex(date: Date): number {
   return (date.getUTCDay() + 6) % 7;
 }
 
@@ -339,7 +341,7 @@ registerFunction(
  * any argument is the text `"TR"`, the built-in Turkish official holidays that
  * fall inside `[from, to]`.
  */
-function holidaySet(args: Scalar[][][], from: number, to: number): Set<number> {
+export function holidaySet(args: Scalar[][][], from: number, to: number): Set<number> {
   const out = new Set<number>();
   let includeTurkish = false;
   for (const arg of args) {

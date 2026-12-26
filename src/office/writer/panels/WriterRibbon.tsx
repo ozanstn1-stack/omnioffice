@@ -222,6 +222,13 @@ function WriterViewTab({ state, actions }: { state: WriterRibbonState; actions: 
           onClick={actions.toggleNav}
           active={navOpen}
         />
+        {actions.toggleFocusMode ? (
+          <ToolButton
+            label={t("writer.focusMode")}
+            onClick={actions.toggleFocusMode}
+            active={Boolean(state.focusMode)}
+          />
+        ) : null}
       </RibbonGroup>
       <RibbonGroup label={t("writer.zoom")}>
         <ToolButton
@@ -240,6 +247,9 @@ function WriterViewTab({ state, actions }: { state: WriterRibbonState; actions: 
       <RibbonGroup label={t("writer.print")}>
         <ToolButton icon={<Printer size={16} />} label={t("common.print")} onClick={actions.print} />
         <ToolButton icon={<FileDown size={16} />} label={t("writer.exportPdf")} onClick={actions.exportPdf} />
+        {actions.exportEpub ? (
+          <ToolButton icon={<FileDown size={16} />} label={t("writer.exportEpub")} onClick={actions.exportEpub} />
+        ) : null}
       </RibbonGroup>
     </>
   );

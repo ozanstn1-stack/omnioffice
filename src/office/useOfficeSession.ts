@@ -61,6 +61,7 @@ const FILTERS: Record<OfficeKind, { name: string; extensions: string[] }[]> = {
   writer: [
     { name: "Word document", extensions: ["docx"] },
     { name: "OpenDocument text", extensions: ["odt"] },
+    { name: "EPUB e-book", extensions: ["epub"] },
     // UYAP `.udf` is experimental: no real UYAP file has verified the round
     // trip yet (RELEASE_READINESS.md), so the filter only appears with the flag.
     ...(flagEnabled("experimentalUdf") ? [{ name: "UYAP document", extensions: ["udf"] }] : []),
@@ -222,7 +223,7 @@ export function useOfficeSession(tab: OfficeTab) {
           const suggested = options?.defaultPath ?? suggestedName(tab, extension);
           const picked = await pickSaveToken(
             fileBaseName(suggested),
-            FILTERS[tab.kind]?.[0]?.extensions ?? [extension],
+            options?.extension ? [options.extension] : (FILTERS[tab.kind]?.[0]?.extensions ?? [extension]),
           ).catch(() => null);
           if (!picked) return null;
           saveToken = picked.token;
@@ -428,6 +429,47 @@ export function useOfficeSession(tab: OfficeTab) {
     }
   }, [t, tab]);
 
+  const exportEpub = useCallback(async (): Promise<string | null> => {
+    const defaultFile = `${tab.title}.epub`;
+    let path: string | undefined;
+    let outputToken: string | null = null;
+    let androidTarget: AndroidTarget | null = null;
+    if (isAndroid()) {
+      androidTarget = await pickAndroidSaveTarget(defaultFile, "application/epub+zip");
+      if (!androidTarget) return null;
+      path = await scratchPath("epub");
+    } else {
+      const picked = await pickSaveToken(defaultFile, ["epub"]).catch(() => null);
+      if (!picked) return null;
+      outputToken = picked.token;
+      path = picked.path ?? defaultFile;
+    }
+    setBusy(true);
+    try {
+      const result = await api.saveDocument("writer", tab.model, outputToken ?? path);
+      if (isAndroid()) {
+        const failures = await publishOutputs([result.path], androidTarget ? { file: androidTarget } : undefined);
+        if (failures.length) {
+          useToasts.getState().push({ kind: "error", title: t("errors.title"), detail: failures[0].error });
+        } else {
+          useToasts.getState().push({
+            kind: "success",
+            title: t("office.epubExported"),
+            detail: androidTarget?.name ?? fileBaseName(result.path),
+          });
+        }
+      } else {
+        useToasts.getState().push({ kind: "success", title: t("office.epubExported"), detail: result.path });
+      }
+      return result.path;
+    } catch (error) {
+      reportError(error, t);
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }, [t, tab]);
+
   const openRecentVersion = useCallback(
     async (version: number) => {
       try {
@@ -467,7 +509,18 @@ export function useOfficeSession(tab: OfficeTab) {
 
   const autosaveInterval = useSettings((state) => state.settings).autosaveSeconds ?? 30;
 
-  return { save, saveAs, exportPdf, print, busy, openRecentVersion, choosePath, openFile, autosaveInterval };
+  return {
+    save,
+    saveAs,
+    exportPdf,
+    exportEpub,
+    print,
+    busy,
+    openRecentVersion,
+    choosePath,
+    openFile,
+    autosaveInterval,
+  };
 }
 
 /**

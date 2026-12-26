@@ -255,7 +255,19 @@ export const mailMerge = (request: {
   outputDir: string;
   format: "pdf" | "docx";
   nameField?: string;
-}) => call((c) => c.officeMailMerge({ ...request, nameField: request.nameField || null }));
+  zipArchive?: boolean;
+  pdfPassword?: string;
+  passwordField?: string;
+}) =>
+  call((c) =>
+    c.officeMailMerge({
+      ...request,
+      nameField: request.nameField || null,
+      zipArchive: request.zipArchive ?? false,
+      pdfPassword: request.pdfPassword || null,
+      passwordField: request.passwordField || null,
+    }),
+  );
 
 export type MailMergePreviewResult = specta.MailMergePreviewResult;
 

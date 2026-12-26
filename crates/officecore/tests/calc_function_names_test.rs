@@ -20,19 +20,19 @@ use officecore::{odf, xlsx};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-/// Stored as `_xlfn.NAME` (100 functions, the Excel 2010 to 365 additions).
+/// Stored as `_xlfn.NAME` (113 functions, the Excel 2010 to 365 additions).
 #[rustfmt::skip]
 const PREFIXED: &[&str] = &[
-    "AGGREGATE", "ARRAYTOTEXT", "BASE", "BINOM.DIST", "BINOM.DIST.RANGE", "BINOM.INV", "BITAND", "BITOR", "BITXOR", "BYCOL", "BYROW", "CEILING.MATH", "CEILING.PRECISE",
-    "CHOOSECOLS", "CHOOSEROWS", "COMBINA", "CONCAT", "CONFIDENCE.NORM", "CONFIDENCE.T", "COVARIANCE.P",
-    "COVARIANCE.S", "DAYS", "DECIMAL", "DROP", "EXPAND", "EXPON.DIST", "FLOOR.MATH", "FLOOR.PRECISE", "FORECAST.LINEAR",
-    "FORMULATEXT", "GAUSS", "GROUPBY", "HSTACK", "IFNA", "IFS", "ISFORMULA", "ISOMITTED", "ISOWEEKNUM", "LAMBDA", "LET", "MAKEARRAY", "MAP", "MAXIFS", "MINIFS",
-    "MODE.MULT", "MODE.SNGL", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV", "NUMBERVALUE", "PDURATION", "PERCENTILE.EXC",
+    "ACOT", "AGGREGATE", "ARABIC", "ARRAYTOTEXT", "BASE", "BINOM.DIST", "BINOM.DIST.RANGE", "BINOM.INV", "BITAND", "BITLSHIFT", "BITOR", "BITRSHIFT", "BITXOR", "BYCOL", "BYROW", "CEILING.MATH", "CEILING.PRECISE",
+    "CHOOSECOLS", "CHOOSEROWS", "COMBINA", "CONCAT", "CONFIDENCE.NORM", "CONFIDENCE.T", "COT", "COVARIANCE.P",
+    "COVARIANCE.S", "CSC", "DAYS", "DECIMAL", "DROP", "ERF.PRECISE", "ERFC.PRECISE", "EXPAND", "EXPON.DIST", "FLOOR.MATH", "FLOOR.PRECISE", "FORECAST.LINEAR",
+    "FORMULATEXT", "GAMMA", "GAUSS", "GROUPBY", "HSTACK", "IFNA", "IFS", "ISFORMULA", "ISOMITTED", "ISOWEEKNUM", "LAMBDA", "LET", "MAKEARRAY", "MAP", "MAXIFS", "MINIFS",
+    "MODE.MULT", "MODE.SNGL", "MUNIT", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV", "NUMBERVALUE", "PDURATION", "PERCENTILE.EXC",
     "PERCENTILE.INC", "PERCENTOF", "PERCENTRANK.EXC", "PERCENTRANK.INC", "PERMUTATIONA", "PHI", "PIVOTBY", "POISSON.DIST", "QUARTILE.EXC",
-    "QUARTILE.INC", "RANK.EQ", "REDUCE", "REGEXEXTRACT", "REGEXREPLACE", "REGEXTEST", "RRI", "SCAN", "SEQUENCE", "SORTBY", "STDEV.P",
+    "QUARTILE.INC", "RANK.EQ", "REDUCE", "REGEXEXTRACT", "REGEXREPLACE", "REGEXTEST", "RRI", "SCAN", "SEC", "SEQUENCE", "SKEW.P", "SORTBY", "STDEV.P",
     "STDEV.S", "SWITCH", "T.DIST", "T.DIST.2T", "T.DIST.RT", "T.INV", "T.INV.2T", "TAKE", "TEXTAFTER", "TEXTBEFORE",
     "TEXTJOIN", "TEXTSPLIT", "TOCOL", "TOROW", "TRIMRANGE", "UNICHAR", "UNICODE", "UNIQUE", "VALUETOTEXT", "VAR.P", "VAR.S", "VSTACK",
-    "WRAPCOLS", "WRAPROWS", "XLOOKUP", "XMATCH", "XOR",
+    "WEIBULL.DIST", "WRAPCOLS", "WRAPROWS", "XLOOKUP", "XMATCH", "XOR",
 ];
 
 /// Stored as `_xlfn._xlws.NAME`.
@@ -51,15 +51,15 @@ const PLAIN: &[&str] = &[
     "HYPERLINK", "IBANDOGRULA", "IF", "IFERROR", "INDEX", "INDIRECT", "INFO", "INT", "INTERCEPT", "IRR", "ISBLANK", "ISERR",
     "ISERROR", "ISEVEN", "ISLOGICAL", "ISNA", "ISNONTEXT", "ISNUMBER", "ISO.CEILING", "ISODD", "ISTEXT", "LARGE",
     "LCM", "LEFT", "LEN", "LN", "LOG", "LOG10", "LOOKUP", "LOWER", "MATCH", "MAX", "MEDIAN", "MID", "MIN", "MINUTE",
-    "MIRR", "MOD", "MODE", "MONTH", "MROUND", "MULTINOMIAL", "N", "NA", "NETWORKDAYS", "NOMINAL", "NORMDIST",
+    "MIRR", "MOD", "MODE", "MONTH", "MROUND", "MULTINOMIAL", "N", "NA", "NETWORKDAYS", "NETWORKDAYS.INTL", "NOMINAL", "NORMDIST",
     "NORMINV", "NORMSDIST", "NORMSINV", "NOT", "NOW", "NPER", "NPV", "ODD", "OFFSET", "OR", "PEARSON", "PERCENTILE",
     "PERCENTRANK", "PERMUT", "PI", "PMT", "POISSON", "POWER", "PRODUCT", "PROPER", "PV", "QUARTILE", "QUOTIENT",
-    "RADIANS", "RAND", "RANDBETWEEN", "RANK", "RATE", "REPLACE", "REPT", "RIGHT", "ROUND", "ROUNDDOWN", "ROUNDUP",
+    "RADIANS", "RAND", "RANDBETWEEN", "RANK", "RATE", "REPLACE", "REPT", "RIGHT", "ROMAN", "ROUND", "ROUNDDOWN", "ROUNDUP",
     "ROW", "ROWS", "RSQ", "SEARCH", "SECOND", "SIGN", "SIN", "SLN", "SLOPE", "SMALL", "SQRT", "STANDARDIZE",
     "STDEV", "STDEVP", "STEYX", "SUBSTITUTE", "SUBTOTAL", "SUM", "SUMIF", "SUMIFS", "SUMPRODUCT", "SUMSQ",
     "SUMX2MY2", "SUMX2PY2", "SUMXMY2", "SYD", "T", "TAN", "TCKNDOGRULA", "TDIST", "TEXT", "TIME", "TIMEVALUE", "TINV", "TODAY",
     "TRANSPOSE", "TREND", "TRIM", "TRUE", "TRUNC", "UPPER", "VALUE", "VAR", "VARP", "VKNDOGRULA", "VLOOKUP", "WEEKDAY",
-    "WEEKNUM", "WORKDAY", "XIRR", "XNPV", "YAZIYLA", "YEAR",
+    "WEEKNUM", "WORKDAY", "WORKDAY.INTL", "XIRR", "XNPV", "YAZIYLA", "YEAR",
 ];
 
 fn registered() -> BTreeSet<&'static str> {
@@ -69,7 +69,7 @@ fn registered() -> BTreeSet<&'static str> {
 #[test]
 fn every_registered_function_is_classified_once() {
     let total = PREFIXED.len() + WORKSHEET_NAMESPACE.len() + PLAIN.len();
-    assert_eq!(total, 301, "the catalogue has 301 functions; update the lists and the README count together");
+    assert_eq!(total, 317, "the catalogue has 317 functions; update the lists and the README count together");
     assert_eq!(registered().len(), total, "a function is listed in two groups");
 }
 
@@ -346,7 +346,8 @@ fn excel_only_functions_are_microsoft_prefixed_in_ods() {
         assert!(
             stored.starts_with("of:=COM.MICROSOFT.")
                 || stored.starts_with(&format!("of:={name}("))
-                || *name == "FORMULATEXT",
+                || *name == "FORMULATEXT"
+                || *name == "SKEW.P",
             "{name}: {stored}"
         );
     }

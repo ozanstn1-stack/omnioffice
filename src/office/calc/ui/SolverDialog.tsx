@@ -42,7 +42,10 @@ export function SolverDialog({
 }: {
   defaultCell: string;
   onRun: (params: SolverDialogParams) => SolverResult;
-  onApply: (values: Record<string, number>) => void;
+  onApply: (
+    values: Record<string, number>,
+    options?: { generateReport: boolean; params: SolverDialogParams; result: SolverResult },
+  ) => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -54,6 +57,8 @@ export function SolverDialog({
   ]);
   const [constraints, setConstraints] = useState<SolverConstraintSpec[]>([]);
   const [result, setResult] = useState<SolverResult | null>(null);
+  const [lastParams, setLastParams] = useState<SolverDialogParams | null>(null);
+  const [generateReport, setGenerateReport] = useState(true);
 
   const parseOptNum = (raw: string): number | undefined => {
     const trimmed = raw.trim().replace(",", ".");
@@ -70,15 +75,15 @@ export function SolverDialog({
     const parsedConstraints = constraints
       .map((c) => ({ cell: c.cell.trim().toUpperCase(), op: c.op, rhs: Number(c.rhs.replace(",", ".")) }))
       .filter((c) => Boolean(c.cell) && Number.isFinite(c.rhs));
-    setResult(
-      onRun({
-        objectiveCell: objectiveCell.trim().toUpperCase(),
-        goal,
-        targetValue: Number.isFinite(tv) ? tv : 0,
-        variables: parsedVars,
-        constraints: parsedConstraints,
-      }),
-    );
+    const nextParams: SolverDialogParams = {
+      objectiveCell: objectiveCell.trim().toUpperCase(),
+      goal,
+      targetValue: Number.isFinite(tv) ? tv : 0,
+      variables: parsedVars,
+      constraints: parsedConstraints,
+    };
+    setLastParams(nextParams);
+    setResult(onRun(nextParams));
   };
 
   return (
@@ -233,7 +238,7 @@ export function SolverDialog({
         </div>
 
         {result ? (
-          <div className="card-soft p-2.5 text-xs">
+          <div className="card-soft p-2.5 text-xs flex flex-col gap-1.5">
             <p style={{ color: result.converged ? "var(--ok)" : "var(--danger)" }}>
               {result.converged
                 ? t("calc.solver.converged", {
@@ -242,6 +247,10 @@ export function SolverDialog({
                   })
                 : t("calc.solver.failed", { reason: result.error ?? `violation=${result.maxViolation.toFixed(4)}` })}
             </p>
+            <label className="check">
+              <input type="checkbox" checked={generateReport} onChange={(e) => setGenerateReport(e.target.checked)} />
+              {t("calc.solver.generateReport")}
+            </label>
           </div>
         ) : null}
 
@@ -258,7 +267,7 @@ export function SolverDialog({
             disabled={!result || !Number.isFinite(result.objective)}
             onClick={() => {
               if (result) {
-                onApply(result.values);
+                onApply(result.values, lastParams ? { generateReport, params: lastParams, result } : undefined);
                 onClose();
               }
             }}

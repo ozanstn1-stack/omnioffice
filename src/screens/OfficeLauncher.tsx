@@ -13,7 +13,7 @@ export type OfficeKind = "writer" | "calc" | "impress";
 
 const OFFICE_EXTENSIONS: Record<OfficeKind, string[]> = {
   // UYAP `.udf` is experimental and only listed with the flag on.
-  writer: ["docx", "odt", "rtf", "txt", "md", ...(flagEnabled("experimentalUdf") ? ["udf"] : [])],
+  writer: ["docx", "odt", "epub", "rtf", "txt", "md", ...(flagEnabled("experimentalUdf") ? ["udf"] : [])],
   calc: ["xlsx", "xls", "ods", "csv", "tsv"],
   impress: ["pptx", "odp"],
 };

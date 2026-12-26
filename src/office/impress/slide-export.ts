@@ -17,33 +17,65 @@ function renderObject(obj: SlideObject): string {
     const mime = escapeXml(obj.image.mime || "image/png");
     return `<image x="${x}" y="${y}" width="${w}" height="${h}" href="data:${mime};base64,${obj.image.dataBase64}" />`;
   }
+  if (obj.kind === "line" && obj.line) {
+    const x2 = Number(obj.line.x2) || x + w;
+    const y2 = Number(obj.line.y2) || y;
+    const lineStroke = stroke !== "none" ? stroke : "#2563eb";
+    return `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="${lineStroke}" stroke-width="${sw}" />`;
+  }
   if (obj.kind === "ellipse") {
-    return `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" />`;
+    const shape = `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" />`;
+    const lines = (obj.text?.paragraphs ?? []).map((p) => p.text ?? "").filter((line) => line.length > 0);
+    const tc = escapeXml(obj.text?.color || obj.text?.paragraphs?.[0]?.color || "#0f172a");
+    const fs = Number(obj.text?.sizePt || obj.text?.paragraphs?.[0]?.sizePt || 14) || 14;
+    const textEl =
+      lines.length > 0
+        ? `<text x="${x + w / 2}" y="${y + h / 2 + fs / 3}" text-anchor="middle" font-family="sans-serif" font-size="${fs}" fill="${tc}">${lines
+            .map((line, i) => `<tspan x="${x + w / 2}" dy="${i === 0 ? 0 : fs + 4}">${escapeXml(line)}</tspan>`)
+            .join("")}</text>`
+        : "";
+    return `${shape}${textEl}`;
   }
   const shape =
     obj.kind === "rect" || obj.kind === "roundRect"
       ? `<rect x="${x}" y="${y}" width="${w}" height="${h}"${obj.kind === "roundRect" ? ' rx="10"' : ""} fill="${fill}" stroke="${stroke}" stroke-width="${sw}" />`
       : "";
   const lines = (obj.text?.paragraphs ?? []).map((p) => p.text ?? "").filter((line) => line.length > 0);
+  const tc = escapeXml(obj.text?.color || obj.text?.paragraphs?.[0]?.color || "#0f172a");
+  const fs = Number(obj.text?.sizePt || obj.text?.paragraphs?.[0]?.sizePt || 16) || 16;
+  const align = obj.text?.align === "center" ? "middle" : obj.text?.align === "right" ? "end" : "start";
+  const tx = align === "middle" ? x + w / 2 : align === "end" ? x + w - 8 : x + 8;
   const textEl =
     lines.length > 0
-      ? `<text x="${x + 8}" y="${y + 24}" font-family="sans-serif" font-size="16" fill="#0f172a">${lines
-          .map((line, i) => `<tspan x="${x + 8}" dy="${i === 0 ? 0 : 22}">${escapeXml(line)}</tspan>`)
+      ? `<text x="${tx}" y="${y + Math.max(fs + 4, h / 2 + fs / 3 - ((lines.length - 1) * (fs + 4)) / 2)}" text-anchor="${align}" font-family="sans-serif" font-size="${fs}" fill="${tc}">${lines
+          .map((line, i) => `<tspan x="${tx}" dy="${i === 0 ? 0 : fs + 6}">${escapeXml(line)}</tspan>`)
           .join("")}</text>`
       : "";
   return `${shape}${textEl}`;
 }
 
 /** Converts an Impress slide into a standalone SVG string. */
-export function slideToSvg(slide: Slide, widthPt = 960, heightPt = 540): string {
+export function slideToSvg(
+  slide: Slide,
+  widthPt = 960,
+  heightPt = 540,
+  extraObjects: SlideObject[] = [],
+  footerText?: string,
+): string {
   const bg = escapeXml(slide.background || "#ffffff");
-  const body = (slide.objects ?? []).map(renderObject).join("\n  ");
+  const body = [...extraObjects, ...(slide.objects ?? [])].map(renderObject).join("\n  ");
+  const footerEl = footerText
+    ? `<text x="24" y="${heightPt - 14}" font-family="sans-serif" font-size="11" fill="#64748b">${escapeXml(footerText)}</text>`
+    : "";
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${widthPt}" height="${heightPt}" viewBox="0 0 ${widthPt} ${heightPt}">`,
     `  <rect width="${widthPt}" height="${heightPt}" fill="${bg}" />`,
     `  ${body}`,
+    footerEl ? `  ${footerEl}` : "",
     `</svg>`,
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 /** Triggers a browser download of the rendered slide as SVG. */

@@ -154,3 +154,86 @@ pub fn strip_encryption_metadata(doc: &mut Document) {
     doc.trailer.remove(b"Encrypt");
     doc.encryption_state = None;
 }
+
+/// Encrypts raw PDF bytes in memory with AES-256 (PDF 2.0 / revision 6).
+pub fn protect_pdf_bytes(pdf_bytes: &[u8], options: &ProtectOptions) -> PdfResult<Vec<u8>> {
+    if options.user_password.is_empty() && options.owner_password.is_empty() {
+        return Err(PdfError::InvalidInput("a password is required".into()));
+    }
+    let restricted =
+        !(options.allow_printing && options.allow_copying && options.allow_editing && options.allow_commenting);
+    if restricted && (options.owner_password.is_empty() || options.owner_password == options.user_password) {
+        return Err(PdfError::InvalidInput(
+            "restrictions need an owner password that differs from the user password".into(),
+        ));
+    }
+    let mut doc = Document::load_mem(pdf_bytes).map_err(|e| PdfError::from_lopdf(e, None))?;
+    if doc.is_encrypted() {
+        return Err(PdfError::InvalidInput("this document is already password protected".into()));
+    }
+    let effective_owner = if options.owner_password.is_empty() {
+        options.user_password.as_str()
+    } else {
+        options.owner_password.as_str()
+    };
+    let crypt_filter: Arc<dyn CryptFilter> = Arc::new(Aes256CryptFilter);
+    let state = EncryptionState::try_from(EncryptionVersion::V5 {
+        encrypt_metadata: true,
+        crypt_filters: BTreeMap::from([(b"StdCF".to_vec(), crypt_filter)]),
+        file_encryption_key: &random_key()?,
+        stream_filter: b"StdCF".to_vec(),
+        string_filter: b"StdCF".to_vec(),
+        owner_password: effective_owner,
+        user_password: &options.user_password,
+        permissions: options.permissions(),
+    })
+    .map_err(|e| PdfError::ProcessingFailed(format!("encryption setup failed: {e}")))?;
+    doc.encrypt(&state).map_err(|e| PdfError::ProcessingFailed(format!("encryption failed: {e}")))?;
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(|e| PdfError::ProcessingFailed(format!("could not save encrypted pdf: {e}")))?;
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lopdf::{dictionary, Object, Stream};
+
+    #[test]
+    fn protect_pdf_bytes_encrypts_and_enforces_user_password() {
+        let mut doc = Document::with_version("1.7");
+        let pages_id = doc.new_object_id();
+        let content_id = doc.add_object(Stream::new(dictionary! {}, b"BT /F1 12 Tf ET".to_vec()));
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 200.into(), 200.into()],
+            "Contents" => content_id,
+        });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => vec![page_id.into()], "Count" => 1 }),
+        );
+        let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog_id);
+        let mut raw = Vec::new();
+        doc.save_to(&mut raw).unwrap();
+
+        let encrypted = protect_pdf_bytes(
+            &raw,
+            &ProtectOptions {
+                user_password: "secret".into(),
+                owner_password: String::new(),
+                allow_printing: true,
+                allow_copying: true,
+                allow_editing: true,
+                allow_commenting: true,
+            },
+        )
+        .unwrap();
+        let wrong = lopdf::LoadOptions { password: Some("wrong".into()), ..Default::default() };
+        let ok = lopdf::LoadOptions { password: Some("secret".into()), ..Default::default() };
+        assert!(Document::load_mem_with_options(&encrypted, wrong).is_err());
+        assert!(Document::load_mem_with_options(&encrypted, ok).is_ok());
+    }
+}

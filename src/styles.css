@@ -2788,6 +2788,28 @@ body {
 .writer-nav-item:hover {
   background: var(--surface-2);
 }
+.writer-editor.is-focus-mode .editor-scroll {
+  padding: 24px 0;
+  background: var(--surface-2);
+}
+.writer-editor.is-focus-mode .writer-page-sheet {
+  box-shadow: 0 8px 32px rgba(15, 23, 42, 0.14);
+}
+.writer-focus-pill {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.16);
+  font-size: 12px;
+}
 .writer-pages {
   display: flex;
   flex-direction: column;
