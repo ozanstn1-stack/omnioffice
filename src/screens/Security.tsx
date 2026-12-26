@@ -171,7 +171,7 @@ function Protect({ initialFiles, dragging }: { initialFiles?: string[]; dragging
               </p>
             ) : null}
             <Badge tone="ok">
-              <ShieldCheck size={12} /> AES-256
+              <ShieldCheck size={12} /> {t("security.aes256")}
             </Badge>
             <p className="text-xs muted flex items-start gap-1.5">
               <Lock size={12} style={{ marginTop: 2 }} /> {t("security.note")}

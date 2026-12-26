@@ -210,10 +210,10 @@ export function Ocr({ initialFiles, dragging }: { initialFiles?: string[]; dragg
                   <Field label={t("ocr.psm")}>
                     <select className="select" value={psm} onChange={(event) => setPsm(Number(event.target.value))}>
                       <option value={3}>{t("ocr.psmAuto")}</option>
-                      <option value={1}>Auto + OSD</option>
+                      <option value={1}>{t("ocr.psmAutoOsd")}</option>
                       <option value={6}>{t("ocr.psmSingleBlock")}</option>
                       <option value={7}>{t("ocr.psmSingleLine")}</option>
-                      <option value={11}>Sparse text</option>
+                      <option value={11}>{t("ocr.psmSparseText")}</option>
                     </select>
                   </Field>
                   <Field label={t("ocr.dpi")}>

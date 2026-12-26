@@ -551,8 +551,9 @@ export function Organize({ initialFiles, dragging }: { initialFiles?: string[]; 
                 <span>
                   {t("organize.deleteConfirmBody")}
                   <br />
-                  <span className="kbd">Ctrl</span> <span className="kbd">A</span> · <span className="kbd">Del</span> ·{" "}
-                  <span className="kbd">Ctrl</span> <span className="kbd">Z</span>
+                  <span className="kbd">{t("kbd.ctrl")}</span> <span className="kbd">{"A"}</span> ·{" "}
+                  <span className="kbd">{t("kbd.del")}</span> · <span className="kbd">{t("kbd.ctrl")}</span>{" "}
+                  <span className="kbd">{"Z"}</span>
                 </span>
               </Card>
             </>

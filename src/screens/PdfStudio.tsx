@@ -1153,9 +1153,9 @@ export function PdfStudio({ initialFiles, dragging }: { initialFiles?: string[];
           <p className="muted small">{t("studio.pdfaHint")}</p>
           <div className="row">
             <select value={level} onChange={(event) => setLevel(event.target.value)}>
-              <option value="A-1b">PDF/A-1b</option>
-              <option value="A-2b">PDF/A-2b</option>
-              <option value="A-3b">PDF/A-3b</option>
+              <option value="A-1b">{t("studio.pdfa1b")}</option>
+              <option value="A-2b">{t("studio.pdfa2b")}</option>
+              <option value="A-3b">{t("studio.pdfa3b")}</option>
             </select>
             <button
               type="button"
@@ -1320,7 +1320,7 @@ export function PdfStudio({ initialFiles, dragging }: { initialFiles?: string[];
                         {run.text || "—"}
                       </span>
                       <span className="muted text-xs">
-                        {run.font ?? "?"} · {run.fontSizePt.toFixed(1)} pt
+                        {run.font ?? "?"} · {run.fontSizePt.toFixed(1)} {t("unit.pt")}
                         {run.editable ? "" : ` · ${run.note ?? t("studio.textReadOnly")}`}
                       </span>
                     </button>

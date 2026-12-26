@@ -14,10 +14,10 @@ use crate::ai::edit as ai_edit;
 #[cfg(target_os = "android")]
 use crate::android_update;
 use crate::{
-    ai, ai_vault, android_intent, android_print, android_share, commands, compare_export, diagnostics, eml_export,
-    evidence, file_dirs, files, invoice_hybrid, jobs, lan_sync, launch, links, oauth, office, office_pdfa,
-    office_tools, pdf_attachments, pdf_form_builder, pdf_v3, person_cards, plugin, privacy_lock, provenance, qr_cmd,
-    recent, recipes, scanner, sign, signatures, sync, trust_store, update, vault, verify_batch,
+    ai, ai_vault, android_intent, android_print, android_share, android_tts, commands, compare_export, diagnostics,
+    eml_export, evidence, file_dirs, files, invoice_hybrid, jobs, lan_sync, launch, links, oauth, office, office_pdfa,
+    office_tools, pdf_attachments, pdf_form_builder, pdf_v3, person_cards, plugin, presenter_remote, privacy_lock,
+    provenance, qr_cmd, recent, recipes, scanner, sign, signatures, sync, trust_store, update, vault, verify_batch,
 };
 use tauri::ipc::Invoke;
 use tauri::Wry;
@@ -94,6 +94,9 @@ domain! {
         android_intent::android_open_with_diagnostics,
         android_share::share_document_file,
         android_print::print_pdf_file,
+        android_tts::tts_speak,
+        android_tts::tts_stop,
+        android_tts::tts_voices,
         commands::log_operation,
         commands::load_operations,
         commands::clear_operations,
@@ -361,6 +364,10 @@ domain! {
         lan_sync::lan_trash_list,
         lan_sync::lan_trash_restore,
         lan_sync::lan_trash_purge,
+        presenter_remote::presenter_remote_start,
+        presenter_remote::presenter_remote_update_state,
+        presenter_remote::presenter_remote_stop,
+        presenter_remote::presenter_remote_status,
     }
 }
 
@@ -469,5 +476,5 @@ mod tests {
     }
 
     /// The number of entries in the domain lists, Android-only ones included.
-    const TOTAL: usize = 280;
+    const TOTAL: usize = 287;
 }

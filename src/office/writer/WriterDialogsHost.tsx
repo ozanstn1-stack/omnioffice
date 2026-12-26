@@ -15,9 +15,6 @@ import { ImageOptions, WatermarkOptions } from "./objects";
 import { FindReplaceDialog } from "./panels/FindReplaceDialog";
 import { CommentsPane } from "./panels/CommentsPane";
 import { ReviewPane } from "./panels/ReviewPane";
-import { SpellPane } from "./panels/SpellPane";
-import { RegulationPane } from "./panels/RegulationPane";
-import { CrossReferenceDialog } from "./panels/CrossReferenceDialog";
 import { SectionsDialog } from "./panels/SectionsDialog";
 import { WriterAiDialog, type WriterAiTask } from "./WriterAiDialog";
 import { WriterChartModal, type WriterChartDialogState } from "./WriterChartBlock";
@@ -27,6 +24,11 @@ import type { WordSpellError } from "./spell";
 import type { LetterViolation } from "../../lib/official-letter";
 import type { useAiStatus } from "../ai/editor-ai";
 
+const SpellPane = lazy(() => import("./panels/SpellPane").then((m) => ({ default: m.SpellPane })));
+const RegulationPane = lazy(() => import("./panels/RegulationPane").then((m) => ({ default: m.RegulationPane })));
+const CrossReferenceDialog = lazy(() =>
+  import("./panels/CrossReferenceDialog").then((m) => ({ default: m.CrossReferenceDialog })),
+);
 const WriterQrDialog = lazy(() => import("./WriterQrDialog").then((m) => ({ default: m.WriterQrDialog })));
 const WriterCitationDialog = lazy(() =>
   import("./panels/WriterCitationDialog").then((m) => ({ default: m.WriterCitationDialog })),
@@ -224,40 +226,46 @@ export function WriterDialogsHost(props: WriterDialogsHostProps) {
       ) : null}
 
       {props.spellOpen ? (
-        <SpellPane
-          errors={props.spellErrors}
-          loading={props.spellLoading}
-          onRecheck={props.onRecheckSpell}
-          onJump={props.onJumpToBlock}
-          onApply={props.onApplySpell}
-          onClose={props.onCloseSpell}
-        />
+        <Suspense fallback={null}>
+          <SpellPane
+            errors={props.spellErrors}
+            loading={props.spellLoading}
+            onRecheck={props.onRecheckSpell}
+            onJump={props.onJumpToBlock}
+            onApply={props.onApplySpell}
+            onClose={props.onCloseSpell}
+          />
+        </Suspense>
       ) : null}
 
       {props.regulationOpen ? (
-        <RegulationPane
-          violations={props.regulationViolations}
-          onRecheck={props.onRecheckRegulation}
-          onJump={props.onJumpToBlock}
-          onFix={props.onFixRegulation}
-          onFixAll={props.onFixAllRegulations}
-          onClose={props.onCloseRegulation}
-        />
+        <Suspense fallback={null}>
+          <RegulationPane
+            violations={props.regulationViolations}
+            onRecheck={props.onRecheckRegulation}
+            onJump={props.onJumpToBlock}
+            onFix={props.onFixRegulation}
+            onFixAll={props.onFixAllRegulations}
+            onClose={props.onCloseRegulation}
+          />
+        </Suspense>
       ) : null}
 
       {props.fieldOpen ? (
-        <CrossReferenceDialog
-          kind={props.fieldKind}
-          onKind={props.onFieldKind}
-          target={props.fieldTarget}
-          onTarget={props.onFieldTarget}
-          bookmarks={document.bookmarks ?? []}
-          bookmarkName={props.bookmarkName}
-          onBookmarkName={props.onBookmarkName}
-          onInsert={props.onInsertField}
-          onAddBookmark={props.onAddBookmark}
-          onClose={props.onCloseField}
-        />
+        <Suspense fallback={null}>
+          <CrossReferenceDialog
+            kind={props.fieldKind}
+            onKind={props.onFieldKind}
+            target={props.fieldTarget}
+            onTarget={props.onFieldTarget}
+            bookmarks={document.bookmarks ?? []}
+            bookmarkName={props.bookmarkName}
+            onBookmarkName={props.onBookmarkName}
+            onInsert={props.onInsertField}
+            onAddBookmark={props.onAddBookmark}
+            onClose={props.onCloseField}
+          />
+        </Suspense>
       ) : null}
 
       {props.sectionsOpen ? (

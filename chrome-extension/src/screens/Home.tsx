@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import {
   AlignJustify,
+  BookCopy,
+  Bookmark,
   BookOpen,
   Combine,
   Files,
@@ -28,6 +30,8 @@ const CARDS: { id: ScreenId; title: string; description: string; icon: React.Rea
   { id: "compress", title: "Compress", description: "Lossless or strong re-render with estimates.", icon: <Minimize2 size={20} />, accent: true },
   { id: "convert", title: "Convert", description: "PDF → PNG/JPG and images → PDF.", icon: <Images size={20} />, accent: true },
   { id: "pageops", title: "Page tools", description: "Extract, delete and rotate pages quickly.", icon: <Wand2 size={20} /> },
+  { id: "booklet", title: "Booklet & N-up", description: "2-up, 4-up grids and saddle-stitch booklets.", icon: <BookCopy size={20} />, accent: true },
+  { id: "bookmarks", title: "PDF bookmarks", description: "Edit outline bookmarks with Unicode titles.", icon: <Bookmark size={20} /> },
   { id: "watermark", title: "Watermark", description: "Text stamps with position and opacity.", icon: <Stamp size={20} /> },
   { id: "numbering", title: "Page numbers", description: "Four formats, six positions, start value.", icon: <Hash size={20} /> },
   { id: "headerfooter", title: "Headers & Bates", description: "Stamp {page}, {pages}, and Bates IDs.", icon: <AlignJustify size={20} /> },

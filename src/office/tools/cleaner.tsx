@@ -80,7 +80,7 @@ export function CleanerScreen() {
           <p className="mono">{path || t("cleaner.noFile")}</p>
           {footprint !== null ? (
             <p className="muted">
-              {t("cleaner.images")}: {(footprint / 1024).toFixed(0)} KB
+              {t("cleaner.images")}: {(footprint / 1024).toFixed(0)} {t("unit.kb")}
             </p>
           ) : null}
           <div className="stack">
@@ -136,7 +136,8 @@ export function CleanerScreen() {
         <div className="card">
           <h3>{t("cleaner.results")}</h3>
           <p>
-            {(result.bytesBefore / 1024).toFixed(0)} KB → {(result.bytesAfter / 1024).toFixed(0)} KB
+            {(result.bytesBefore / 1024).toFixed(0)} {t("unit.kb")} → {(result.bytesAfter / 1024).toFixed(0)}{" "}
+            {t("unit.kb")}
           </p>
           <ul>
             {result.actions.map((action, index) => (

@@ -101,6 +101,10 @@ export const commands = {
 	lanTrashRestore: (folder: string, id: string) => typedError<LanStatusView_Serialize, PdfError>(__TAURI_INVOKE("lan_trash_restore", { folder, id })),
 	/**  Drops expired trash entries (older than the 30-day retention window). */
 	lanTrashPurge: () => typedError<number, PdfError>(__TAURI_INVOKE("lan_trash_purge")),
+	presenterRemoteStart: (state: PresenterStateInput) => typedError<PresenterRemoteInfo_Serialize, PdfError>(__TAURI_INVOKE("presenter_remote_start", { state })),
+	presenterRemoteUpdateState: (state: PresenterStateInput) => typedError<null, PdfError>(__TAURI_INVOKE("presenter_remote_update_state", { state })),
+	presenterRemoteStop: () => typedError<null, PdfError>(__TAURI_INVOKE("presenter_remote_stop")),
+	presenterRemoteStatus: () => __TAURI_INVOKE<PresenterRemoteInfo_Serialize>("presenter_remote_status"),
 	oauthStatus: () => __TAURI_INVOKE<OAuthStatus[]>("oauth_status"),
 	oauthSaveClient: (provider: string, clientId: string, clientSecret: string | null, tenant: string | null) => typedError<OAuthStatus[], PdfError>(__TAURI_INVOKE("oauth_save_client", { provider, clientId, clientSecret, tenant })),
 	oauthConnect: (provider: string) => typedError<OAuthStatus[], PdfError>(__TAURI_INVOKE("oauth_connect", { provider })),
@@ -441,6 +445,9 @@ export const commands = {
 	 */
 	shareDocumentFile: (path: string, mimeType: string | null, title: string | null) => typedError<null, PdfError>(__TAURI_INVOKE("share_document_file", { path, mimeType, title })),
 	printPdfFile: (path: string, jobName: string | null) => typedError<null, PdfError>(__TAURI_INVOKE("print_pdf_file", { path, jobName })),
+	ttsSpeak: (text: string, lang: string | null, rate: number | null) => typedError<null, PdfError>(__TAURI_INVOKE("tts_speak", { text, lang, rate })),
+	ttsStop: () => typedError<null, PdfError>(__TAURI_INVOKE("tts_stop")),
+	ttsVoices: () => typedError<TtsVoice[], PdfError>(__TAURI_INVOKE("tts_voices")),
 	logOperation: (entry: OperationLogRequest_Deserialize) => typedError<null, PdfError>(__TAURI_INVOKE("log_operation", { entry })),
 	loadOperations: () => __TAURI_INVOKE<OperationEntry_Serialize[]>("load_operations"),
 	clearOperations: () => typedError<null, PdfError>(__TAURI_INVOKE("clear_operations")),
@@ -4561,6 +4568,34 @@ export type PosterRequest_Serialize = {
 	jobId: string | null,
 };
 
+export type PresenterRemoteInfo = PresenterRemoteInfo_Serialize | PresenterRemoteInfo_Deserialize;
+
+export type PresenterRemoteInfo_Deserialize = {
+	running: boolean,
+	url?: string | null,
+	token?: string | null,
+	port?: number | null,
+	qrSvg?: string | null,
+};
+
+export type PresenterRemoteInfo_Serialize = {
+	running: boolean,
+	url: string | null,
+	token: string | null,
+	port: number | null,
+	qrSvg: string | null,
+};
+
+export type PresenterStateInput = {
+	slideIndex: number,
+	totalSlides: number,
+	title: string,
+	notes: string,
+	shade: string,
+	elapsedMs: number,
+	active: boolean,
+};
+
 export type PrivacyLockConfigInput = PrivacyLockConfigInput_Serialize | PrivacyLockConfigInput_Deserialize;
 
 export type PrivacyLockConfigInput_Deserialize = {
@@ -6175,6 +6210,12 @@ export type TrustedRootInfo = {
 	issuer: string,
 	notAfter: string,
 	source: string,
+};
+
+export type TtsVoice = {
+	name: string,
+	locale: string,
+	offline: boolean,
 };
 
 export type UblInvoice = UblInvoice_Serialize | UblInvoice_Deserialize;

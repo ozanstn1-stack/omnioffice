@@ -30,10 +30,9 @@ export function PrintLayoutDialog({
             onChange={(event) => patch({ paperSize: Number(event.target.value) })}
           >
             <option value={9}>A4</option>
-            <option value={1}>Letter</option>
-            <option value={5}>Legal</option>
+            <option value={1}>{t("paper.letter")}</option>
+            <option value={5}>{t("paper.legal")}</option>
             <option value={8}>A3</option>
-            <option value={9}>A4</option>
             <option value={11}>A5</option>
           </select>
         </label>

@@ -23,4 +23,8 @@ commands.allow = [
   "lan_trash_list",
   "lan_trash_restore",
   "lan_trash_purge",
+  "presenter_remote_start",
+  "presenter_remote_update_state",
+  "presenter_remote_stop",
+  "presenter_remote_status",
 ]

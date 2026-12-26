@@ -250,7 +250,7 @@ fn peer_view(peer: &PairedPeer) -> LanPeerView {
     }
 }
 
-fn local_lan_ipv4() -> Option<String> {
+pub(crate) fn local_lan_ipv4() -> Option<String> {
     let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("192.0.2.1:80").ok()?;
     let addr = socket.local_addr().ok()?;

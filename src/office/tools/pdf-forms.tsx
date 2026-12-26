@@ -163,10 +163,10 @@ export function PdfFormsScreen() {
                       )
                     }
                   >
-                    <option value="text">text</option>
-                    <option value="checkbox">checkbox</option>
-                    <option value="radio">radio</option>
-                    <option value="dropdown">dropdown</option>
+                    <option value="text">{t("forms.kindText")}</option>
+                    <option value="checkbox">{t("forms.kindCheckbox")}</option>
+                    <option value="radio">{t("forms.kindRadio")}</option>
+                    <option value="dropdown">{t("forms.kindDropdown")}</option>
                   </select>
                 </td>
                 <td>

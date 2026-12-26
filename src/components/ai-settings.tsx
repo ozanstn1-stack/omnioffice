@@ -240,7 +240,7 @@ export function AiSettings() {
             setModel("llama3.2");
           }}
         >
-          Ollama (11434)
+          {t("ai.presetOllama")}
         </Button>
         <Button
           size="sm"

@@ -27,8 +27,9 @@ import { useT } from "../../lib/i18n";
 import { isAndroid, openAnyFile, printPdfOnAndroid } from "../../lib/mobile";
 import { shareWithCheck } from "../../lib/presend-gate";
 import type { ReaderLayoutMode, ReaderScrollMode, ReaderTheme } from "../../lib/reader-search";
-import { clampSpeechRate, pageTextFromRuns, speechSupported, type SpeechWindow } from "../../lib/reader-text";
+import { clampSpeechRate, pageTextFromRuns } from "../../lib/reader-text";
 import { reportError, useToasts } from "../../lib/store";
+import { isTtsPaused, pauseTts, resumeTts, speakTts, stopTts, ttsSupported } from "../../lib/tts";
 import { copyText } from "./reader-pro-helpers";
 
 export function ReaderSearchControls({
@@ -183,40 +184,38 @@ export function ReaderToolbarExtras({
   const pushToast = useToasts((s) => s.push);
   const [speechRate, setSpeechRate] = useState(1);
   const [speechState, setSpeechState] = useState<"idle" | "speaking" | "paused">("idle");
-  const canSpeak = useMemo(
-    () => speechSupported(typeof window === "undefined" ? undefined : (window as unknown as SpeechWindow)),
-    [],
-  );
+  const canSpeak = useMemo(() => ttsSupported(), []);
   const stopSpeaking = useCallback(() => {
-    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+    stopTts();
     setSpeechState("idle");
   }, []);
   const speakPage = useCallback(() => {
-    if (typeof window === "undefined" || !speechSupported(window as unknown as SpeechWindow)) return;
     const text = currentRuns ? pageTextFromRuns(currentRuns) : "";
     if (!text.trim()) {
       pushToast({ kind: "info", title: t("reader.noTextLayerShort") });
       return;
     }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "tr-TR";
-    utterance.rate = clampSpeechRate(speechRate);
-    utterance.onend = () => setSpeechState("idle");
-    utterance.onerror = () => setSpeechState("idle");
-    setSpeechState("speaking");
-    window.speechSynthesis.speak(utterance);
+    void speakTts(text, {
+      lang: "tr-TR",
+      rate: speechRate,
+      onStart: () => setSpeechState("speaking"),
+      onEnd: () => setSpeechState("idle"),
+      onError: () => setSpeechState("idle"),
+    });
   }, [currentRuns, pushToast, speechRate, t]);
   const togglePause = useCallback(() => {
-    if (typeof window === "undefined" || !window.speechSynthesis) return;
-    if (window.speechSynthesis.paused) {
-      window.speechSynthesis.resume();
+    if (isAndroid()) {
+      stopSpeaking();
+      return;
+    }
+    if (isTtsPaused()) {
+      resumeTts();
       setSpeechState("speaking");
     } else {
-      window.speechSynthesis.pause();
+      pauseTts();
       setSpeechState("paused");
     }
-  }, []);
+  }, [stopSpeaking]);
   useEffect(() => () => stopSpeaking(), [docKey, stopSpeaking]);
 
   const copyPage = async () => {

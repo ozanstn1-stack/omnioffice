@@ -388,7 +388,7 @@ export function Redact({ initialFiles, dragging }: { initialFiles?: string[]; dr
                   {t("redact.drawHint")}{" "}
                   {geometry ? (
                     <span className="muted">
-                      {Math.round(geometry.width)} × {Math.round(geometry.height)} pt
+                      {Math.round(geometry.width)} × {Math.round(geometry.height)} {t("unit.pt")}
                     </span>
                   ) : null}
                 </p>

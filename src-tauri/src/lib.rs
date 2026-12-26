@@ -14,6 +14,7 @@ mod android_lan;
 mod android_print;
 mod android_privacy;
 mod android_share;
+mod android_tts;
 // Android in-app update; host tests cover the URL/checksum helpers too.
 #[cfg(any(target_os = "android", test))]
 mod android_update;
@@ -56,6 +57,8 @@ mod pdf_tables;
 mod pdf_v3;
 mod person_cards;
 mod plugin;
+mod presenter_remote;
+mod presenter_remote_html;
 mod privacy_lock;
 mod provenance;
 mod qr_cmd;
@@ -160,6 +163,9 @@ pub fn run() {
     // Android native print dialog (PrintManager); see android_print.rs.
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android_print::init());
+    // Android offline Text-to-Speech bridge (TextToSpeech); see android_tts.rs.
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(android_tts::init());
     // Desktop auto-update plus the `relaunch` used after installing one; both
     // are desktop only (Android updates run through android_update.rs).
     #[cfg(desktop)]
@@ -313,6 +319,10 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             lan_sync::lan_trash_list,
             lan_sync::lan_trash_restore,
             lan_sync::lan_trash_purge,
+            presenter_remote::presenter_remote_start,
+            presenter_remote::presenter_remote_update_state,
+            presenter_remote::presenter_remote_stop,
+            presenter_remote::presenter_remote_status,
             oauth::oauth_status,
             oauth::oauth_save_client,
             oauth::oauth_connect,
@@ -446,6 +456,9 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             android_intent::android_open_with_diagnostics,
             android_share::share_document_file,
             android_print::print_pdf_file,
+            android_tts::tts_speak,
+            android_tts::tts_stop,
+            android_tts::tts_voices,
             commands::log_operation,
             commands::load_operations,
             commands::clear_operations,

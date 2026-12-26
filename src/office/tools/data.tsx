@@ -160,10 +160,10 @@ export function DataScreen() {
             <Download size={15} /> {t("data.import")}
           </button>
           <button type="button" className="btn btn-soft" onClick={() => exportFile("csv")} disabled={!active}>
-            <FileDown size={15} /> CSV
+            <FileDown size={15} /> {t("format.csv")}
           </button>
           <button type="button" className="btn btn-soft" onClick={() => exportFile("json")} disabled={!active}>
-            <FileDown size={15} /> JSON
+            <FileDown size={15} /> {t("format.json")}
           </button>
           <button type="button" className="btn btn-primary" onClick={() => setActiveId(create().id)}>
             <Plus size={15} /> {t("data.newTable")}

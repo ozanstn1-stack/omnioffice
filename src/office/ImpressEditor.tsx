@@ -133,6 +133,9 @@ const LazySlideMasterEditor = lazy(() =>
 const LazySmartDiagramDialog = lazy(() =>
   import("./impress/SmartDiagramDialog").then((m) => ({ default: m.SmartDiagramDialog })),
 );
+const LazyPresenterRemoteDialog = lazy(() =>
+  import("./impress/PresenterRemoteDialog").then((m) => ({ default: m.PresenterRemoteDialog })),
+);
 import { documentLocationLabel } from "./location-label";
 
 const ImpressFindBar = lazy(() => import("./impress/ImpressFindBar").then((m) => ({ default: m.ImpressFindBar })));
@@ -234,6 +237,20 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
   const [timerPaused, setTimerPaused] = useState(false);
   const [screenShade, setScreenShade] = useState<ScreenShade>("none");
   const [themeEditorOpen, setThemeEditorOpen] = useState(false);
+  const [remoteOpen, setRemoteOpen] = useState(false);
+  const [remoteRunning, setRemoteRunning] = useState(false);
+  const remoteRunningRef = useRef(false);
+  useEffect(() => {
+    remoteRunningRef.current = remoteRunning;
+  }, [remoteRunning]);
+  useEffect(
+    () => () => {
+      if (remoteRunningRef.current) {
+        void import("../lib/presenter-remote").then((m) => m.stopPresenterRemote()).catch(() => undefined);
+      }
+    },
+    [],
+  );
   const [strokes, setStrokes] = useState<StrokePoint[][]>([]);
   const [draftStroke, setDraftStroke] = useState<StrokePoint[] | null>(null);
   const [laser, setLaser] = useState<StrokePoint | null>(null);
@@ -1138,6 +1155,66 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
     advanceRef.current = advanceShow;
   }, [advanceShow]);
 
+  const remoteStatePayload = useMemo(
+    () => ({
+      slideIndex: slideshow ?? slideIndex,
+      totalSlides: deck.slides.length,
+      title: tab.title,
+      notes: (showSlide ?? slide)?.notes ?? "",
+      shade: screenShade,
+      elapsedMs,
+      active: showActive,
+    }),
+    [deck.slides.length, elapsedMs, screenShade, showActive, showSlide, slide, slideIndex, slideshow, tab.title],
+  );
+
+  useEffect(() => {
+    if (!remoteRunning) return;
+    void import("../lib/presenter-remote")
+      .then((m) => m.updatePresenterRemoteState(remoteStatePayload))
+      .catch(() => undefined);
+  }, [remoteRunning, remoteStatePayload]);
+
+  useEffect(() => {
+    if (!remoteRunning) return;
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    void import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen<{ action: string; slideIndex?: number | null }>("presenter:remote-action", (event) => {
+          const payload = event.payload;
+          if (payload.action === "next") {
+            if (showActive) advanceRef.current();
+            else setSlideIndex((i) => Math.min(deck.slides.length - 1, i + 1));
+          } else if (payload.action === "prev") {
+            if (showActive) goToSlide(Math.max(0, (slideshow ?? 0) - 1));
+            else setSlideIndex((i) => Math.max(0, i - 1));
+          } else if (payload.action === "blackout") {
+            setScreenShade("black");
+          } else if (payload.action === "whiteout") {
+            setScreenShade("white");
+          } else if (payload.action === "clearShade") {
+            setScreenShade("none");
+          } else if (payload.action === "goto" && typeof payload.slideIndex === "number") {
+            if (showActive) goToSlide(payload.slideIndex);
+            else setSlideIndex(Math.max(0, Math.min(deck.slides.length - 1, payload.slideIndex)));
+          } else if (payload.action === "exit") {
+            setSlideshow(null);
+            setPresenterView(false);
+          }
+        }),
+      )
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [deck.slides.length, goToSlide, remoteRunning, showActive, slideshow]);
+
   useEffect(() => {
     if (slideshow === null || stepIndex >= stepList.length) return;
     const step = stepList[stepIndex];
@@ -1481,6 +1558,7 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
         onResetTimer={() => setElapsedMs(0)}
         onToggleShade={(shade) => setScreenShade((v) => (v === shade ? "none" : shade))}
         onJumpSlide={(idx) => goToSlide(idx)}
+        onOpenRemote={() => setRemoteOpen(true)}
         onPrevious={() => goToSlide(Math.max(0, (slideshow ?? 0) - 1))}
         onNext={advanceShow}
       />
@@ -1703,6 +1781,7 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
               setPresenterView(presenter);
               goToSlide(slideIndex);
             }}
+            onOpenRemote={() => setRemoteOpen(true)}
             onExportNotes={() => void session.exportPdf({ kindOverride: "impress_notes", suffix: "_notes" })}
             onExportHandout={(n) =>
               void session.exportPdf({ kindOverride: `impress_handout_${n}`, suffix: `_handout_${n}up` })
@@ -2299,6 +2378,16 @@ export function ImpressEditor({ tab }: { tab: ImpressTab }) {
             onSave={(customTheme) => update((current) => ({ ...current, customTheme }))}
             onReset={() => update((current) => ({ ...current, customTheme: null }))}
             onClose={() => setThemeEditorOpen(false)}
+          />
+        </Suspense>
+      ) : null}
+
+      {remoteOpen ? (
+        <Suspense fallback={null}>
+          <LazyPresenterRemoteDialog
+            initialState={remoteStatePayload}
+            onStatusChange={setRemoteRunning}
+            onClose={() => setRemoteOpen(false)}
           />
         </Suspense>
       ) : null}

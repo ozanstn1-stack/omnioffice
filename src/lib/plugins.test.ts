@@ -146,7 +146,7 @@ describe("manifest validation", () => {
   });
 
   it("rejects an unsupported plugin API version", () => {
-    expect(validateManifest(manifestJson({ apiVersion: 3 })).ok).toBe(false);
+    expect(validateManifest(manifestJson({ apiVersion: 4 })).ok).toBe(false);
     expect(validateManifest(manifestJson({ apiVersion: 0 })).ok).toBe(false);
     expect(validateManifest(manifestJson({ apiVersion: "1" })).ok).toBe(false);
   });

@@ -127,4 +127,18 @@ export interface HeaderFooterOptions {
   pages: number[];
 }
 
+export interface BookletNupOptions {
+  mode: "2up" | "4up" | "booklet";
+  orientation: "landscape" | "portrait";
+  binding: "ltr" | "rtl";
+  marginPt: number;
+  gutterPt: number;
+  drawBorders: boolean;
+}
+
+export interface BookmarkItem {
+  title: string;
+  page: number; // 1-based target page
+}
+
 export type EmbeddedFont = PDFFont;

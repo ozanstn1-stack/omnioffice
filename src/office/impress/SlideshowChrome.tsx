@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { CircleDot, Eraser, Pause, PenLine, Play, Pointer, RotateCcw, Trash2 } from "lucide-react";
+import { CircleDot, Eraser, Pause, PenLine, Play, Pointer, RotateCcw, Smartphone, Trash2 } from "lucide-react";
 import { ToolButton } from "../office-ui";
 import { useT } from "../../lib/i18n";
 import type { Deck, Slide, SlideObject } from "../../lib/office-types";
@@ -45,6 +45,7 @@ export function PresenterPanel({
   onResetTimer,
   onToggleShade,
   onJumpSlide,
+  onOpenRemote,
   onPrevious,
   onNext,
 }: {
@@ -61,6 +62,7 @@ export function PresenterPanel({
   onResetTimer?: () => void;
   onToggleShade?: (shade: Exclude<ScreenShade, "none">) => void;
   onJumpSlide?: (index: number) => void;
+  onOpenRemote?: () => void;
   onPrevious: () => void;
   onNext: () => void;
 }) {
@@ -89,6 +91,17 @@ export function PresenterPanel({
           {formatClock(elapsedMs)}
         </span>
         <span className="spacer" />
+        {onOpenRemote ? (
+          <button
+            type="button"
+            className="btn btn-soft"
+            style={{ padding: "2px 6px" }}
+            aria-label={t("impress.remoteButton")}
+            onClick={onOpenRemote}
+          >
+            <Smartphone size={13} />
+          </button>
+        ) : null}
         {onTogglePause ? (
           <button
             type="button"

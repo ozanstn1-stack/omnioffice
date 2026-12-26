@@ -168,7 +168,7 @@ function SignatureCard({ signature, index }: { signature: SignatureInfo; index: 
           {signature.chain.map((certificate, position) => (
             <p key={position} className="muted small">
               {position + 1}. {certificate.subject}
-              {certificate.isCa ? " (CA)" : ""}
+              {certificate.isCa ? ` ${t("verify.caBadge")}` : ""}
               {certificate.expired ? ` (${t("studio.expired")})` : ""}
             </p>
           ))}
