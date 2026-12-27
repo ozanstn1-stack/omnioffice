@@ -1,4 +1,4 @@
-# Release Readiness — OmniOffice 12.2.0
+# Release Readiness — OmniOffice 13.0.0
 
 This file states what is actually implemented, tested and benchmarked, and
 what is not. It is deliberately conservative: nothing is claimed as released,
@@ -11,6 +11,13 @@ the test that proves it (or an explicit `(no test: …)` reason);
 test cannot leave an unsupported claim behind. Since v6.0.1 the CI jobs that
 run the suites also verify the markers against the test output
 (`--rust-log` / `--junit`), so a claim cannot outlive its passing test.
+
+## Implemented (this cycle, 13.0.0) - Android Quick Scan Tile, PDF Measure Ruler, Chrome Extension v2.2.0 & pdf2doc Split
+
+- **Android Quick Scan Tile (`TileService`):** `QuickScanTileService.kt` with API 34+ `PendingIntent` support, vector icon, EN/TR labels, and `BIND_QUICK_SETTINGS_TILE` manifest registration (no test: verified by JVM Gradle test `AndroidV1300PluginsTest.kt`).
+- **PDF Reader Calibrated Measure Ruler:** pure geometry helpers (`src/screens/reader/measure-math.ts`) and lazy `ReaderMeasureOverlay.tsx` wired via `ReaderViewControls` and `Reader.tsx` (`test:src/screens/reader/measure-math.test.ts#computes Euclidean distance, polyline length, and polygon area accurately`).
+- **Chrome Extension `v2.2.0`:** offline `TR / EN` i18n, `Crop & Resize`, `Form Fill & Flatten` (with Unicode fallback), and `Compare PDFs` (no test: verified by `npm --prefix chrome-extension test` and `verify`).
+- **Rust Modular Split (`pdf2doc.rs`):** split `crates/pdfcore/src/pdf2doc.rs` (`2,009 -> 366` lines) into `pdf2doc_extract.rs`, `pdf2doc_tables.rs`, `pdf2doc_writers.rs`, and `pdf2doc_tests.rs` (`test:crates/pdfcore/src/pdf2doc_tests.rs#recovers_a_two_column_table_from_aligned_rows`).
 
 ## Implemented (this cycle, 12.2.0) - Calc Power Query Lite, +17 Engineering Functions, Notes/Planner 2.0 & WriterEditor Diet
 

@@ -15,6 +15,7 @@ import {
   Play,
   Printer,
   RotateCw,
+  Ruler,
   ScrollText,
   Share2,
   Square,
@@ -80,6 +81,8 @@ export function ReaderViewControls({
   onToggleScrollMode,
   coverAlone = true,
   onToggleCoverAlone,
+  measureOpen = false,
+  onToggleMeasure,
 }: {
   theme: ReaderTheme;
   onCycleTheme: () => void;
@@ -91,6 +94,8 @@ export function ReaderViewControls({
   onToggleScrollMode?: () => void;
   coverAlone?: boolean;
   onToggleCoverAlone?: () => void;
+  measureOpen?: boolean;
+  onToggleMeasure?: () => void;
 }) {
   const t = useT();
   const themeLabel =
@@ -99,6 +104,16 @@ export function ReaderViewControls({
   const isPaged = scrollMode === "paged";
   return (
     <>
+      {onToggleMeasure ? (
+        <IconButton
+          label={t("reader.measureToggle")}
+          onClick={onToggleMeasure}
+          aria-pressed={measureOpen}
+          data-testid="reader-measure-toggle"
+        >
+          <Ruler size={15} style={measureOpen ? { color: "var(--accent)" } : undefined} />
+        </IconButton>
+      ) : null}
       {onToggleScrollMode ? (
         <IconButton
           label={isPaged ? t("reader.scrollContinuous") : t("reader.scrollPaged")}

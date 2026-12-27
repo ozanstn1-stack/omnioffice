@@ -73,6 +73,7 @@ const ReaderFormOverlay = lazy(() =>
 );
 const LazyReaderSelectionBar = lazy(() => import("./reader/ReaderSelectionBar"));
 const LazyReaderQuickActions = lazy(() => import("./reader/ReaderQuickActions"));
+const LazyReaderMeasureOverlay = lazy(() => import("./reader/ReaderMeasureOverlay"));
 import {
   MAX_PREVIEW_CACHE_ENTRIES,
   clampReaderZoom,
@@ -179,6 +180,7 @@ export function Reader({
   // windows, in focus mode and on phones it opens as an overlay on demand.
   const [sideTab, setSideTab] = useState<ReaderSideTab>("info");
   const [sideOpen, setSideOpen] = useState(false);
+  const [measureOpen, setMeasureOpen] = useState(false);
   const [draftAiPrompt, setDraftAiPrompt] = useState<{ id: number; text: string } | null>(null);
   const [containerWidth, setContainerWidth] = useState(900);
   const [zoom, setZoom] = useState<number | "fit">("fit");
@@ -1022,6 +1024,8 @@ export function Reader({
                 onToggleScrollMode={toggleScrollMode}
                 coverAlone={coverAlone}
                 onToggleCoverAlone={toggleCoverAlone}
+                measureOpen={measureOpen}
+                onToggleMeasure={() => setMeasureOpen((open) => !open)}
               />
             </Suspense>
             <IconButton
@@ -1118,10 +1122,21 @@ export function Reader({
           onPointerMove={handleReaderPointerMove}
           onPointerUp={handleReaderPointerUp}
           onPointerCancel={handleReaderPointerUp}
-          className="reader-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden touch-pan-y"
+          className="reader-scroll relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden touch-pan-y"
           style={{ background: "var(--bg)" }}
           data-scroll-mode={scrollMode}
         >
+          {measureOpen && session.primary ? (
+            <Suspense fallback={null}>
+              <LazyReaderMeasureOverlay
+                pageWidthPt={geometries[currentPage - 1]?.display_width_pt ?? 595.28}
+                pageHeightPt={geometries[currentPage - 1]?.display_height_pt ?? 841.89}
+                scale={renderWidth / (geometries[currentPage - 1]?.display_width_pt ?? 595.28)}
+                onClose={() => setMeasureOpen(false)}
+                t={t}
+              />
+            </Suspense>
+          ) : null}
           {/* `w-max` + `min-w-full` allows horizontal panning when zoomed wider than viewport. */}
           <div
             ref={contentRef}

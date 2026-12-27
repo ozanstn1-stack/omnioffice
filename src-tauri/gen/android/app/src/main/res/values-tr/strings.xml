@@ -24,4 +24,5 @@
     <string name="widget_new">Yeni</string>
     <string name="widget_vault">Arşiv</string>
     <string name="widget_recent">Son</string>
+    <string name="quick_tile_scan_label">Hızlı Tara</string>
 </resources>

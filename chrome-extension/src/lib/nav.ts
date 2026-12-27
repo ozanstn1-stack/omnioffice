@@ -13,7 +13,10 @@ export type ScreenId =
   | "numbering"
   | "headerfooter"
   | "sanitize"
-  | "metadata";
+  | "metadata"
+  | "crop"
+  | "formfill"
+  | "compare";
 
 export interface NavEntry {
   id: ScreenId;
@@ -29,6 +32,9 @@ export const NAV: NavEntry[] = [
   { id: "organize", label: "Organize Pages", icon: "layers", group: "PDF tools" },
   { id: "split", label: "Split", icon: "scissors", group: "PDF tools" },
   { id: "pageops", label: "Page Tools", icon: "wand", group: "PDF tools" },
+  { id: "crop", label: "Crop & Resize", icon: "crop", group: "PDF tools" },
+  { id: "formfill", label: "Form Fill", icon: "form", group: "PDF tools" },
+  { id: "compare", label: "Compare PDFs", icon: "compare", group: "PDF tools" },
   { id: "booklet", label: "Booklet & N-up", icon: "book", group: "PDF tools" },
   { id: "bookmarks", label: "Bookmarks", icon: "bookmark", group: "PDF tools" },
   { id: "compress", label: "Compress", icon: "minimize", group: "PDF tools" },
