@@ -778,7 +778,7 @@ Next (architecture prepared, not implemented):
 | Tauri commands | 296 |
 | Rust tests | 2104 |
 | TypeScript test files | 344 |
-| TypeScript test cases (approx.) | 3007 |
+| TypeScript test cases (approx.) | 3010 |
 <!-- stats:end -->
 
 ## License
