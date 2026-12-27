@@ -35,5 +35,25 @@ describe("Notes 2.0 & Planner 2.0 helpers (v12.2.0)", () => {
     expect(nextRecurrenceDate("2026-03-26", "daily")).toBe("2026-03-27");
     expect(nextRecurrenceDate("2026-03-26", "weekly")).toBe("2026-04-02");
     expect(nextRecurrenceDate("2026-03-26", "monthly")).toBe("2026-04-26");
+    expect(nextRecurrenceDate("2026-03-26", "none")).toBeNull();
+    expect(nextRecurrenceDate("bad", "daily")).toBeNull();
+
+    const vevent =
+      "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:Toplantı\r\nDTSTART:20260401\r\nSTATUS:COMPLETED\r\nEND:VEVENT\r\nEND:VCALENDAR";
+    expect(parseIcsTasks(vevent)).toEqual([
+      { uid: "ics-1", title: "Toplantı", dueDate: "2026-04-01", done: true, notes: undefined },
+    ]);
+    expect(exportTasksToIcs([{ uid: "no-date", title: "Skip", dueDate: "" }])).not.toContain("BEGIN:VTODO");
+  });
+
+  it("covers markdown bullet, quote, italic, code, and uncheck branches", () => {
+    const md = "\n- Madde\n> Alıntı\n- [x] Bitti\n*italik* ve `kod` ve düz";
+    const blocks = parseNoteBlocks(md);
+    expect(blocks.map((b) => b.kind)).toEqual(["bullet", "quote", "checkbox", "paragraph"]);
+    expect(toggleMarkdownCheckbox(md, 3)).toContain("- [ ] Bitti");
+    expect(toggleMarkdownCheckbox(md, 99)).toBe(md);
+    const tokens = tokenizeNoteInline("*italik* `kod` son");
+    expect(tokens.map((t) => t.kind)).toEqual(["italic", "text", "code", "text"]);
+    expect(findBacklinks([{ id: "1", title: "A", body: md }], "   ")).toEqual([]);
   });
 });
