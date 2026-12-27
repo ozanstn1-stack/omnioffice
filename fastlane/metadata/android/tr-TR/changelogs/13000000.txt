@@ -1,0 +1,5 @@
+OmniOffice 13.0.0:
+- Android Hızlı Ayarlar (Quick Scan) tek dokunuşla belge tarama kutucuğu (API 34+ uyumlu)
+- PDF Okuyucu kalibre ölçüm cetveli (mesafe, çevre, alan, 1:1..1:200 ölçekler)
+- Chrome Eklentisi v2.2.0: TR/EN dil geçişi, Kırp & Boyutlandır, Form Doldur & Düzleştir, PDF Karşılaştır
+- Modüler Rust bölmesi: pdf2doc.rs 5 odaklanmış dosyaya ayrıldı

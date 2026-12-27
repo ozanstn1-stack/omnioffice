@@ -5,9 +5,12 @@ import {
   Bookmark,
   BookOpen,
   Combine,
+  Crop,
   Download,
+  FileCheck2,
   Files,
   FolderClock,
+  GitCompare,
   Hash,
   Home,
   Images,
@@ -22,6 +25,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { Badge, Button, IconButton, Modal, Spinner } from "./components/ui";
+import { trExt, useExtLang } from "./lib/i18n";
 import { ScreenId } from "./lib/nav";
 import { HomeScreen } from "./screens/Home";
 import { ReaderScreen } from "./screens/Reader";
@@ -29,6 +33,9 @@ import { MergeScreen } from "./screens/Merge";
 import { OrganizeScreen } from "./screens/Organize";
 import { SplitScreen } from "./screens/Split";
 import { PageOpsScreen } from "./screens/PageOps";
+import { CropResizeScreen } from "./screens/CropResize";
+import { FormFillScreen } from "./screens/FormFill";
+import { CompareScreen } from "./screens/Compare";
 import { BookletNupScreen } from "./screens/BookletNup";
 import { BookmarksScreen } from "./screens/Bookmarks";
 import { CompressScreen } from "./screens/Compress";
@@ -62,6 +69,7 @@ export default function App() {
   // pending file up even when it is already the open screen.
   const [openSeq, setOpenSeq] = useState(0);
   const [dark, setDark] = useState(() => savedTheme() !== "light");
+  const [lang, toggleLang] = useExtLang();
   const [version, setVersion] = useState("");
   const [remoteLink, setRemoteLink] = useState<RemoteLink | null>(null);
   const [remoteBusy, setRemoteBusy] = useState(false);
@@ -191,6 +199,9 @@ export default function App() {
       compress: <CompressScreen />,
       convert: <ConvertScreen />,
       pageops: <PageOpsScreen />,
+      crop: <CropResizeScreen />,
+      formfill: <FormFillScreen />,
+      compare: <CompareScreen />,
       booklet: <BookletNupScreen />,
       bookmarks: <BookmarksScreen />,
       watermark: <WatermarkScreen />,
@@ -206,17 +217,20 @@ export default function App() {
   const groups: { label?: string; items: { id: ScreenId; label: string; icon: React.ReactElement }[] }[] = [
     {
       items: [
-        { id: "home", label: "Home", icon: <Home size={16} /> },
-        { id: "reader", label: "Read", icon: <BookOpen size={16} /> },
+        { id: "home", label: trExt(lang, "home"), icon: <Home size={16} /> },
+        { id: "reader", label: trExt(lang, "reader"), icon: <BookOpen size={16} /> },
       ],
     },
     {
-      label: "PDF tools",
+      label: trExt(lang, "tools"),
       items: [
         { id: "merge", label: "Merge", icon: <Combine size={16} /> },
         { id: "organize", label: "Organize Pages", icon: <Layers size={16} /> },
         { id: "split", label: "Split", icon: <Scissors size={16} /> },
         { id: "pageops", label: "Page Tools", icon: <Wand2 size={16} /> },
+        { id: "crop", label: trExt(lang, "crop"), icon: <Crop size={16} /> },
+        { id: "formfill", label: trExt(lang, "formfill"), icon: <FileCheck2 size={16} /> },
+        { id: "compare", label: trExt(lang, "compare"), icon: <GitCompare size={16} /> },
         { id: "booklet", label: "Booklet & N-up", icon: <BookCopy size={16} /> },
         { id: "bookmarks", label: "Bookmarks", icon: <Bookmark size={16} /> },
         { id: "compress", label: "Compress", icon: <Minimize2 size={16} /> },
@@ -261,12 +275,20 @@ export default function App() {
         </nav>
 
         <div className="px-3 py-3 border-t flex items-center justify-between" style={{ borderColor: "var(--border)" }}>
-          <Badge tone="ok">offline</Badge>
+          <Badge tone="ok">{trExt(lang, "offline")}</Badge>
           <div className="flex items-center gap-1">
-            <IconButton label="Toggle theme" onClick={() => setDark((previous) => !previous)}>
+            <button
+              type="button"
+              className="btn btn-sm px-1.5 text-[11px]"
+              aria-label={trExt(lang, "toggleLang")}
+              onClick={toggleLang}
+            >
+              {lang === "tr" ? "TR" : "EN"}
+            </button>
+            <IconButton label={trExt(lang, "toggleTheme")} onClick={() => setDark((previous) => !previous)}>
               {dark ? <Sun size={15} /> : <Moon size={15} />}
             </IconButton>
-            <IconButton label="Extensions" onClick={() => window.open("chrome://extensions", "_blank")}>
+            <IconButton label={trExt(lang, "extensions")} onClick={() => window.open("chrome://extensions", "_blank")}>
               <FolderClock size={15} />
             </IconButton>
           </div>

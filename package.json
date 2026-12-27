@@ -1,7 +1,7 @@
 {
   "name": "pdf-swiss-army-knife",
   "private": true,
-  "version": "12.2.0",
+  "version": "13.0.0",
   "engines": {
     "node": ">=20"
   },

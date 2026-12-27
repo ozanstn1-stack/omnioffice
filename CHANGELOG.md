@@ -6,6 +6,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [13.0.0] - 2026-12-27
+
+### Added
+
+- **Android Quick Scan Tile (`TileService`):** adds `QuickScanTileService` with Android 14+ `PendingIntent` support, vector icon (`ic_quick_scan_tile.xml`), EN/TR labels (`Quick Scan` / `Hızlı Tara`), manifest registration (`BIND_QUICK_SETTINGS_TILE`), and JVM manifest test (`AndroidV1300PluginsTest.kt`).
+- **PDF Reader Calibrated Measure Ruler:** adds pure geometry engine (`src/screens/reader/measure-math.ts`: distance, polyline length, Shoelace area, `1:1..1:200` scales, `mm/cm/m/in/pt`) and lazy `ReaderMeasureOverlay.tsx` wired into `ReaderViewControls` and `Reader.tsx`.
+- **Chrome Extension `v2.2.0`:** adds offline `TR / EN` language switching (`src/lib/i18n.ts`), `Crop & Resize` (`cropOrResizePdf`), `Form Fill & Flatten` (`listPdfFormFields`, `fillPdfForm` with Turkish Unicode fallback), and `Compare PDFs` (`comparePdfTextLines` / `comparePdfText`).
+
+### Changed
+
+- **Modular Rust Split (Tur 5):** split `crates/pdfcore/src/pdf2doc.rs` (`2,009 -> 366` lines) into `pdf2doc_extract.rs`, `pdf2doc_tables.rs`, `pdf2doc_writers.rs`, and `pdf2doc_tests.rs` with zero public API changes.
+
 ## [12.2.0] - 2026-12-27
 
 ### Added
