@@ -378,6 +378,12 @@ pub struct MergeRequest {
     pub output: OutputSpec,
     #[serde(default = "default_true")]
     pub preserve_metadata: bool,
+    #[serde(default)]
+    pub generate_toc: bool,
+    #[serde(default)]
+    pub toc_title: Option<String>,
+    #[serde(default)]
+    pub add_bookmarks: bool,
     pub job_id: Option<String>,
 }
 
@@ -412,7 +418,12 @@ pub async fn merge_pdfs(
         let (path, pages) = pdfcore::merge::merge_files(
             &inputs,
             &output,
-            &pdfcore::merge::MergeOptions { preserve_metadata: request.preserve_metadata },
+            &pdfcore::merge::MergeOptions {
+                preserve_metadata: request.preserve_metadata,
+                generate_toc: request.generate_toc,
+                toc_title: request.toc_title,
+                add_bookmarks: request.add_bookmarks,
+            },
             policy,
             &progress,
             &cancel,

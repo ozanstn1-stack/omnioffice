@@ -50,6 +50,9 @@ const ReaderPage = lazy(() => import("./reader/ReaderPage").then((module) => ({ 
 const ReaderSidePanel = lazy(() =>
   import("./reader/ReaderSidePanel").then((module) => ({ default: module.ReaderSidePanel })),
 );
+const ReaderSignatureBanner = lazy(() =>
+  import("./reader/ReaderSignatureBanner").then((module) => ({ default: module.ReaderSignatureBanner })),
+);
 const ReaderSearchNav = lazy(() =>
   import("./reader/ReaderViewControls").then((module) => ({ default: module.ReaderSearchControls })),
 );
@@ -1103,6 +1106,11 @@ export function Reader({
           </div>
         ) : null}
 
+        {session.primary && !focus ? (
+          <Suspense fallback={null}>
+            <ReaderSignatureBanner path={session.primary.path} onNavigate={onNavigate} />
+          </Suspense>
+        ) : null}
         <div
           ref={scrollRef}
           onScroll={handleScroll}

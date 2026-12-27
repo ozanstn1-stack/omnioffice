@@ -97,7 +97,7 @@ fn many_page_document_handles_split_and_merge() {
     let (path, pages) = merge_files(
         &inputs,
         &merged,
-        &MergeOptions { preserve_metadata: false },
+        &MergeOptions { preserve_metadata: false, ..Default::default() },
         OverwritePolicy::Replace,
         &no_progress,
         &cancel,

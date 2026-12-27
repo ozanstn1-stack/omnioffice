@@ -1,4 +1,4 @@
-# Release Readiness — OmniOffice 12.0.0
+# Release Readiness — OmniOffice 12.1.0
 
 This file states what is actually implemented, tested and benchmarked, and
 what is not. It is deliberately conservative: nothing is claimed as released,
@@ -11,6 +11,19 @@ the test that proves it (or an explicit `(no test: …)` reason);
 test cannot leave an unsupported claim behind. Since v6.0.1 the CI jobs that
 run the suites also verify the markers against the test output
 (`--rust-log` / `--junit`), so a claim cannot outlive its passing test.
+
+## Implemented (this cycle, 12.1.0) - PDF Merge TOC/Bookmarks, Batch CSV→ZIP Form Fill, Reader Banner/Rail & `sign.rs`/`redact.rs` Split
+
+- **Clickable PDF Merge Table of Contents & Bookmarks (`crates/pdfcore/src/merge.rs`, `src-tauri/src/commands.rs`, `src/lib/api.ts`, `src/screens/Merge.tsx`):** extends `MergeOptions`/`MergeRequest` with `generateToc`, `tocTitle`, and `addBookmarks`, prepending an A4 Table of Contents page with `/Link` annotations pointing to each merged source document (page numbers shifted automatically) and root `/Outlines` bookmarks with UTF-16BE Turkish character support (`test:crates/pdfcore/src/merge.rs#merge_with_toc_and_bookmarks_shifts_page_count_and_adds_links`).
+- **Batch PDF Form Fill (`crates/pdfcore/src/{flatten,forms_batch,lib}.rs`, `src-tauri/src/{pdf_form_batch,ipc,lib}.rs`, `src/office/tools/{PdfFormBatchPanel,pdf-forms}.tsx`):** adds `flatten_pdf_bytes`, `fill_form_batch_entries` (`MAX_BATCH_FORM_ROWS = 500`, filename traversal sanitization, optional flattening and AES-256 open passwords), `pdf_fill_form_batch` packaging results via `officecore::zip::ZipWriter`, and lazy `PdfFormBatchPanel` (`test:crates/pdfcore/src/forms_batch.rs#sanitize_strips_traversal_and_dedupes`, `test:crates/pdfcore/src/forms_batch.rs#batch_fill_rejects_over_limit_and_fills_rows_with_optional_password`, `test:src/office/tools/pdf-form-batch.test.tsx#parses pasted CSV rows and updates the batch run button count`).
+- **PDF Reader Signature Banner & Thumbnails/Bookmarks Rail (`src/screens/reader/{ReaderSignatureBanner,ReaderThumbnailsTab,ReaderSidePanel}.tsx`, `src/screens/Reader.tsx`):** adds lazy `ReaderSignatureBanner` (hidden on unsigned PDFs, status + Inspect shortcut on signed PDFs) and lazy `ReaderThumbnailsTab` (`thumbs` tab with page jump grid and `localStorage` bookmarks capped at 50 per document) (`test:src/screens/reader/ReaderEnhancements.test.tsx#hides signature banner on unsigned PDFs`, `test:src/screens/reader/ReaderEnhancements.test.tsx#shows valid signature banner and navigates to verify screen`, `test:src/screens/reader/ReaderEnhancements.test.tsx#toggles and persists local reader bookmarks`).
+- **Monolithic Rust Splits Tur 4 (`crates/pdfcore/src/{sign,sign_pkcs12,sign_appearance,sign_verify,redact,redact_detect,redact_text,redact_tests}.rs`):** splits `redact.rs` (`1836 -> 617` lines) and `sign.rs` (`2265 -> 1230` lines) into sibling `#[path]` submodules while preserving all public re-exports and zero new dependencies.
+  (no test: structural refactor covered by existing `pdfcore` signature and redaction tests.)
+
+### Not done / Known limitations (12.1.0)
+
+- Windows installer Authenticode signing & IzzyOnDroid catalogue listing remain owner-gated (`release.yml`, `android.yml`, `fastlane`).
+  (no test: requires external accounts/secrets.)
 
 ## Implemented (this cycle, 12.0.0) - Presenter Remote, Offline TTS, Plugin Studio 3.0, Chrome Ext 2.1.0, `ai.rs` Split & i18n Cleanup
 

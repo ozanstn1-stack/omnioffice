@@ -712,7 +712,7 @@ pub fn ocr_pdf(
                 crate::merge::merge_files(
                     &merge_list,
                     &final_path,
-                    &crate::merge::MergeOptions { preserve_metadata: false },
+                    &crate::merge::MergeOptions { preserve_metadata: false, ..Default::default() },
                     OverwritePolicy::Replace,
                     progress,
                     cancel,

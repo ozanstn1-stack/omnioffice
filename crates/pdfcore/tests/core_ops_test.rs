@@ -30,7 +30,7 @@ fn merge_preserves_order_pages_and_metadata() {
     let (path, pages) = merge_files(
         &[a.clone(), b.clone()],
         &out,
-        &MergeOptions { preserve_metadata: true },
+        &MergeOptions { preserve_metadata: true, ..Default::default() },
         OverwritePolicy::Replace,
         &no_progress,
         &cancel,

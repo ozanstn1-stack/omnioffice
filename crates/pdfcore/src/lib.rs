@@ -60,6 +60,7 @@ pub mod fontembed;
 mod fontusage;
 pub mod form_builder;
 pub mod forms;
+pub mod forms_batch;
 pub mod gibqr;
 pub mod images;
 pub mod incremental;

@@ -1,0 +1,5 @@
+PDF birleştirme için tıklanabilir İçindekiler kapağı ve yer imi desteği eklendi.
+Toplu CSV -> ZIP PDF form doldurma (düzleştirme ve AES-256 şifre desteğiyle) eklendi.
+PDF Okuyucuya imza doğrulama şeridi ve sayfa/yer imi rayı eklendi.
+sign.rs ve redact.rs modülleri bölünerek kod bakımı iyileştirildi.
+Sıfır yeni bağımlılık.

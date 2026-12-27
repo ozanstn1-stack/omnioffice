@@ -446,8 +446,31 @@ pub fn flatten_pdf(
 ) -> PdfResult<FlattenReport> {
     cancel.check()?;
     let mut doc = docutil::load_document(input, None)?;
+    let report = flatten_document_in_place(&mut doc, options, progress, cancel)?;
+    cancel.check()?;
+    docutil::save_document(&mut doc, output, true)?;
+    Ok(report)
+}
+
+/// Flattens annotations and form fields inside an in-memory PDF byte buffer.
+pub fn flatten_pdf_bytes(pdf: &[u8], options: &FlattenOptions) -> PdfResult<Vec<u8>> {
+    let mut doc = Document::load_mem(pdf).map_err(|error| crate::error::PdfError::from_lopdf(error, None))?;
+    let progress = |_: crate::progress::ProgressEvent| {};
+    let cancel = CancelToken::new();
+    let _ = flatten_document_in_place(&mut doc, options, &progress, &cancel)?;
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(crate::error::PdfError::from_io)?;
+    Ok(out)
+}
+
+fn flatten_document_in_place(
+    doc: &mut Document,
+    options: &FlattenOptions,
+    progress: &ProgressCallback,
+    cancel: &CancelToken,
+) -> PdfResult<FlattenReport> {
     let reporter = ProgressReporter::new(progress);
-    let field_ids = collect_field_ids(&doc);
+    let field_ids = collect_field_ids(doc);
     let pages: Vec<(u32, ObjectId)> = doc.get_pages().into_iter().collect();
     let total = pages.len() as u64;
     let mut report = FlattenReport::default();
@@ -457,7 +480,7 @@ pub fn flatten_pdf(
     for (index, (page_number, page_id)) in pages.iter().enumerate() {
         cancel.check()?;
         reporter.emit_step("flatten.page", index as u64, total);
-        let (storage, entries) = match annots_storage(&doc, *page_id) {
+        let (storage, entries) = match annots_storage(doc, *page_id) {
             Some(value) => value,
             None => continue,
         };
@@ -485,16 +508,16 @@ pub fn flatten_pdf(
             }
 
             if flatten {
-                let mut appearance = appearance_stream_id(&doc, &annot);
+                let mut appearance = appearance_stream_id(doc, &annot);
                 if appearance.is_none() && is_field {
                     if let Some(id) = annot_id {
-                        appearance = generated_appearance(&mut doc, id, &annot);
+                        appearance = generated_appearance(doc, id, &annot);
                     }
                 }
                 // Markup without an /AP (highlight, ink, shapes, lines, free
                 // text) is drawn from its geometry, in page space (4.6a).
                 let synthesized = if appearance.is_none() && !is_field {
-                    crate::nup::synthesized_appearance(&mut doc, &annot)
+                    crate::nup::synthesized_appearance(doc, &annot)
                 } else {
                     None
                 };
@@ -503,12 +526,12 @@ pub fn flatten_pdf(
                         let matrix = match synthesized {
                             Some(_) => Matrix::IDENTITY,
                             None => appearance_matrix(
-                                &doc,
+                                doc,
                                 appearance_id,
-                                rect_of(&doc, &annot).unwrap_or([0.0, 0.0, 1.0, 1.0]),
+                                rect_of(doc, &annot).unwrap_or([0.0, 0.0, 1.0, 1.0]),
                             ),
                         };
-                        burn_annotation(&mut doc, *page_id, appearance_id, matrix)?;
+                        burn_annotation(doc, *page_id, appearance_id, matrix)?;
                         match annot_id {
                             Some(id) => {
                                 remove_ids.insert(id);
@@ -528,8 +551,8 @@ pub fn flatten_pdf(
                         annotation_label(&annot)
                     )),
                 }
-            } else if options.appearances && is_field && appearance_stream_id(&doc, &annot).is_none() {
-                let generated = annot_id.and_then(|id| generated_appearance(&mut doc, id, &annot));
+            } else if options.appearances && is_field && appearance_stream_id(doc, &annot).is_none() {
+                let generated = annot_id.and_then(|id| generated_appearance(doc, id, &annot));
                 if generated.is_none() {
                     report.warnings.push(format!(
                         "Page {page_number}: a form field without an appearance could not be given one."
@@ -539,7 +562,7 @@ pub fn flatten_pdf(
         }
 
         if !remove_ids.is_empty() || !remove_indices.is_empty() {
-            filter_annots(&mut doc, *page_id, &storage, &remove_ids, &remove_indices)?;
+            filter_annots(doc, *page_id, &storage, &remove_ids, &remove_indices)?;
         }
         if burned_here > 0 {
             touched_pages.insert(*page_number);
@@ -547,14 +570,12 @@ pub fn flatten_pdf(
     }
 
     if !flattened_fields.is_empty() {
-        remove_field_references(&mut doc, &flattened_fields);
-        prune_empty_field_nodes(&mut doc);
+        remove_field_references(doc, &flattened_fields);
+        prune_empty_field_nodes(doc);
     }
-    finish_acroform(&mut doc);
+    finish_acroform(doc);
 
     report.fields_flattened = flattened_fields.len() as u32;
     report.pages_touched = touched_pages.len() as u32;
-    cancel.check()?;
-    docutil::save_document(&mut doc, output, true)?;
     Ok(report)
 }

@@ -240,8 +240,26 @@ export const onLaunchFilesQueued = (handler: () => void): Promise<UnlistenFn> =>
 // Operations
 // ---------------------------------------------------------------------------
 
-export const mergePdfs = (inputs: string[], output: OutputSpec, preserveMetadata: boolean, jobId: string) =>
-  trackedRequest("merge_pdfs", { inputs, output, preserveMetadata, jobId }, (c, r) => c.mergePdfs(r));
+export const mergePdfs = (
+  inputs: string[],
+  output: OutputSpec,
+  preserveMetadata: boolean,
+  jobId: string,
+  extra?: { generateToc?: boolean; tocTitle?: string; addBookmarks?: boolean },
+) =>
+  trackedRequest(
+    "merge_pdfs",
+    {
+      inputs,
+      output,
+      preserveMetadata,
+      generateToc: extra?.generateToc ?? false,
+      tocTitle: extra?.tocTitle?.trim() || null,
+      addBookmarks: extra?.addBookmarks ?? false,
+      jobId,
+    },
+    (c, r) => c.mergePdfs(r),
+  );
 
 interface PagesPayload {
   input: string;
