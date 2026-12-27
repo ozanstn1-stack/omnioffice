@@ -78,6 +78,16 @@ ignore = [
   # reviewed 2026-12-06; review by 2027-03-06 (or when a stable `spake2` release supports
   #   curve25519-dalek 5.1+).
   "RUSTSEC-2026-0620",
+  # RUSTSEC-2026-0724 - zbus 5.19.0 stops reading from a D-Bus connection when a
+  #   message header contains an unknown field code.
+  # reachability: transitive Linux desktop dependency only (not used on Windows
+  #   or Android); OmniOffice only talks to the local user session D-Bus and never
+  #   exposes an untrusted remote D-Bus message surface.
+  # fix status: no compatible patched release published yet (`cargo update -p zbus`
+  #   reports 0 updates on 2026-12-27).
+  # owner: @ozanstn1-stack
+  # reviewed 2026-12-27; review by 2027-02-27 (or when zbus ships a fix).
+  "RUSTSEC-2026-0724",
 ]
 
 # Licenses the shipped dependency tree may use: permissive only. A new copyleft
