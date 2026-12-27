@@ -226,7 +226,11 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // controls bring total JS to 707.8 / 712 KB gzip while every per-route cap
 // holds unchanged (`entry` 55.4 / 58, `Reader` 11.1 / 12, `WriterEditor`
 // 34.3 / 35, `CalcEditor` 45.7 / 52, `ImpressEditor` 28.4 / 30).
-const TOTAL_BUDGET_KB = 712;
+// Raised to 716 in 12.2.0 (Paket B): lazy `QueryPipelineDialog`, +17 Calc
+// engineering functions (`calc-functions` 29.7 / 30 KB), and Notes/Planner 2.0
+// bring total JS to 712.9 / 716 KB gzip while `WriterEditor` shrinks to
+// 33.4 / 35 KB via lazy dialog splits and every per-route cap holds.
+const TOTAL_BUDGET_KB = 716;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);

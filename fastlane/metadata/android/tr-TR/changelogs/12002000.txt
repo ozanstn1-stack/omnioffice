@@ -1,0 +1,5 @@
+Calc için çevrimdışı Power Query Lite dönüştürme motoru ve arayüzü eklendi.
+Calc fonksiyon kataloğuna 17 yeni mühendislik ve birim dönüştürme fonksiyonu eklendi (317 -> 334).
+Notes 2.0 (Markdown, WikiLink) ve Planner 2.0 (.ics dışa aktarma, tekrarlama) eklendi.
+WriterEditor açılış paketi lazy dialog ayrımıyla küçültüldü.
+Sıfır yeni bağımlılık.

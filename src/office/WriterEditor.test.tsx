@@ -560,7 +560,7 @@ describe("Writer find & replace and quick styles", () => {
 
   async function openFind(user: ReturnType<typeof userEvent.setup>) {
     await user.click(screen.getByRole("button", { name: "Find" }));
-    return screen.getByLabelText("Find");
+    return await screen.findByLabelText("Find");
   }
 
   it("counts matches live and reports an invalid regular expression inline", async () => {

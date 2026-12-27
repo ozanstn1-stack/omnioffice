@@ -1,11 +1,13 @@
 /** Planner: tasks with due dates, priorities and completion state. */
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Download, Plus, Trash2 } from "lucide-react";
 import { useT } from "../../lib/i18n";
 import { usePlanner } from "../../lib/office-store";
 import { useSettings } from "../../lib/store";
 import { Screen } from "../../components/layout";
 import { localIsoDate } from "../../lib/format";
+import { saveFileBytes } from "../../lib/mobile";
+import { exportTasksToIcs } from "./planner-ics";
 
 // ---------------------------------------------------------------------------
 // Planner
@@ -77,6 +79,26 @@ export function PlannerScreen() {
             onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
           >
             ›
+          </button>
+          <button
+            type="button"
+            className="btn btn-soft"
+            onClick={() => {
+              const ics = exportTasksToIcs(
+                tasks.map((task) => ({
+                  uid: task.id,
+                  title: task.title,
+                  dueDate: task.date,
+                  done: task.done,
+                })),
+              );
+              void saveFileBytes(new TextEncoder().encode(ics), "omnioffice-tasks.ics", {
+                name: "iCalendar",
+                extensions: ["ics"],
+              });
+            }}
+          >
+            <Download size={14} /> {t("planner.exportIcs")}
           </button>
         </div>
       }

@@ -23,6 +23,7 @@ import "./regex";
 import "./turkish";
 import "./v11";
 import "./v11-2";
+import "./v12-2";
 
 let loaded = false;
 

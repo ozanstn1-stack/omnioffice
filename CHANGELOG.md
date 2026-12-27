@@ -6,6 +6,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [12.2.0] - 2026-12-27
+
+### Added
+
+- **Calc Power Query Lite:** adds offline multi-step table transformation engine (`src/office/calc/query-pipeline.ts`: `filter`, `sort`, `dedupe`, `trimClean` with Turkish locale casing, `splitColumn`, `mergeColumns`, `groupAggregate`, JSON recipe round-trip) and lazy `QueryPipelineDialog` exported via `CalcDialogsBundle`.
+- **Calc +17 Engineering & Unit-Conversion Functions (`317 -> 334`):** adds `BIN2DEC`, `DEC2BIN`, `HEX2DEC`, `DEC2HEX`, `OCT2DEC`, `DEC2OCT` (10-bit signed two's complement & `[places]`), `COMPLEX`, `IMREAL`, `IMAGINARY`, `IMABS`, `IMSUM`, `IMSUB`, `IMPRODUCT`, `IMDIV`, `CONVERT` (mass/length/time/temperature/area/volume/data/speed), `DELTA`, and `GESTEP`, classified across XLSX/ODS round-trip tests (`calc_function_names_test.rs`).
+- **Notes 2.0 & Planner 2.0 Helpers:** adds XSS-safe Markdown block/inline tokenizer with checklist toggle and `[[WikiLink]]` backlinks (`notes-markdown.ts`), plus RFC 5545 `.ics` export/import and daily/weekly/monthly recurrence helpers (`planner-ics.ts`) with an `.ics` export button in `PlannerScreen`.
+
+### Changed
+
+- **WriterEditor Route Bundle Diet:** lazy-loads `FindReplaceDialog`, `CommentsPane`, `ReviewPane`, and `SectionsDialog` inside `WriterDialogsHost.tsx` and dynamic-imports `writer/compare` inside `WriterEditor.tsx`, reducing `WriterEditor` to `33.4 / 35 KiB` gzip.
+- **Zero New Dependencies (`12.2.0`):** no new Rust, Gradle, or Chrome-extension npm dependencies added.
+
 ## [12.1.0] - 2026-12-27
 
 ### Added
