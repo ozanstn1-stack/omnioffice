@@ -4,7 +4,7 @@
  * narrow windows, phones and in focus mode it opens as an overlay on demand.
  */
 import { lazy, Suspense, useState, type ComponentProps } from "react";
-import { BookmarkPlus, BookOpen, MessageSquareText, Paperclip, Sparkles, X } from "lucide-react";
+import { BookmarkPlus, BookOpen, LayoutGrid, MessageSquareText, Paperclip, Sparkles, X } from "lucide-react";
 import { Button, IconButton, Spinner } from "../../components/ui";
 import { InfoStrip } from "../../components/files";
 import { useT } from "../../lib/i18n";
@@ -22,6 +22,9 @@ const ReaderAnnotationsTab = lazy(() =>
 );
 const ReaderAttachmentsTab = lazy(() =>
   import("./ReaderAttachmentsTab").then((module) => ({ default: module.ReaderAttachmentsTab })),
+);
+const ReaderThumbnailsTab = lazy(() =>
+  import("./ReaderThumbnailsTab").then((module) => ({ default: module.ReaderThumbnailsTab })),
 );
 const LazyReaderQuickActions = lazy(() => import("./ReaderQuickActions"));
 const LazyReaderSelectionBar = lazy(() => import("./ReaderSelectionBar"));
@@ -69,7 +72,7 @@ export function ReaderQuickActions({ path, onNavigate }: { path: string; onNavig
   );
 }
 
-export type ReaderSideTab = "info" | "annotations" | "attachments" | "ai";
+export type ReaderSideTab = "thumbs" | "info" | "annotations" | "attachments" | "ai";
 
 export function ReaderSidePanel({
   tab,
@@ -168,6 +171,16 @@ export function ReaderSidePanel({
         <button
           type="button"
           role="tab"
+          aria-selected={tab === "thumbs"}
+          title={t("reader.panelThumbs")}
+          className={`btn btn-sm flex-1${tab === "thumbs" ? " btn-primary" : ""}`}
+          onClick={() => onTab("thumbs")}
+        >
+          <LayoutGrid size={13} />
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={tab === "info"}
           className={`btn btn-sm flex-1${tab === "info" ? " btn-primary" : ""}`}
           onClick={() => onTab("info")}
@@ -210,6 +223,16 @@ export function ReaderSidePanel({
         ) : null}
       </div>
 
+      {tab === "thumbs" ? (
+        <Suspense fallback={<Spinner size={14} />}>
+          <ReaderThumbnailsTab
+            path={path}
+            pageCount={pageCount}
+            currentPage={currentPage}
+            onJumpToPage={scrollToPage}
+          />
+        </Suspense>
+      ) : null}
       {aiUsed ? (
         <div className={tab === "ai" ? "flex flex-col flex-1 min-h-0" : "hidden"}>
           <Suspense fallback={<Spinner size={14} />}>

@@ -688,6 +688,8 @@ export const commands = {
 	 *  flagged as unchecked warnings instead.
 	 */
 	pdfValidateForm: (path: string, values: FieldValue_Deserialize[], password: string | null) => typedError<FieldIssue_Serialize[], PdfError>(__TAURI_INVOKE("pdf_validate_form", { path, values, password })),
+	/**  Fills an AcroForm PDF template once per row and writes all generated PDFs into a single `.zip`. */
+	pdfFillFormBatch: (request: BatchFormFillRequest_Deserialize) => typedError<BatchFormReport, PdfError>(__TAURI_INVOKE("pdf_fill_form_batch", { request })),
 	/**
 	 *  Adds interactive AcroForm fields (`/Tx`, `/Btn`, `/Ch`, `/Sig`) to a PDF
 	 *  and writes the updated document to `output`.
@@ -1478,6 +1480,59 @@ export type AppInfo = {
 	coreVersion: string,
 	platform: string,
 	name: string,
+};
+
+export type BatchFormFillRequest = BatchFormFillRequest_Serialize | BatchFormFillRequest_Deserialize;
+
+export type BatchFormFillRequest_Deserialize = {
+	input: string,
+	output: OutputSpec_Deserialize,
+	password?: string | null,
+	rows?: BatchFormRow_Deserialize[],
+	options?: BatchFormOptions_Deserialize,
+};
+
+export type BatchFormFillRequest_Serialize = {
+	input: string,
+	output: OutputSpec_Serialize,
+	password: string | null,
+	rows: BatchFormRow_Serialize[],
+	options: BatchFormOptions_Serialize,
+};
+
+export type BatchFormOptions = BatchFormOptions_Serialize | BatchFormOptions_Deserialize;
+
+export type BatchFormOptions_Deserialize = {
+	flatten?: boolean,
+	defaultOpenPassword?: string | null,
+	filenamePrefix?: string | null,
+};
+
+export type BatchFormOptions_Serialize = {
+	flatten: boolean,
+	defaultOpenPassword: string | null,
+	filenamePrefix: string | null,
+};
+
+export type BatchFormReport = {
+	totalRows: number,
+	filledCount: number,
+	failedRows: string[],
+	outputPath: string,
+};
+
+export type BatchFormRow = BatchFormRow_Serialize | BatchFormRow_Deserialize;
+
+export type BatchFormRow_Deserialize = {
+	outputName?: string | null,
+	values?: FieldValue_Deserialize[],
+	openPassword?: string | null,
+};
+
+export type BatchFormRow_Serialize = {
+	outputName: string | null,
+	values: FieldValue_Serialize[],
+	openPassword: string | null,
 };
 
 export type BatchVerifyEntry = BatchVerifyEntry_Serialize | BatchVerifyEntry_Deserialize;
@@ -3392,6 +3447,9 @@ export type MergeRequest_Deserialize = {
 	inputs: string[],
 	output: OutputSpec_Deserialize,
 	preserveMetadata?: boolean,
+	generateToc?: boolean,
+	tocTitle?: string | null,
+	addBookmarks?: boolean,
 	jobId?: string | null,
 };
 
@@ -3399,6 +3457,9 @@ export type MergeRequest_Serialize = {
 	inputs: string[],
 	output: OutputSpec_Serialize,
 	preserveMetadata: boolean,
+	generateToc: boolean,
+	tocTitle: string | null,
+	addBookmarks: boolean,
 	jobId: string | null,
 };
 

@@ -52,6 +52,7 @@ mod paths;
 mod paths_policy;
 mod paths_read;
 mod pdf_attachments;
+mod pdf_form_batch;
 mod pdf_form_builder;
 mod pdf_tables;
 mod pdf_v3;
@@ -562,6 +563,7 @@ pub fn export_typed_bindings(path: &std::path::Path) -> Result<(), String> {
             pdf_v3::pdf_list_form_fields,
             pdf_v3::pdf_fill_form,
             pdf_v3::pdf_validate_form,
+            pdf_form_batch::pdf_fill_form_batch,
             pdf_form_builder::pdf_create_form_fields,
             pdf_v3::pdf_list_objects,
             pdf_v3::pdf_edit_objects,

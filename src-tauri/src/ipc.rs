@@ -16,8 +16,9 @@ use crate::android_update;
 use crate::{
     ai, ai_vault, android_intent, android_print, android_share, android_tts, commands, compare_export, diagnostics,
     eml_export, evidence, file_dirs, files, invoice_hybrid, jobs, lan_sync, launch, links, oauth, office, office_pdfa,
-    office_tools, pdf_attachments, pdf_form_builder, pdf_v3, person_cards, plugin, presenter_remote, privacy_lock,
-    provenance, qr_cmd, recent, recipes, scanner, sign, signatures, sync, trust_store, update, vault, verify_batch,
+    office_tools, pdf_attachments, pdf_form_batch, pdf_form_builder, pdf_v3, person_cards, plugin, presenter_remote,
+    privacy_lock, provenance, qr_cmd, recent, recipes, scanner, sign, signatures, sync, trust_store, update, vault,
+    verify_batch,
 };
 use tauri::ipc::Invoke;
 use tauri::Wry;
@@ -192,6 +193,7 @@ domain! {
         pdf_v3::pdf_list_form_fields,
         pdf_v3::pdf_fill_form,
         pdf_v3::pdf_validate_form,
+        pdf_form_batch::pdf_fill_form_batch,
         pdf_form_builder::pdf_create_form_fields,
         pdf_v3::pdf_list_objects,
         pdf_v3::pdf_edit_objects,
@@ -476,5 +478,5 @@ mod tests {
     }
 
     /// The number of entries in the domain lists, Android-only ones included.
-    const TOTAL: usize = 287;
+    const TOTAL: usize = 288;
 }

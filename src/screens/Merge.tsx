@@ -17,12 +17,19 @@ export function Merge({ initialFiles, dragging }: { initialFiles?: string[]; dra
     initialPaths: initialFiles,
   });
   const [preserveMetadata, setPreserveMetadata] = useState(true);
+  const [generateToc, setGenerateToc] = useState(false);
+  const [addBookmarks, setAddBookmarks] = useState(false);
+  const [tocTitle, setTocTitle] = useState("");
 
   session.registerAutoRun(() => void run());
   const run = () =>
     session.run(async (jobId, overwrite) => {
       const paths = session.files.map((file) => file.path);
-      return mergePdfs(paths, session.outputSpec(overwrite), preserveMetadata, jobId);
+      return mergePdfs(paths, session.outputSpec(overwrite), preserveMetadata, jobId, {
+        generateToc,
+        tocTitle: tocTitle.trim() || t("merge.tocDefaultTitle"),
+        addBookmarks,
+      });
     });
 
   return (
@@ -79,6 +86,34 @@ export function Merge({ initialFiles, dragging }: { initialFiles?: string[]; dra
                   onChange={(event) => setPreserveMetadata(event.target.checked)}
                 />
                 <span>{t("merge.preserveMetadata")}</span>
+              </label>
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={generateToc}
+                  onChange={(event) => setGenerateToc(event.target.checked)}
+                />
+                <span>{t("merge.generateToc")}</span>
+              </label>
+              {generateToc ? (
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="muted">{t("merge.tocTitle")}</span>
+                  <input
+                    type="text"
+                    className="input"
+                    value={tocTitle}
+                    placeholder={t("merge.tocDefaultTitle")}
+                    onChange={(event) => setTocTitle(event.target.value)}
+                  />
+                </label>
+              ) : null}
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={addBookmarks}
+                  onChange={(event) => setAddBookmarks(event.target.checked)}
+                />
+                <span>{t("merge.addBookmarks")}</span>
               </label>
               <p className="text-xs muted">{t("merge.localNote")}</p>
             </Card>

@@ -453,7 +453,7 @@ pub fn build_evidence_bundle(
 
     let mut sources = vec![("cover".to_string(), blank_pages(front_pages))];
     sources.extend(files.iter().map(|file| file.file_name.clone()).zip(exhibits));
-    let mut doc = merge_documents(sources, &MergeOptions { preserve_metadata: false })?;
+    let mut doc = merge_documents(sources, &MergeOptions { preserve_metadata: false, ..Default::default() })?;
     materialize_all_pages(&mut doc)?;
     let font = TextFont::create(&mut doc, &chars)?;
 

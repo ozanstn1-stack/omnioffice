@@ -6,6 +6,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [12.1.0] - 2026-12-27
+
+### Added
+
+- **Clickable PDF Merge Table of Contents & Bookmarks:** extends `MergeOptions` / `MergeRequest` with `generateToc`, `tocTitle`, and `addBookmarks`, prepending an A4 Table of Contents page with `/Link` annotations pointing to each merged source document (page numbers shifted automatically) and root `/Outlines` bookmarks with UTF-16BE Turkish character support (`crates/pdfcore/src/merge.rs`, `src-tauri/src/commands.rs`, `src/screens/Merge.tsx`).
+- **Batch PDF Form Fill (`CSV → ZIP`):** adds `pdfcore::flatten::flatten_pdf_bytes`, `pdfcore::forms_batch` (`MAX_BATCH_FORM_ROWS = 500`, filename traversal sanitization, optional flattening and AES-256 open passwords), `pdf_fill_form_batch` Tauri command packaging results via `officecore::zip::ZipWriter`, and lazy `PdfFormBatchPanel` inside `PdfFormsScreen`.
+- **PDF Reader Signature Banner & Thumbnails/Bookmarks Rail:** adds lazy `ReaderSignatureBanner` (hidden on unsigned PDFs, status + Inspect shortcut on signed PDFs) and lazy `ReaderThumbnailsTab` (`thumbs` side panel tab with page jump grid and `localStorage` bookmarks capped at 50 per document).
+
+### Changed
+
+- **Monolithic Rust Splits Tur 4 (`sign.rs` & `redact.rs`):** splits `crates/pdfcore/src/redact.rs` (`1836 -> 617` lines) into `redact_detect.rs`, `redact_text.rs`, and `redact_tests.rs`, and `crates/pdfcore/src/sign.rs` (`2265 -> 1230` lines) into `sign_pkcs12.rs`, `sign_appearance.rs`, and `sign_verify.rs`, preserving all public re-exports.
+- **Command Surface:** expands typed Specta IPC & command ACL from `287` to `288` commands across `8` domain permissions.
+- **Zero New Dependencies (`12.1.0`):** no new Rust, Gradle, or Chrome-extension npm dependencies added.
+
 ## [12.0.0] - 2026-12-26
 
 ### Added

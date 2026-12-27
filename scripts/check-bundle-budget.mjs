@@ -221,7 +221,12 @@ const baseName = (file) => file.replace(/\.js$/, "").replace(/-[A-Za-z0-9_-]{8}$
 // Spell/Regulation/CrossReference panels bring total JS to 702.7 / 706 KB gzip
 // while every per-route cap holds (`entry` 55.4 / 58, `WriterEditor` 34.3 / 35,
 // `ImpressEditor` 28.4 / 30, `CalcEditor` 45.7 / 52, `Reader` 11.0 / 12).
-const TOTAL_BUDGET_KB = 706;
+// Raised to 712 in 12.1.0 (Paket A): lazy `PdfFormBatchPanel`, lazy
+// `ReaderSignatureBanner`, lazy `ReaderThumbnailsTab`, and Merge TOC/bookmark
+// controls bring total JS to 707.8 / 712 KB gzip while every per-route cap
+// holds unchanged (`entry` 55.4 / 58, `Reader` 11.1 / 12, `WriterEditor`
+// 34.3 / 35, `CalcEditor` 45.7 / 52, `ImpressEditor` 28.4 / 30).
+const TOTAL_BUDGET_KB = 712;
 
 const failures = [];
 if (!sizes.has(entry)) failures.push(`entry chunk ${entry} is missing from dist/assets`);
