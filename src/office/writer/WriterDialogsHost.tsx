@@ -12,10 +12,6 @@ import type {
 import type { AiEditResult } from "../../lib/types";
 import { Dialog } from "../office-ui";
 import { ImageOptions, WatermarkOptions } from "./objects";
-import { FindReplaceDialog } from "./panels/FindReplaceDialog";
-import { CommentsPane } from "./panels/CommentsPane";
-import { ReviewPane } from "./panels/ReviewPane";
-import { SectionsDialog } from "./panels/SectionsDialog";
 import { WriterAiDialog, type WriterAiTask } from "./WriterAiDialog";
 import { WriterChartModal, type WriterChartDialogState } from "./WriterChartBlock";
 import { acceptRevision, rejectRevision, revisionList } from "./revisions";
@@ -24,6 +20,12 @@ import type { WordSpellError } from "./spell";
 import type { LetterViolation } from "../../lib/official-letter";
 import type { useAiStatus } from "../ai/editor-ai";
 
+const FindReplaceDialog = lazy(() =>
+  import("./panels/FindReplaceDialog").then((m) => ({ default: m.FindReplaceDialog })),
+);
+const CommentsPane = lazy(() => import("./panels/CommentsPane").then((m) => ({ default: m.CommentsPane })));
+const ReviewPane = lazy(() => import("./panels/ReviewPane").then((m) => ({ default: m.ReviewPane })));
+const SectionsDialog = lazy(() => import("./panels/SectionsDialog").then((m) => ({ default: m.SectionsDialog })));
 const SpellPane = lazy(() => import("./panels/SpellPane").then((m) => ({ default: m.SpellPane })));
 const RegulationPane = lazy(() => import("./panels/RegulationPane").then((m) => ({ default: m.RegulationPane })));
 const CrossReferenceDialog = lazy(() =>
@@ -122,24 +124,26 @@ export function WriterDialogsHost(props: WriterDialogsHostProps) {
   return (
     <>
       {props.findOpen ? (
-        <FindReplaceDialog
-          findText={props.findText}
-          replaceText={props.replaceText}
-          matchCase={props.matchCase}
-          wholeWord={props.wholeWord}
-          useRegex={props.useRegex}
-          onFindText={props.onFindText}
-          onReplaceText={props.onReplaceText}
-          onMatchCase={props.onMatchCase}
-          onWholeWord={props.onWholeWord}
-          onUseRegex={props.onUseRegex}
-          search={props.search as never}
-          status={props.findStatus}
-          onStep={props.onFindStep}
-          onReplace={props.onReplaceCurrent}
-          onReplaceAll={props.onReplaceAll}
-          onClose={props.onCloseFind}
-        />
+        <Suspense fallback={null}>
+          <FindReplaceDialog
+            findText={props.findText}
+            replaceText={props.replaceText}
+            matchCase={props.matchCase}
+            wholeWord={props.wholeWord}
+            useRegex={props.useRegex}
+            onFindText={props.onFindText}
+            onReplaceText={props.onReplaceText}
+            onMatchCase={props.onMatchCase}
+            onWholeWord={props.onWholeWord}
+            onUseRegex={props.onUseRegex}
+            search={props.search as never}
+            status={props.findStatus}
+            onStep={props.onFindStep}
+            onReplace={props.onReplaceCurrent}
+            onReplaceAll={props.onReplaceAll}
+            onClose={props.onCloseFind}
+          />
+        </Suspense>
       ) : null}
 
       {props.aiJob ? (
@@ -203,26 +207,30 @@ export function WriterDialogsHost(props: WriterDialogsHostProps) {
       ) : null}
 
       {props.commentsOpen ? (
-        <CommentsPane
-          document={document}
-          author={props.revisionAuthorName}
-          update={update}
-          onClose={props.onCloseComments}
-        />
+        <Suspense fallback={null}>
+          <CommentsPane
+            document={document}
+            author={props.revisionAuthorName}
+            update={update}
+            onClose={props.onCloseComments}
+          />
+        </Suspense>
       ) : null}
 
       {props.reviewOpen ? (
-        <ReviewPane
-          revisions={revisionList(document)}
-          active={props.activeRevision}
-          onSelect={props.onSelectRevision}
-          onResolve={(id, accept) => {
-            update((doc) => (accept ? acceptRevision : rejectRevision)(doc, id));
-            props.onSelectRevision(null);
-            props.onBumpLayout();
-          }}
-          onClose={props.onCloseReview}
-        />
+        <Suspense fallback={null}>
+          <ReviewPane
+            revisions={revisionList(document)}
+            active={props.activeRevision}
+            onSelect={props.onSelectRevision}
+            onResolve={(id, accept) => {
+              update((doc) => (accept ? acceptRevision : rejectRevision)(doc, id));
+              props.onSelectRevision(null);
+              props.onBumpLayout();
+            }}
+            onClose={props.onCloseReview}
+          />
+        </Suspense>
       ) : null}
 
       {props.spellOpen ? (
@@ -269,12 +277,14 @@ export function WriterDialogsHost(props: WriterDialogsHostProps) {
       ) : null}
 
       {props.sectionsOpen ? (
-        <SectionsDialog
-          sections={props.sections}
-          onUpdate={props.onUpdateSection}
-          onRemoveBreak={props.onRemoveSectionBreak}
-          onClose={props.onCloseSections}
-        />
+        <Suspense fallback={null}>
+          <SectionsDialog
+            sections={props.sections}
+            onUpdate={props.onUpdateSection}
+            onRemoveBreak={props.onRemoveSectionBreak}
+            onClose={props.onCloseSections}
+          />
+        </Suspense>
       ) : null}
 
       {props.qrOpen ? (

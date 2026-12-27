@@ -107,7 +107,6 @@ import {
 import { BlockView, PageFragmentView, StaticBlocks } from "./writer/views";
 import type { StructureAction } from "./writer/views";
 import { openDocument } from "../lib/office-api";
-import { diffDocuments } from "./writer/compare";
 import { checkDocumentSpelling, replaceMisspelledWord, type WordSpellError } from "./writer/spell";
 import { checkOfficialLetter, fixOfficialLetterViolation, type LetterViolation } from "../lib/official-letter";
 
@@ -427,6 +426,7 @@ export function WriterEditor({ tab }: { tab: WriterTab }) {
       const base = opened.model as TextDocument;
       // The comparison author is the configured name, or a neutral default.
       const author = useSettings.getState().settings.authorName?.trim() || t("writer.compareAuthor");
+      const { diffDocuments } = await import("./writer/compare");
       update((current) => diffDocuments(base, current, author));
       useToasts.getState().push({ kind: "success", title: t("writer.compareDone") });
     } catch (error) {

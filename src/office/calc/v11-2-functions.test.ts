@@ -15,9 +15,9 @@ const num = (f: string) => {
   return v;
 };
 
-describe("Calc v11.2.0 functions (301 -> 317)", () => {
-  it("registers 317 total functions", () => {
-    expect(functionCount()).toBe(317);
+describe("Calc v11.2.0 functions (301 -> 334)", () => {
+  it("registers 334 total functions", () => {
+    expect(functionCount()).toBe(334);
   });
 
   it("evaluates BITLSHIFT and BITRSHIFT with bounds checks", () => {

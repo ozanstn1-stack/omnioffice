@@ -43,16 +43,16 @@ const WORKSHEET_NAMESPACE: &[&str] = &["FILTER", "SORT"];
 #[rustfmt::skip]
 const PLAIN: &[&str] = &[
     "ABS", "ACOS", "ADDRESS", "AND", "ASIN", "ATAN", "ATAN2", "AVEDEV", "AVERAGE", "AVERAGEIF", "AVERAGEIFS",
-    "BINOMDIST", "CEILING", "CELL", "CHAR", "CHOOSE", "CLEAN", "CODE", "COLUMN", "COLUMNS", "COMBIN", "CONCATENATE",
-    "CONFIDENCE", "CORREL", "COS", "COUNT", "COUNTA", "COUNTBLANK", "COUNTIF", "COUNTIFS", "COUNTUNIQUE", "COVAR",
-    "CRITBINOM", "CUMIPMT", "CUMPRINC", "DATE", "DATEDIF", "DATEVALUE", "DAY", "DB", "DDB", "DEGREES", "DEVSQ",
+    "BIN2DEC", "BINOMDIST", "CEILING", "CELL", "CHAR", "CHOOSE", "CLEAN", "CODE", "COLUMN", "COLUMNS", "COMBIN", "COMPLEX", "CONCATENATE",
+    "CONFIDENCE", "CONVERT", "CORREL", "COS", "COUNT", "COUNTA", "COUNTBLANK", "COUNTIF", "COUNTIFS", "COUNTUNIQUE", "COVAR",
+    "CRITBINOM", "CUMIPMT", "CUMPRINC", "DATE", "DATEDIF", "DATEVALUE", "DAY", "DB", "DDB", "DEC2BIN", "DEC2HEX", "DEC2OCT", "DEGREES", "DELTA", "DEVSQ",
     "DOLLAR", "EDATE", "EFFECT", "EOMONTH", "EVEN", "EXACT", "EXP", "EXPONDIST", "FACT", "FACTDOUBLE", "FALSE",
-    "FIND", "FIXED", "FLOOR", "FORECAST", "FV", "GCD", "GEOMEAN", "GROWTH", "HARMEAN", "HLOOKUP", "HOUR",
-    "HYPERLINK", "IBANDOGRULA", "IF", "IFERROR", "INDEX", "INDIRECT", "INFO", "INT", "INTERCEPT", "IRR", "ISBLANK", "ISERR",
+    "FIND", "FIXED", "FLOOR", "FORECAST", "FV", "GCD", "GEOMEAN", "GESTEP", "GROWTH", "HARMEAN", "HEX2DEC", "HLOOKUP", "HOUR",
+    "HYPERLINK", "IBANDOGRULA", "IF", "IFERROR", "IMABS", "IMAGINARY", "IMDIV", "IMPRODUCT", "IMREAL", "IMSUB", "IMSUM", "INDEX", "INDIRECT", "INFO", "INT", "INTERCEPT", "IRR", "ISBLANK", "ISERR",
     "ISERROR", "ISEVEN", "ISLOGICAL", "ISNA", "ISNONTEXT", "ISNUMBER", "ISO.CEILING", "ISODD", "ISTEXT", "LARGE",
     "LCM", "LEFT", "LEN", "LN", "LOG", "LOG10", "LOOKUP", "LOWER", "MATCH", "MAX", "MEDIAN", "MID", "MIN", "MINUTE",
     "MIRR", "MOD", "MODE", "MONTH", "MROUND", "MULTINOMIAL", "N", "NA", "NETWORKDAYS", "NETWORKDAYS.INTL", "NOMINAL", "NORMDIST",
-    "NORMINV", "NORMSDIST", "NORMSINV", "NOT", "NOW", "NPER", "NPV", "ODD", "OFFSET", "OR", "PEARSON", "PERCENTILE",
+    "NORMINV", "NORMSDIST", "NORMSINV", "NOT", "NOW", "NPER", "NPV", "OCT2DEC", "ODD", "OFFSET", "OR", "PEARSON", "PERCENTILE",
     "PERCENTRANK", "PERMUT", "PI", "PMT", "POISSON", "POWER", "PRODUCT", "PROPER", "PV", "QUARTILE", "QUOTIENT",
     "RADIANS", "RAND", "RANDBETWEEN", "RANK", "RATE", "REPLACE", "REPT", "RIGHT", "ROMAN", "ROUND", "ROUNDDOWN", "ROUNDUP",
     "ROW", "ROWS", "RSQ", "SEARCH", "SECOND", "SIGN", "SIN", "SLN", "SLOPE", "SMALL", "SQRT", "STANDARDIZE",
@@ -69,7 +69,7 @@ fn registered() -> BTreeSet<&'static str> {
 #[test]
 fn every_registered_function_is_classified_once() {
     let total = PREFIXED.len() + WORKSHEET_NAMESPACE.len() + PLAIN.len();
-    assert_eq!(total, 317, "the catalogue has 317 functions; update the lists and the README count together");
+    assert_eq!(total, 334, "the catalogue has 334 functions; update the lists and the README count together");
     assert_eq!(registered().len(), total, "a function is listed in two groups");
 }
 
